@@ -8,6 +8,9 @@
   "area": "茨城県南部",
   "maxInt": "1",
   "mag": 3.3,
+  "lat": 36.2,
+  "lon": 140,
+  "depth": 50,
   "tsunamiSafe": true,
   "kind": "震源・震度に関する情報",
   "show": {
@@ -28,6 +31,9 @@
    "area": "茨城県南部",
    "maxInt": "1",
    "mag": 3.3,
+   "lat": 36.2,
+   "lon": 140,
+   "depth": 50,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -47,6 +53,9 @@
    "area": "熊本県熊本地方",
    "maxInt": "2",
    "mag": 3.2,
+   "lat": 32.5,
+   "lon": 130.6,
+   "depth": 10,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -66,6 +75,9 @@
    "area": "鳥島近海",
    "maxInt": "1",
    "mag": 5.7,
+   "lat": 29.4,
+   "lon": 141.7,
+   "depth": 50,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -85,6 +97,9 @@
    "area": "岩手県沖",
    "maxInt": "1",
    "mag": 3.6,
+   "lat": 40.3,
+   "lon": 142.2,
+   "depth": 50,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -104,6 +119,9 @@
    "area": "宮城県沖",
    "maxInt": "1",
    "mag": 3.6,
+   "lat": 38.9,
+   "lon": 141.9,
+   "depth": 50,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -123,6 +141,9 @@
    "area": "千葉県東方沖",
    "maxInt": "3",
    "mag": 4.3,
+   "lat": 35.8,
+   "lon": 140.9,
+   "depth": 20,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -142,6 +163,9 @@
    "area": "長野県南部",
    "maxInt": "1",
    "mag": 2.6,
+   "lat": 35.8,
+   "lon": 137.6,
+   "depth": 10,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -161,6 +185,9 @@
    "area": "愛媛県南予",
    "maxInt": "1",
    "mag": 3.1,
+   "lat": 33.5,
+   "lon": 132.4,
+   "depth": 50,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -180,6 +207,9 @@
    "area": "熊本県天草・芦北地方",
    "maxInt": "1",
    "mag": 2.5,
+   "lat": 32.3,
+   "lon": 130.5,
+   "depth": 10,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
@@ -199,6 +229,9 @@
    "area": "宮城県北部",
    "maxInt": "1",
    "mag": 2.9,
+   "lat": 38.6,
+   "lon": 141.1,
+   "depth": 20,
    "tsunamiSafe": true,
    "kind": "震源・震度に関する情報",
    "show": {
