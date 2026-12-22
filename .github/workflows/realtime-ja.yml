@@ -1,0 +1,53 @@
+# 일본어 실시간 데이터: 지진(10분마다), 날씨(1시간마다)
+# 결과는 dist/realtime/ja/ 에 저장하고, 내용이 바뀐 경우에만 커밋한다.
+# GitHub의 예약 실행은 몇 분~수십 분 늦을 수 있다(무료 저장소 기준).
+name: realtime-ja
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # 지진
+    - cron: '17 * * * *'     # 날씨 (매시 17분, UTC 기준이지만 매시라 상관없음)
+  workflow_dispatch:
+    inputs:
+      what:
+        description: '무엇을 받을까 (quake / weather / both)'
+        default: both
+
+permissions:
+  contents: write
+
+concurrency:
+  group: realtime-ja
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+
+      - name: 지진 (気象庁防災情報XML)
+        if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both'
+        run: node scripts/realtime/quake_ja.mjs
+
+      - name: 날씨 (気象庁 forecast / amedas)
+        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
+        run: node scripts/realtime/weather_ja.mjs
+
+      - name: 바뀐 것만 커밋
+        run: |
+          git config user.name  "realtime-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/realtime state
+          if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
+          git commit -m "realtime(ja): $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep 5
+          done
+          exit 1

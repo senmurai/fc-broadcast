@@ -1,0 +1,9 @@
+{
+  "_설명": "일본어 날씨 지역 목록. key는 목업 REGIONS와 같은 이름. office=府県予報区, area=一次細分区域, city=気温地点, amedas=アメダス地点, week/weekCity=週間予報 지역·지점. 값이 JSON에 없으면 첫 지역으로 대신하고 로그에 남긴다.",
+  "regions": [
+    { "key": "chiyoda",  "name": "東京都　千代田区", "short": "千代田区", "office": "130000", "area": "130010", "city": "44132", "amedas": "44132", "week": "130010", "weekCity": "44132" },
+    { "key": "minato",   "name": "東京都　港区",     "short": "港区",     "office": "130000", "area": "130010", "city": "44132", "amedas": "44132", "week": "130010", "weekCity": "44132" },
+    { "key": "yokohama", "name": "神奈川県　横浜市", "short": "横浜市",   "office": "140000", "area": "140010", "city": "46106", "amedas": "46106", "week": "140000", "weekCity": "46106" },
+    { "key": "osaka",    "name": "大阪府　大阪市",   "short": "大阪市",   "office": "270000", "area": "270000", "city": "62078", "amedas": "62078", "week": "270000", "weekCity": "62078" }
+  ]
+}
