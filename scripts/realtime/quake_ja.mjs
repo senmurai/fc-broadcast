@@ -112,7 +112,7 @@ async function main() {
       if (!q.id || !q.time) continue;
       const prev = byId.get(q.id);
       // 같은 지진이면 더 자세한 정보(진원·진도 > 진원 > 진도속보), 같으면 더 늦은 발표를 쓴다
-      const better = !prev || q.rank > prev.rank || (q.rank === prev.rank && q.report > prev.report);
+      const better = !prev || q.rank > prev.rank || (q.rank === prev.rank && (q.report > prev.report || (prev.lat == null && q.lat != null)));
       if (!better) continue;
       // 진원 정보에는 진도가 없으므로 앞서 받은 진도를 이어받는다
       if (prev && !q.maxInt) q.maxInt = prev.maxInt;

@@ -82,6 +82,9 @@ function build(r, fc, am) {
 // 전국 지역 목록을 기상청 상수 파일에서 만든다.
 // area.json: offices(府県予報区) / class10s(一次細分区域) 이름
 // forecast_area.json: 府県予報区 → [{class10, amedas[]}] (기온 지점 = 아메다스 지점)
+// 자기 예보 파일이 없는 府県予報区 → 예보가 실려 있는 파일 (十勝は釧路, 奄美は鹿児島)
+const FILE_OF = { '014030': '014100', '460040': '460100' };
+
 async function regionList() {
   const area = await getJSON(`${BASE}/common/const/area.json`);
   let fa = {};
@@ -93,7 +96,7 @@ async function regionList() {
       if (!c) continue;
       const m = (fa[office] || []).find(x => x.class10 === c10);
       const am = m?.amedas?.[0] || null;
-      list.push({ key: c10, office, officeName: o.name, area: c10, name: `${o.name}　${c.name}`, short: c.name, city: am, amedas: am, week: c10, weekCity: am });
+      list.push({ key: c10, office, file: FILE_OF[office] || office, officeName: o.name, area: c10, name: o.name === c.name ? o.name : `${o.name}　${c.name}`, short: c.name, city: am, amedas: am, week: c10, weekCity: am });
     }
   }
   return list;
@@ -110,8 +113,8 @@ async function main() {
   const done = [];
   for (const r of regions) {
     try {
-      if (!cache.has(r.office)) cache.set(r.office, await getJSON(`${BASE}/forecast/data/forecast/${r.office}.json`));
-      await writeIfChanged(`${OUTDIR}/wx_${r.key}.json`, build(r, cache.get(r.office), am));
+      if (!cache.has(r.file)) cache.set(r.file, await getJSON(`${BASE}/forecast/data/forecast/${r.file}.json`));
+      await writeIfChanged(`${OUTDIR}/wx_${r.key}.json`, build(r, cache.get(r.file), am));
       done.push(r); ok++;
     } catch (e) { console.log(`[${r.key}] ${r.name} 실패(이전 파일 유지): ${e.message}`); fail++; }
   }
