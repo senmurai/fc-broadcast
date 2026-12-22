@@ -61,7 +61,9 @@ function build(r, fc, am) {
     let hi = num(wtA?.tempsMax?.[i]), lo = num(wtA?.tempsMin?.[i]);
     if (hi == null) hi = temps[k]?.hi ?? null;
     if (lo == null) lo = temps[k]?.lo ?? null;
-    return { date: k, day: j.d, wd: '日月火水木金土'[j.wd], code: wwA?.weatherCodes?.[i] || null, k: iconOf(wwA?.weatherCodes?.[i]), hi, lo, pop: num(wwA?.pops?.[i]) };
+    let pop = num(wwA?.pops?.[i]);
+    if (pop == null) { const ps = pops.filter(p => dayKey(p.time) === k && p.pop != null).map(p => p.pop); pop = ps.length ? Math.max(...ps) : null; }
+    return { date: k, day: j.d, wd: '日月火水木金土'[j.wd], code: wwA?.weatherCodes?.[i] || null, k: iconOf(wwA?.weatherCodes?.[i]), hi, lo, pop };
   });
   // 5) 지금 기온 (아메다스)
   let now = null;
