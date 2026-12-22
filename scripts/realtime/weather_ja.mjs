@@ -1,9 +1,10 @@
-// 200 天気: 기상청 예보 JSON + 아메다스로 지역별 dist/realtime/ja/wx_<key>.json 을 만든다.
+// 200 天気: 기상청 예보 JSON + 아메다스로 전국 一次細分区域별 dist/realtime/ja/wx_<지역코드>.json 을 만든다.
 // 출처: 気象庁ホームページ (forecast / amedas). 등록 불필요. 표시용 데이터라 형식이 바뀔 수 있음 → 실패해도 이전 파일 유지.
-import { getJSON, get, readJSON, writeIfChanged, jst } from './lib.mjs';
+import { getJSON, get, writeIfChanged, jst } from './lib.mjs';
 
 const BASE = process.env.JMA_BASE || 'https://www.jma.go.jp/bosai';
-const CFG = process.env.WX_CONFIG || 'config/weather_ja.json';
+// 주간 예보는 一次細分区域보다 넓은 단위인 곳이 많아 대체가 흔하다 → 로그 생략
+const QUIET = new Set(['주간 지역', '주간 기온 지점']);
 const OUTDIR = 'dist/realtime/ja';
 
 // 날씨 코드 → 목업 아이콘(sun / sunc / cloud / rain / snow)
@@ -21,7 +22,7 @@ const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Math.round(
 const dayKey = iso => { const t = jst(iso); return `${t.y}-${String(t.mo).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
 const pick = (areas, code, what) => {
   const a = areas.find(x => x.area?.code === code);
-  if (!a) console.log(`  ${what}: ${code} 없음 → ${areas[0]?.area?.code}(${areas[0]?.area?.name}) 사용. 있는 코드: ${areas.map(x => x.area.code + x.area.name).join(' ')}`);
+  if (!a && code && !QUIET.has(what)) console.log(`  ${what}: ${code} 없음 → ${areas[0]?.area?.code}(${areas[0]?.area?.name}) 사용`);
   return a || areas[0];
 };
 
@@ -78,21 +79,50 @@ function build(r, fc, am) {
   };
 }
 
+// 전국 지역 목록을 기상청 상수 파일에서 만든다.
+// area.json: offices(府県予報区) / class10s(一次細分区域) 이름
+// forecast_area.json: 府県予報区 → [{class10, amedas[]}] (기온 지점 = 아메다스 지점)
+async function regionList() {
+  const area = await getJSON(`${BASE}/common/const/area.json`);
+  let fa = {};
+  try { fa = await getJSON(`${BASE}/forecast/const/forecast_area.json`); } catch (e) { console.log('forecast_area.json 실패: ' + e.message); }
+  const list = [];
+  for (const [office, o] of Object.entries(area.offices || {})) {
+    for (const c10 of o.children || []) {
+      const c = area.class10s?.[c10];
+      if (!c) continue;
+      const m = (fa[office] || []).find(x => x.class10 === c10);
+      const am = m?.amedas?.[0] || null;
+      list.push({ key: c10, office, officeName: o.name, area: c10, name: `${o.name}　${c.name}`, short: c.name, city: am, amedas: am, week: c10, weekCity: am });
+    }
+  }
+  return list;
+}
+
 async function main() {
-  const { regions } = await readJSON(CFG, { regions: [] });
+  let regions = [];
+  try { regions = await regionList(); } catch (e) { console.log('지역 목록 실패: ' + e.message); }
+  if (!regions.length) { console.log('지역 목록 없음 → 중단(이전 파일 유지)'); process.exitCode = 1; return; }
+  console.log(`지역 ${regions.length}곳, 府県予報区 ${new Set(regions.map(r => r.office)).size}곳`);
   const am = await amedasMap();
   const cache = new Map();
   let ok = 0, fail = 0;
+  const done = [];
   for (const r of regions) {
-    console.log(`[${r.key}] ${r.name}`);
     try {
       if (!cache.has(r.office)) cache.set(r.office, await getJSON(`${BASE}/forecast/data/forecast/${r.office}.json`));
       await writeIfChanged(`${OUTDIR}/wx_${r.key}.json`, build(r, cache.get(r.office), am));
-      ok++;
-    } catch (e) { console.log(`  실패(이전 파일 유지): ${e.message}`); fail++; }
+      done.push(r); ok++;
+    } catch (e) { console.log(`[${r.key}] ${r.name} 실패(이전 파일 유지): ${e.message}`); fail++; }
   }
-  // 지역 목록 (카트의 지역 고르기 화면용)
-  await writeIfChanged(`${OUTDIR}/wx_regions.json`, { format: 1, regions: regions.map(({ key, name, short }) => ({ key, name, short, file: `wx_${key}.json` })) });
+  // 지역 고르기 화면용: 都道府県(府県予報区) → 地域
+  const groups = [];
+  for (const r of regions) {
+    let g = groups.find(x => x.office === r.office);
+    if (!g) groups.push(g = { office: r.office, name: r.officeName, areas: [] });
+    g.areas.push({ key: r.key, name: r.short, file: `wx_${r.key}.json` });
+  }
+  await writeIfChanged(`${OUTDIR}/wx_regions.json`, { format: 2, source: '気象庁ホームページより加工', groups });
   console.log(`성공 ${ok}, 실패 ${fail}`);
   if (!ok && fail) process.exitCode = 1;
 }

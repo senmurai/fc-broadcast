@@ -55,13 +55,18 @@ function parseReport(xml, url) {
     magText = mag != null ? 'M' + mag.toFixed(1) : (desc ? desc.replace(/^Ｍ|^M/, 'M') : null);
   }
   if (!area && mi) area = maxAreaOf(body.Intensity, mi);
+  // 진앙 좌표 "+35.7+140.1-70000/" → 위도·경도·깊이(km). 지도 표시용
+  let lat = null, lon = null, depth = null;
+  const co = eq?.Hypocenter?.Area?.Coordinate;
+  const cm = txt(co).match(/^([+-][\d.]+)([+-][\d.]+)(?:([+-]\d+))?/);
+  if (cm) { lat = Number(cm[1]); lon = Number(cm[2]); depth = cm[3] != null ? Math.round(-Number(cm[3]) / 1000) : null; }
   // 쓰나미 문구: 고정부가문 0215 = 津波の心配なし
   const fc = body.Comments?.ForecastComment;
   const fcText = txt(fc?.Text).split(/\n/)[0] || null;
   const fcCode = txt(fc?.Code);
   const tsunami = fcText ? fcText.replace(/^この地震による/, '').replace(/。$/, '') : null;
   return {
-    id, title, rank: RANK[title] || 0, report: txt(head?.ReportDateTime), time, area, maxInt: mi, mag, magText,
+    id, title, rank: RANK[title] || 0, report: txt(head?.ReportDateTime), time, area, maxInt: mi, mag, magText, lat, lon, depth,
     tsunami, tsunamiSafe: /(^|\s)0215(\s|$)/.test(fcCode), url
   };
 }
@@ -70,7 +75,7 @@ function display(q) {
   const t = jst(q.time);
   const mi = q.maxInt ? (INT_TEXT[q.maxInt] || q.maxInt) : null;
   return {
-    id: q.id, time: q.time, area: q.area, maxInt: q.maxInt, mag: q.mag, tsunamiSafe: q.tsunamiSafe, kind: q.title,
+    id: q.id, time: q.time, area: q.area, maxInt: q.maxInt, mag: q.mag, lat: q.lat ?? null, lon: q.lon ?? null, depth: q.depth ?? null, tsunamiSafe: q.tsunamiSafe, kind: q.title,
     // 화면용 글자 (목업 400 그대로)
     show: {
       when: `${t.mo}月${t.d}日　${two(t.h)}時${two(t.mi)}分ごろ`,
@@ -112,6 +117,7 @@ async function main() {
       // 진원 정보에는 진도가 없으므로 앞서 받은 진도를 이어받는다
       if (prev && !q.maxInt) q.maxInt = prev.maxInt;
       if (prev && q.title === '震度速報' && prev.area) q.area = prev.area;
+      if (prev && q.lat == null) { q.lat = prev.lat; q.lon = prev.lon; q.depth = prev.depth; }
       byId.set(q.id, { ...display(q), rank: q.rank, report: q.report });
     }
   }
