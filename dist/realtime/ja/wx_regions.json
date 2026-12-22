@@ -1,0 +1,29 @@
+{
+ "format": 1,
+ "regions": [
+  {
+   "key": "chiyoda",
+   "name": "東京都　千代田区",
+   "short": "千代田区",
+   "file": "wx_chiyoda.json"
+  },
+  {
+   "key": "minato",
+   "name": "東京都　港区",
+   "short": "港区",
+   "file": "wx_minato.json"
+  },
+  {
+   "key": "yokohama",
+   "name": "神奈川県　横浜市",
+   "short": "横浜市",
+   "file": "wx_yokohama.json"
+  },
+  {
+   "key": "osaka",
+   "name": "大阪府　大阪市",
+   "short": "大阪市",
+   "file": "wx_osaka.json"
+  }
+ ]
+}
