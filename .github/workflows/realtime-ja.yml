@@ -39,11 +39,15 @@ jobs:
         if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
         run: node scripts/realtime/weather_ja.mjs
 
+      - name: 기념일 그림 (앞으로 7일)
+        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
+        run: node scripts/special/upcoming.mjs
+
       - name: 바뀐 것만 커밋
         run: |
           git config user.name  "realtime-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/realtime state
+          git add dist/realtime dist/special state
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "realtime(ja): $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3; do
