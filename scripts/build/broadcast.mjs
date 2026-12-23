@@ -119,7 +119,7 @@ export function unpackPage(buf) {
 }
 
 // ---------- 전광판 조각 ----------
-function packStrip(T, kind, key, color) {
+export function packStrip(T, kind, key, color) {
   const { w, L } = T;
   let x0 = w, x1 = -1;
   for (let y = 0; y < 16; y++) for (let x = 0; x < w; x++) if (L[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
@@ -207,4 +207,13 @@ async function main() {
   await writeFile(`${DIST}/manifest.json`, JSON.stringify({ format: 1, note: 'manifest.bin 의 사람이 읽는 사본(카트는 쓰지 않음)', generated: meta.generated, issue: meta.issue, latest: ij.notice.latest, flags: meta.flags, items }, null, 1) + '\n');
   console.log(`manifest: 항목 ${items.length}개 (바뀐 것 ${items.filter(i => { const p = old.items.find(x => x.name === i.name); return !p || p.crc !== i.crc; }).length}개)`);
 }
-main().catch(e => { console.error(e); process.exit(1); });
+if (import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(e => { console.error(e); process.exit(1); });
+
+// 렌더러 열기 (다른 변환기도 씀)
+export async function openRenderer() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const pg = await browser.newPage();
+  await pg.goto(pathToFileURL(resolve('renderer/index.html')).href);
+  await pg.waitForFunction(() => window.FC_EXPORT);
+  return { browser, pg };
+}

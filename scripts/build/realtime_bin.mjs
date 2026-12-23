@@ -1,0 +1,129 @@
+// 실시간 데이터 → 카트용 바이너리 (docs/format.md 6장, type 5)
+// dist/realtime/ja/*.json → dist/rt/ja/
+//   wregions.rt  지역 목록(都道府県 → 구역) + 이름 글자 조각
+//   w<코드>.rt   구역별 날씨(숫자·아이콘 번호만, 이름 없음)
+//   quake.rt     최근 지진(진앙 이름·쓰나미 문구 글자 조각, 지도 좌표 포함)
+//   quake.st     전광판 지진 조각(kind 1, 4장 형식)
+// 글자는 renderer(목업 글꼴)로 그려 1비트 타일로 넣는다. 카트에 일본어 글꼴 전체가 없어도 이름을 띄울 수 있게.
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
+import { crc32, packStrip, openRenderer } from './broadcast.mjs';
+
+const SRC = 'dist/realtime/ja', OUT = 'dist/rt/ja';
+const ICON = { sun: 1, sunc: 2, cloud: 3, rain: 4, snow: 5 };
+const INT = { '1': 1, '2': 2, '3': 3, '4': 4, '5-': 5, '5+': 6, '6-': 7, '6+': 8, '7': 9 };
+const s8 = v => (v == null ? 0x80 : (v < 0 ? 256 + Math.max(-127, v) : Math.min(127, v)));
+const u8p = v => (v == null ? 255 : v);
+const jstParts = iso => { const d = new Date(new Date(iso).getTime() + 9 * 3600e3); return [d.getUTCFullYear() - 2000, d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()]; };
+
+// ---------- 글자 조각 표 (1비트 타일, 같은 모양은 한 번만) ----------
+class Strings {
+  constructor() { this.pool = [Buffer.alloc(8)]; this.dict = new Map([['0000000000000000', 0]]); this.list = []; }
+  add(T) {   // T: renderer ticker 결과 {w, L}
+    const { w, L } = T; let x0 = w, x1 = -1;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < w; x++) if (L[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    if (x1 < 0) { this.list.push({ cols: 0, idx: [] }); return this.list.length - 1; }
+    x0 &= ~7; const cols = Math.min(64, ((x1 - x0) >> 3) + 1), idx = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
+      const t = Buffer.alloc(8);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (L[(r * 8 + y) * w + x0 + c * 8 + x]) t[y] |= 0x80 >> x;
+      const k = t.toString('hex'); let id = this.dict.get(k);
+      if (id == null) { id = this.pool.length; this.dict.set(k, id); this.pool.push(t); }
+      idx.push(id);
+    }
+    this.list.push({ cols, idx }); return this.list.length - 1;
+  }
+  // [nstr u16][ntiles u16] then per string [cols u8][idx u16 × cols×2] then tiles 8B each
+  bytes() {
+    const parts = [Buffer.alloc(4)]; parts[0].writeUInt16LE(this.list.length, 0); parts[0].writeUInt16LE(this.pool.length, 2);
+    for (const s of this.list) { const b = Buffer.alloc(1 + s.idx.length * 2); b[0] = s.cols; s.idx.forEach((v, i) => b.writeUInt16LE(v, 1 + i * 2)); parts.push(b); }
+    return Buffer.concat([...parts, ...this.pool]);
+  }
+}
+
+// 공통 머리 16바이트: "FCRT", version, kind, id(u16), updated(u32 UNIX), body_crc(u32), 예약 2
+function wrap(kind, id, updatedIso, body) {
+  const h = Buffer.alloc(16);
+  h.write('FCRT', 0, 'ascii'); h[4] = 1; h[5] = kind; h.writeUInt16LE(id, 6);
+  h.writeUInt32LE(updatedIso ? Math.floor(new Date(updatedIso).getTime() / 1000) : 0, 8); h.writeUInt32LE(crc32(body), 12);
+  return Buffer.concat([h, body]);
+}
+
+async function writeIfChanged(path, buf) {
+  try { const old = await readFile(path); if (old.equals(buf)) return false; } catch {}
+  await writeFile(path, buf); return true;
+}
+
+async function main() {
+  await mkdir(OUT, { recursive: true });
+  const { browser, pg } = await openRenderer();
+  const strip = t => pg.evaluate(([s]) => FC_EXPORT.ticker(s, 7), [t]);
+  let changed = 0;
+
+  // ----- 지역 목록 (kind 2) -----
+  const reg = JSON.parse(await readFile(`${SRC}/wx_regions.json`, 'utf8'));
+  // 都道府県로 묶기 (北海道·鹿児島·沖縄은 여러 予報区를 하나로)
+  const prefOf = g => g.office.startsWith('01') ? '北海道' : g.office.startsWith('46') ? '鹿児島県' : g.office.startsWith('47') ? '沖縄県' : g.name;
+  const prefs = [];
+  for (const g of [...reg.groups].sort((a, b) => a.office < b.office ? -1 : 1)) {
+    const pn = prefOf(g); let p = prefs.find(x => x.name === pn);
+    if (!p) prefs.push(p = { name: pn, areas: [] });
+    for (const a of g.areas) p.areas.push({ code: +a.key, name: a.name === g.name && !pn.startsWith('北海道') && !pn.startsWith('沖縄') ? pn : a.name });
+  }
+  const S = new Strings(), body = [];
+  const hdr = Buffer.alloc(2); hdr[0] = prefs.length; body.push(hdr);
+  for (const p of prefs) {
+    const b = Buffer.alloc(4); b.writeUInt16LE(S.add(await strip(p.name)), 0); b[2] = p.areas.length; body.push(b);
+    for (const a of p.areas) { const e = Buffer.alloc(6); e.writeUInt32LE(a.code, 0); e.writeUInt16LE(S.add(await strip(a.name)), 4); body.push(e); }
+  }
+  body.push(S.bytes());
+  const regBuf = wrap(2, 0, null, Buffer.concat(body));
+  if (await writeIfChanged(`${OUT}/wregions.rt`, regBuf)) changed++;
+  console.log(`wregions.rt: 都道府県 ${prefs.length}, 구역 ${prefs.reduce((n, p) => n + p.areas.length, 0)}, 글자 타일 ${S.pool.length}, ${regBuf.length}B`);
+
+  // ----- 구역별 날씨 (kind 3) -----
+  const files = (await readdir(SRC)).filter(f => /^wx_\d{6}\.json$/.test(f));
+  let wsz = 0;
+  for (const f of files) {
+    const w = JSON.parse(await readFile(`${SRC}/${f}`, 'utf8'));
+    const b = [];
+    const now = Buffer.alloc(4); now[0] = s8(w.now?.temp); now[1] = w.now ? jstParts(w.now.time)[3] : 255; now[2] = w.days.length; now[3] = w.pops.length; b.push(now);
+    for (const d of w.days) { const t = w.temps.find(x => x.date === d.date) || {}; const e = Buffer.alloc(6); e[0] = +d.date.slice(5, 7); e[1] = +d.date.slice(8, 10); e[2] = ICON[d.k] || 0; e[3] = s8(t.hi); e[4] = s8(t.lo); const ps = w.pops.filter(p => jstParts(p.time).slice(1, 3).join() === [e[0], e[1]].join() && p.pop != null).map(p => p.pop); e[5] = ps.length ? Math.max(...ps) : 255; b.push(e); }
+    for (const p of w.pops) { const [, mo, da, h] = jstParts(p.time); const e = Buffer.from([mo, da, h, u8p(p.pop)]); b.push(e); }
+    const wk = Buffer.alloc(1); wk[0] = w.week.length; b.push(wk);
+    for (const d of w.week) { const e = Buffer.alloc(7); e[0] = +d.date.slice(5, 7); e[1] = d.day; e[2] = '日月火水木金土'.indexOf(d.wd); e[3] = ICON[d.k] || 0; e[4] = s8(d.hi); e[5] = s8(d.lo); e[6] = u8p(d.pop); b.push(e); }
+    const buf = wrap(3, 0, w.report, Buffer.concat(b));
+    wsz += buf.length;
+    if (await writeIfChanged(`${OUT}/w${w.key}.rt`, buf)) changed++;
+  }
+  console.log(`w*.rt: ${files.length}개, 평균 ${Math.round(wsz / files.length)}B`);
+
+  // ----- 지진 (kind 1) + 전광판 조각 -----
+  const q = JSON.parse(await readFile(`${SRC}/quake.json`, 'utf8'));
+  const QS = new Strings(), qb = [];
+  const list = (q.list || []).slice(0, 7);
+  const qh = Buffer.alloc(2); qh[0] = list.length; qb.push(qh);
+  for (const e of list) {
+    const b = Buffer.alloc(16), t = jstParts(e.time);
+    t.forEach((v, i) => { b[i] = v; });
+    b[5] = INT[e.maxInt] || 0; b[6] = e.mag == null ? 255 : Math.round(e.mag * 10); b[7] = e.depth == null ? 255 : Math.min(254, e.depth);
+    const xy = e.lat == null ? { x: 255, y: 255 } : await pg.evaluate(([a, o]) => FC_EXPORT.qproj(a, o), [e.lat, e.lon]);
+    b[8] = xy.x; b[9] = xy.y;                       // 화면 좌표(px). 255 = 없음
+    b[10] = e.tsunamiSafe ? 1 : 0;
+    b.writeUInt16LE(QS.add(await strip(e.show.area)), 11);
+    b.writeUInt16LE(e.show.tsunami ? QS.add(await strip(e.show.tsunami)) : 0xFFFF, 13);
+    qb.push(b);
+  }
+  qb.push(QS.bytes());
+  const qBuf = wrap(1, 0, q.updated || null, Buffer.concat(qb));
+  if (await writeIfChanged(`${OUT}/quake.rt`, qBuf)) changed++;
+  console.log(`quake.rt: ${list.length}건, ${qBuf.length}B`);
+  if (q.latest) {
+    const T = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 2), ['◆【地震】' + q.latest.show.ticker]);
+    const st = packStrip(T, 1, 0, 0);
+    if (st && await writeIfChanged(`${OUT}/quake.st`, st)) changed++;
+    console.log(`quake.st: 「${q.latest.show.ticker}」 ${st.length}B`);
+  }
+  await browser.close();
+  console.log(`바뀐 파일 ${changed}개`);
+}
+main().catch(e => { console.error(e); process.exit(1); });

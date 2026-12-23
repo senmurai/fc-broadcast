@@ -970,6 +970,7 @@ window.FC_EXPORT={
   raster(no,lang){st.lang=lang;const p=byNo(no),r=raster(p);const list=getList(p)||[];
     return{W,H,bg:r.bg,L:Array.from(r.L),links:list.filter(m=>m.to).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to}))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
+  qproj(lat,lon){st.lang='ja';return qProj(lat,lon)},
   colors:()=>TT.map(t=>t.nes)};
 
 /* ===== 10. 스프라이트 (OAM 64개, 패턴 $1000) ===== */
