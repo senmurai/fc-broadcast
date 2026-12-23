@@ -1,0 +1,55 @@
+// 681 「運行状況」 자동 판정 + 전광판 조각(정지 공지·기념일)
+// 각 수집 단계의 결과(OUTCOME_QUAKE / OUTCOME_WEATHER: success|failure|skipped)를 받아
+// 연속 실패 횟수(state/health_ja.json, 바뀔 때만 씀)로 램프 색을 정하고 dist/rt/ja/status.json 에 쓴다.
+//   지진(10분마다): 실패 1~5회 = 遅れ(노랑), 6회 이상(약 1시간) = 停止(빨강)
+//   날씨(매시): 실패 1~2회 = 遅れ, 3회 이상 = 停止. 예보 발표가 13시간 넘게 그대로여도 遅れ
+//   時計 = 정상(카트가 NTP로 직접), 交通 = 準備中, 放送 = 정상, 音楽 = 곡이 없으면 準備中
+import { readJSON, writeIfChanged } from './lib.mjs';
+import { unlink, writeFile, readFile } from 'node:fs/promises';
+import { openRenderer, packStrip } from '../build/broadcast.mjs';
+
+const H = 'state/health_ja.json', OUT = 'dist/rt/ja';
+const NAME = { clock: '時計', cloud: '天気', train: '交通', quake: '地震', tower: '放送', note: '音楽' };
+
+async function main() {
+  const h = await readJSON(H, { quake: 0, weather: 0 });
+  const upd = (k, o) => { if (o === 'success') h[k] = 0; else if (o === 'failure') h[k] = (h[k] || 0) + 1; };
+  upd('quake', process.env.OUTCOME_QUAKE); upd('weather', process.env.OUTCOME_WEATHER);
+  await writeIfChanged(H, h);
+
+  const wx = await readJSON('dist/realtime/ja/wx_130010.json', null);
+  const wxOld = wx ? (Date.now() - new Date(wx.report).getTime()) / 3600e3 > 13 : true;
+  const songs = (await readJSON('content/music/songs.json', { songs: [] })).songs.length;
+  const st = {
+    clock: 'ok',
+    cloud: h.weather >= 3 ? 'stop' : (h.weather >= 1 || wxOld) ? 'late' : 'ok',
+    train: 'prep',
+    quake: h.quake >= 6 ? 'stop' : h.quake >= 1 ? 'late' : 'ok',
+    tower: 'ok',
+    note: songs ? 'ok' : 'prep'
+  };
+  const bad = Object.entries(st).filter(([, v]) => v === 'stop' || v === 'late');
+  const stop = bad.filter(([, v]) => v === 'stop').map(([k]) => NAME[k]), late = bad.filter(([, v]) => v === 'late').map(([k]) => NAME[k]);
+  const reason = stop.length ? `${stop.join('・')}の受信が止まっています` : late.length ? `${late.join('・')}の情報が一部遅れています` : '';
+  await writeIfChanged(`${OUT}/status.json`, { format: 1, note: '681 運行状況의 「自動」 값. 작성 도구에서 自動으로 둔 계통만 이 값을 씀', status: st, reason });
+  console.log('상태:', JSON.stringify(st), reason);
+
+  // 전광판 조각: 기념일(오늘) — 있으면 special.st, 없으면 지움
+  const up = await readJSON('dist/special/upcoming.json', { days: [] });
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const sp = (up.days.find(d => d.date === today) || {}).ja;
+  const { browser, pg } = await openRenderer();
+  const put = async (name, text, kind, color) => {
+    const path = `${OUT}/${name}`;
+    if (!text) { try { await unlink(path); console.log(`${name}: 지움`); } catch {} return; }
+    const T = await pg.evaluate(([t, c]) => FC_EXPORT.ticker(t, c), [text, [2, 6, 5][color]]);
+    const b = packStrip(T, kind, 0, color);
+    let old = null; try { old = await readFile(path); } catch {}
+    if (!old || !old.equals(b)) { await writeFile(path, b); console.log(`${name}: 「${text}」`); }
+  };
+  await put('special.st', sp ? `◆【今日の絵】${sp.name}　${sp.say}　P683` : '', 6, 2);
+  // 정지 공지(빨강) — 자동 판정에서 停止인 계통
+  await put('stop.st', stop.length ? `◆【お知らせ】${stop.join('・')} 受信停止中` : '', 2, 0);
+  await browser.close();
+}
+main().catch(e => { console.error(e); process.exit(1); });

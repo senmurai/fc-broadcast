@@ -3,7 +3,7 @@
 // 2) 본문(4~25행)만 잘라 팔레트·타일·배치로 묶어 .pg 를 만든다. 전광판 조각 .st, manifest.bin 도 만든다
 // 3) 만든 .pg 를 다시 풀어 원래 화면과 한 점씩 비교한다(어긋나면 실패)
 // 지금은 일본어판(lang 0)만 만든다(12/23 결정). 곡(.sg/.tl)은 곡이 생기면 추가.
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -148,6 +148,13 @@ function buildManifest(items, meta) {
 
 async function main() {
   const ij = JSON.parse(await readFile('content/broadcast/issue.json', 'utf8'));
+  // 681 「自動」 → dist/rt/ja/status.json (예약 실행이 판정). 자동 계통이 遅れ·停止면 이유 글도 자동 문구로
+  try {
+    const au = JSON.parse(await readFile('dist/rt/ja/status.json', 'utf8'));
+    let autoBad = false;
+    ij.notice.status = ij.notice.status.map(x => { if (x.s !== 'auto') return x; const v = au.status[x.k] || 'ok'; x = { ...x, auto: true }; if (v === 'late' || v === 'stop') autoBad = true; return { ...x, s: v }; });
+    if (autoBad && au.reason) ij.notice.reason = { ja: au.reason, ko: ij.notice.reason?.ko || '' };
+  } catch { ij.notice.status = ij.notice.status.map(x => x.s === 'auto' ? { ...x, s: 'ok' } : x); }
   const pic = existsSync('content/broadcast/picture.png') ? pngRows(await readFile('content/broadcast/picture.png')) : null;
   const ill = existsSync('content/broadcast/illust.png') ? pngRows(await readFile('content/broadcast/illust.png')) : null;
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -177,7 +184,8 @@ async function main() {
     strips.push([4, 0, 2, `◆【放送局だより】第${I.no}号が届きました　P680`]);
     strips.push([5, 0, 2, '◆【ひとこと】' + (I.hitokoto.ja || []).filter(Boolean).join(' ')]);
     const NAME = { clock: '時計', cloud: '天気', train: '交通', quake: '地震', tower: '放送', note: '音楽' };
-    ij.notice.status.forEach((s, i) => { if (s.s === 'stop') strips.push([2, i, 0, `◆【お知らせ】${NAME[s.k] || s.k} 停止中`]); });
+    // 손으로 「停止」로 둔 계통만(자동 판정의 정지는 예약 실행의 dist/rt/ja/stop.st 가 맡음)
+    ij.notice.status.forEach((s, i) => { if (s.s === 'stop' && !s.auto) strips.push([2, i, 0, `◆【お知らせ】${NAME[s.k] || s.k} 停止中`]); });
     let sn = 1;
     for (const [kind, key, color, text] of strips) {
       const T = await pg.evaluate(([t, c]) => FC_EXPORT.ticker(t, c), [text, [2, 6, 5][color]]);
@@ -201,6 +209,8 @@ async function main() {
   });
   const same = JSON.stringify(items) === JSON.stringify(old.items) && old.issue === ij.issue.no && old.latest === ij.notice.latest;
   for (const f of files) await writeFile(`${DIST}/${f.name}`, f.buf);
+  // 이번에 만들지 않은 옛 페이지·조각은 지운다(manifest와 맞추기)
+  for (const n of await readdir(DIST)) if (/^[ps]\d{3}(ja|ko)\.(pg|st)$/.test(n) && !files.some(f => f.name === n)) { await unlink(`${DIST}/${n}`); console.log(`지움: ${n}`); }
   if (same) { console.log('바뀐 항목 없음 → manifest 그대로'); return; }
   const meta = { generated: Math.floor(Date.now() / 1000), issue: ij.issue.no, latest: (ij.notice.latest || '0.0.0').split('.').map(n => +n || 0).slice(0, 3), flags: ij.notice.status.some(s => s.s === 'stop') ? 1 : 0 };
   await writeFile(`${DIST}/manifest.bin`, buildManifest(items, meta));

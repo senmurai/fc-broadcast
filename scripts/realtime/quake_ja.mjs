@@ -94,10 +94,10 @@ async function main() {
   const byId = new Map((old.list || []).map(q => [q.id, { ...q, rank: RANK[q.kind] || 0, report: q.report || '' }]));
   const done = new Set(await readJSON(SEEN, []));
   const seen = new Set();
-  let entries = 0, fetched = 0, errors = 0;
+  let entries = 0, fetched = 0, errors = 0, feedFail = 0;
   for (const f of FEEDS) {
     let feed;
-    try { feed = xp.parse(await get(f)).feed; } catch (e) { console.log(`피드 실패 ${f}: ${e.message}`); errors++; continue; }
+    try { feed = xp.parse(await get(f)).feed; } catch (e) { console.log(`피드 실패 ${f}: ${e.message}`); errors++; feedFail++; continue; }
     for (const e of arr(feed?.entry)) {
       const title = txt(e.title);
       if (!WANT.includes(title)) continue;
@@ -122,7 +122,8 @@ async function main() {
     }
   }
   console.log(`피드 항목 ${entries}, 새로 읽은 전문 ${fetched}, 오류 ${errors}`);
-  if (errors && !entries && !(old.list || []).length) process.exitCode = 1;
+  // 피드를 하나도 못 받았으면 실패(이전 파일은 그대로 둠) → 681 「地震」 램프 판정에 쓰임
+  if (feedFail === FEEDS.length) process.exitCode = 1;
 
   const list = [...byId.values()]
     .filter(q => q.maxInt)                     // 진도가 없는(진원만 있는) 먼 바다 지진은 뺀다

@@ -32,10 +32,14 @@ jobs:
       - run: npm install --no-audit --no-fund
 
       - name: 지진 (気象庁防災情報XML)
+        id: quake
+        continue-on-error: true
         if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both'
         run: node scripts/realtime/quake_ja.mjs
 
       - name: 날씨 (気象庁 forecast / amedas)
+        id: weather
+        continue-on-error: true
         if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
         run: node scripts/realtime/weather_ja.mjs
 
@@ -46,11 +50,20 @@ jobs:
       - name: 카트용 바이너리 (dist/rt/ja)
         run: node scripts/build/realtime_bin.mjs
 
+      - name: 681 자동 판정 + 전광판 조각(기념일·정지)
+        env:
+          OUTCOME_QUAKE: ${{ steps.quake.outcome }}
+          OUTCOME_WEATHER: ${{ steps.weather.outcome }}
+        run: node scripts/realtime/status_ja.mjs
+
+      - name: 방송국 페이지 다시 만들기 (681 램프가 바뀌었을 때 반영)
+        run: node scripts/build/broadcast.mjs
+
       - name: 바뀐 것만 커밋
         run: |
           git config user.name  "realtime-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/realtime dist/special dist/rt state
+          git add -A dist/realtime dist/special dist/rt state dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "realtime(ja): $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3; do
