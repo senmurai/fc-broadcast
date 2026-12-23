@@ -2,11 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2026-12-23",
-   "ja": null,
-   "ko": null
-  },
-  {
    "date": "2026-12-24",
    "ja": {
     "event": "xmaseve",
@@ -47,6 +42,11 @@
   },
   {
    "date": "2026-12-29",
+   "ja": null,
+   "ko": null
+  },
+  {
+   "date": "2026-12-30",
    "ja": null,
    "ko": null
   }
