@@ -1,6 +1,5 @@
 {
  "format": 1,
- "_설명": "기념일 그림 설정. 작성 도구의 「기념일」 탭이 고친다. pics: 그림 목록(160×112, content/special/pics/<id>.png). defaults[lang][행사id] = 매년 쓰는 기본 그림. assign[lang][날짜] = 그날만 다른 그림, \"none\" = 쓰지 않음. say[lang][날짜] = 그날만 다른 한 줄. custom[lang] = 직접 추가한 기념일(고정 날짜).",
  "pics": [
   {
    "id": "xmas",
