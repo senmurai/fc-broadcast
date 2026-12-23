@@ -179,6 +179,26 @@ async function main() {
       files.push({ type: 1, lang: ln, id: no, name, buf: P.buf });
       console.log(`${name}: 타일 ${P.tiles}, ${P.buf.length}B, 팔레트 ${P.slots.slice(1).map(s => s.map(c => KEYS[c]).join('') || '-').join(' / ')}, 비교 ${diff ? diff + '점 다름' : '일치'}`);
     }
+    // 기념일 날의 680·683 변형 (type 6, id = 월*100+일). 카트는 오늘 날짜와 id가 같은 항목이 있으면 그것을 씀
+    let up = { days: [] }, spc = { pics: [] };
+    try { up = JSON.parse(await readFile('dist/special/upcoming.json', 'utf8')); } catch {}
+    try { spc = JSON.parse(await readFile('content/special/specials.json', 'utf8')); } catch {}
+    for (const d of up.days) {
+      const sp = d[lc];
+      if (!sp || !existsSync(sp.file)) continue;
+      const md = +d.date.slice(5, 7) * 100 + +d.date.slice(8, 10), tag = d.date.slice(5, 7) + d.date.slice(8, 10);
+      const meta = (spc.pics || []).find(p => p.id === sp.pic) || {};
+      await pg.evaluate(([o]) => FC_EXPORT.special(o), [{ name: sp.name, say: sp.say, rows: pngRows(await readFile(sp.file)), thumb: meta.thumb || null, md: `${+d.date.slice(5, 7)}/${+d.date.slice(8, 10)}` }]);
+      for (const no of [680, 683]) {
+        const R = await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l), [no, lc]);
+        const P = packPage(R, no, ln);
+        P.errs.forEach(e => errors.push(`p${no}${lc}${tag}: ${e}`));
+        const name = `p${no}${lc}${tag}.pg`;
+        files.push({ type: 6, lang: ln, id: md, name, buf: P.buf });
+        console.log(`${name}: 기념일 「${sp.name}」 타일 ${P.tiles}, ${P.buf.length}B`);
+      }
+      await pg.evaluate(() => FC_EXPORT.special(null));
+    }
     // 전광판 조각: 4 새 호 도착, 5 한마디, 2 정지 공지
     const I = ij.issue, strips = [];
     strips.push([4, 0, 2, `◆【放送局だより】第${I.no}号が届きました　P680`]);
@@ -210,7 +230,7 @@ async function main() {
   const same = JSON.stringify(items) === JSON.stringify(old.items) && old.issue === ij.issue.no && old.latest === ij.notice.latest;
   for (const f of files) await writeFile(`${DIST}/${f.name}`, f.buf);
   // 이번에 만들지 않은 옛 페이지·조각은 지운다(manifest와 맞추기)
-  for (const n of await readdir(DIST)) if (/^[ps]\d{3}(ja|ko)\.(pg|st)$/.test(n) && !files.some(f => f.name === n)) { await unlink(`${DIST}/${n}`); console.log(`지움: ${n}`); }
+  for (const n of await readdir(DIST)) if (/^[ps]\d{3}(ja|ko)(\d{4})?\.(pg|st)$/.test(n) && !files.some(f => f.name === n)) { await unlink(`${DIST}/${n}`); console.log(`지움: ${n}`); }
   if (same) { console.log('바뀐 항목 없음 → manifest 그대로'); return; }
   const meta = { generated: Math.floor(Date.now() / 1000), issue: ij.issue.no, latest: (ij.notice.latest || '0.0.0').split('.').map(n => +n || 0).slice(0, 3), flags: ij.notice.status.some(s => s.s === 'stop') ? 1 : 0 };
   await writeFile(`${DIST}/manifest.bin`, buildManifest(items, meta));
