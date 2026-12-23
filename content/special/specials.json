@@ -55,6 +55,138 @@
     72,
     40
    ]
+  },
+  {
+   "id": "moon_haru",
+   "title": {
+    "ja": "春の朧月",
+    "ko": "봄 으스름달"
+   },
+   "thumb": [
+    96,
+    16
+   ]
+  },
+  {
+   "id": "moon_natsu",
+   "title": {
+    "ja": "夏の海の月",
+    "ko": "여름 바다의 달"
+   },
+   "thumb": [
+    72,
+    16
+   ]
+  },
+  {
+   "id": "setsubun",
+   "title": {
+    "ja": "節分の鬼",
+    "ko": "세쓰분 도깨비"
+   },
+   "thumb": [
+    72,
+    32
+   ]
+  },
+  {
+   "id": "valentine",
+   "title": {
+    "ja": "ハート",
+    "ko": "하트"
+   },
+   "thumb": [
+    72,
+    40
+   ]
+  },
+  {
+   "id": "hina",
+   "title": {
+    "ja": "ひな人形",
+    "ko": "히나 인형"
+   },
+   "thumb": [
+    32,
+    24
+   ]
+  },
+  {
+   "id": "shunbun",
+   "title": {
+    "ja": "桜",
+    "ko": "벚꽃"
+   },
+   "thumb": [
+    72,
+    8
+   ]
+  },
+  {
+   "id": "kodomo",
+   "title": {
+    "ja": "こいのぼり",
+    "ko": "잉어 깃발"
+   },
+   "thumb": [
+    24,
+    16
+   ]
+  },
+  {
+   "id": "tanabata",
+   "title": {
+    "ja": "七夕の笹",
+    "ko": "칠석 대나무"
+   },
+   "thumb": [
+    24,
+    16
+   ]
+  },
+  {
+   "id": "shubun",
+   "title": {
+    "ja": "もみじ",
+    "ko": "단풍"
+   },
+   "thumb": [
+    72,
+    40
+   ]
+  },
+  {
+   "id": "halloween",
+   "title": {
+    "ja": "かぼちゃ",
+    "ko": "호박"
+   },
+   "thumb": [
+    72,
+    56
+   ]
+  },
+  {
+   "id": "shichigosan",
+   "title": {
+    "ja": "千歳飴",
+    "ko": "지토세 사탕"
+   },
+   "thumb": [
+    64,
+    40
+   ]
+  },
+  {
+   "id": "toji",
+   "title": {
+    "ja": "ゆず湯",
+    "ko": "유자 목욕"
+   },
+   "thumb": [
+    24,
+    56
+   ]
   }
  ],
  "defaults": {
@@ -64,12 +196,41 @@
    "omisoka": "omisoka",
    "ganjitsu": "ganjitsu",
    "fullmoon": "moon_fuyu",
-   "jugoya": "moon_aki"
+   "jugoya": "moon_aki",
+   "setsubun": "setsubun",
+   "valentine": "valentine",
+   "hina": "hina",
+   "shunbun": "shunbun",
+   "kodomo": "kodomo",
+   "tanabata": "tanabata",
+   "shubun": "shubun",
+   "halloween": "halloween",
+   "shichigosan": "shichigosan",
+   "toji": "toji"
   },
   "ko": {}
  },
  "assign": {
-  "ja": {},
+  "ja": {
+   "2027-03-22": "moon_haru",
+   "2027-04-21": "moon_haru",
+   "2027-05-20": "moon_haru",
+   "2027-06-19": "moon_natsu",
+   "2027-07-19": "moon_natsu",
+   "2027-08-17": "moon_natsu",
+   "2027-09-16": "moon_aki",
+   "2027-10-15": "moon_aki",
+   "2027-11-14": "moon_aki",
+   "2028-03-11": "moon_haru",
+   "2028-04-09": "moon_haru",
+   "2028-05-09": "moon_haru",
+   "2028-06-07": "moon_natsu",
+   "2028-07-07": "moon_natsu",
+   "2028-08-05": "moon_natsu",
+   "2028-09-04": "moon_aki",
+   "2028-10-04": "moon_aki",
+   "2028-11-02": "moon_aki"
+  },
   "ko": {}
  },
  "say": {
