@@ -1,9 +1,9 @@
 ; =====================================================================
 ;  FC 文字放送 — 카트 뼈대 (Rainbow mapper 682)
 ;  지금 하는 일:
-;   - 변환기가 만든 .pg(680~683)를 ROM에서 읽어 본문(4~25행)에 얹기
+;   - gen_assets.mjs 가 만든 페이지 표(100 메뉴·주제 페이지·681~683)를 ROM에서 읽어 그리기
 ;   - 머리줄(2~3행)·바닥줄(26~27행), 날짜·시각, 전파 아이콘
-;   - ↑↓ 커서, A 들어가기, B 돌아가기
+;   - ↑↓ 커서, A 들어가기, B 위 페이지(주제 → 100), ←→ 주제 차례로
 ;   - SELECT = 지금 받기(시험: 「受信中…」→「受信完了」), START = 전파 끊김 시험
 ;  아직: 실제 Wi-Fi 받기, SNTP 시각, 다른 메뉴
 ;  타일 배치(CHR-RAM 32KB, Background Extended Mode = 타일마다 4K 뱅크):
@@ -44,10 +44,13 @@ BTN_SELECT = $20
 BTN_START = $10
 BTN_UP = $08
 BTN_DOWN = $04
+BTN_LEFT = $02
+BTN_RIGHT = $01
 
+.include "prg.inc"
 .segment "HEADER"
   .byte "NES", $1A
-  .byte 4                  ; PRG-ROM 16KB × 4
+  .byte PRG_16K            ; PRG-ROM 16KB 단위(gen_assets.mjs 가 정함)
   .byte 0                  ; CHR-ROM 없음(CHR-RAM)
   .byte $A0                ; 매퍼 682 아래 4비트(A)
   .byte $A8                ; 매퍼 다음 4비트(A) + NES 2.0
@@ -63,7 +66,7 @@ ptr:      .res 2
 src:      .res 2
 cnt:      .res 2
 tmp:      .res 2
-pidx:     .res 1           ; 지금 페이지 0~3 (680~683)
+pidx:     .res 1           ; 지금 페이지(표 번호)
 sel:      .res 1
 nlinks:   .res 1
 pad:      .res 1
@@ -83,35 +86,25 @@ day_m:    .res 1
 day_d:    .res 1
 nmi_count:.res 1
 ttmp:     .res 1
+alt_ofs:  .res 2           ; 확장 속성 위치 $5000 + y*32
+act:      .res 1           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
 
 .segment "BSS"
 oam:      .res 256         ; $0300 (DMA 페이지 3)
-links:    .res 32          ; x, y, 페이지(16비트) × 8
+links:    .res 64          ; x, y, 페이지(16비트) × 16
 time_nt:  .res 24          ; 18~29열 × 위/아래
 head_nt:  .res 26          ; 5~17열 × 위/아래
 head_ext: .res 26
 foot_nt:  .res 64
 foot_ext: .res 64
+alt_nt:   .res 64          ; 고르기 전·뒤로 바뀌는 본문 두 줄
+alt_ext:  .res 64
+alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 
 .segment "CODE"
 .include "assets.s"
 .segment "CODE"
 
-page_lo:  .byte <page680, <page681, <page682, <page683
-page_hi:  .byte >page680, >page681, >page682, >page683
-page_bank:.byte PAGE680_BANK, PAGE681_BANK, PAGE682_BANK, PAGE683_BANK
-fr_chr_lo:.byte <frame680_chr, <frame681_chr, <frame682_chr, <frame683_chr
-fr_chr_hi:.byte >frame680_chr, >frame681_chr, >frame682_chr, >frame683_chr
-fr_n:     .byte frame680_ntiles, frame681_ntiles, frame682_ntiles, frame683_ntiles
-fr_head_lo:.byte <frame680_head, <frame681_head, <frame682_head, <frame683_head
-fr_head_hi:.byte >frame680_head, >frame681_head, >frame682_head, >frame683_head
-fr_hp_lo: .byte <frame680_headpal, <frame681_headpal, <frame682_headpal, <frame683_headpal
-fr_hp_hi: .byte >frame680_headpal, >frame681_headpal, >frame682_headpal, >frame683_headpal
-foot_lo:  .byte <frame680_foot0, <frame680_foot1, <frame680_foot2, <frame681_foot0, <frame682_foot0, <frame683_foot0
-foot_hi:  .byte >frame680_foot0, >frame680_foot1, >frame680_foot2, >frame681_foot0, >frame682_foot0, >frame683_foot0
-fp_lo:    .byte <frame680_footpal0, <frame680_footpal1, <frame680_footpal2, <frame681_footpal0, <frame682_footpal0, <frame683_footpal0
-fp_hi:    .byte >frame680_footpal0, >frame680_footpal1, >frame680_footpal2, >frame681_footpal0, >frame682_footpal0, >frame683_footpal0
-foot_first:.byte 0, 3, 4, 5             ; 페이지마다 바닥줄 표의 첫 번호
 cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
 spr_pal:  .byte $0F,$28,$30,$16, $0F,$30,$16,$28, $0F,$0F,$0F,$0F, $0F,$0F,$0F,$0F
 
@@ -251,8 +244,11 @@ reset:
   lda #0
   sta sig
 
+  lda #IDX_MENU
+  sta pidx
   lda #0
   sta sel
+  jsr reset_act
   jsr load_page
 
 forever:
@@ -271,11 +267,11 @@ load_page:
   sta PPUMASK
   sta PPUCTRL
   ldx pidx
-  lda page_bank,x
+  lda t_bank,x
   sta PRG8_LO
-  lda page_lo,x
+  lda t_pg_lo,x
   sta ptr
-  lda page_hi,x
+  lda t_pg_hi,x
   sta ptr+1
   ; 팔레트
   bit PPUSTATUS
@@ -331,7 +327,11 @@ load_page:
   ; 링크 표
   ldy #12
   lda (ptr),y
-  sta nlinks
+  cmp #16
+  bcc :+
+  lda #16
+: sta nlinks
+  lda nlinks
   asl
   asl
   tax
@@ -345,7 +345,8 @@ load_page:
   bne :-
 @nolinks:
   ; src += 링크 수 × 4 → 타일 시작
-  lda nlinks
+  ldy #12
+  lda (ptr),y
   asl
   asl
   clc
@@ -411,11 +412,11 @@ load_page:
   sta PPUADDR
   sta PPUADDR
   ldx pidx
-  lda fr_chr_lo,x
+  lda t_fc_lo,x
   sta src
-  lda fr_chr_hi,x
+  lda t_fc_hi,x
   sta src+1
-  lda fr_n,x
+  lda t_fn,x
   sta cnt
   lda #0
   sta cnt+1
@@ -426,13 +427,13 @@ load_page:
   jsr copy_to_ppu
   ; 머리줄(2~3행) 배치
   ldx pidx
-  lda fr_head_lo,x
+  lda t_fh_lo,x
   sta src
-  lda fr_head_hi,x
+  lda t_fh_hi,x
   sta src+1
-  lda fr_hp_lo,x
+  lda t_fhp_lo,x
   sta tmp
-  lda fr_hp_hi,x
+  lda t_fhp_hi,x
   sta tmp+1
   lda #$20
   sta PPUADDR
@@ -465,6 +466,11 @@ load_page:
   inx
   cpx #64
   bne :-
+  ; 고르기 전·뒤로 바뀌는 줄
+  jsr build_alt
+  bcc :+
+  jsr write_alt
+:
   ; 날짜·시각·아이콘 자리 확장 속성 = 뱅크 3, 팔레트 0
   lda #3
   ldx #18
@@ -509,6 +515,98 @@ load_page:
   sta upd
   lda #1
   sta nmi_ready
+  rts
+
+; alt 줄 만들기. 없으면 C = 0
+build_alt:
+  ldx pidx
+  lda t_alt_y,x
+  bne :+
+  clc
+  rts
+: ; 주소 = $2000 + y*32
+  asl
+  asl
+  asl
+  asl
+  asl
+  sta alt_ppu+1            ; 아래 바이트
+  sta alt_ofs
+  lda t_alt_y,x
+  lsr
+  lsr
+  lsr
+  pha
+  ora #$20
+  sta alt_ppu
+  pla
+  ora #>EXT
+  sta alt_ofs+1
+  lda act
+  beq @off
+  lda t_aon_lo,x
+  sta src
+  lda t_aon_hi,x
+  sta src+1
+  lda t_apon_lo,x
+  sta tmp
+  lda t_apon_hi,x
+  sta tmp+1
+  jmp @fill
+@off:
+  lda t_aoff_lo,x
+  sta src
+  lda t_aoff_hi,x
+  sta src+1
+  lda t_apoff_lo,x
+  sta tmp
+  lda t_apoff_hi,x
+  sta tmp+1
+@fill:
+  ldy #0
+: lda (src),y
+  sta alt_nt,y
+  lda (tmp),y
+  lsr
+  ror
+  ror
+  and #$C0
+  ora #2
+  sta alt_ext,y
+  iny
+  cpy #64
+  bne :-
+  sec
+  rts
+
+; alt 줄 쓰기(화면 꺼짐 또는 vblank 안에서)
+write_alt:
+  lda alt_ppu
+  sta PPUADDR
+  lda alt_ppu+1
+  sta PPUADDR
+  ldx #0
+: lda alt_nt,x
+  sta PPUDATA
+  inx
+  cpx #64
+  bne :-
+  ldy #0
+: lda alt_ext,y
+  sta (alt_ofs),y
+  iny
+  cpy #64
+  bne :-
+  rts
+
+; 게이트 페이지면 act = 0, 아니면 1 (load_page 전에 부름)
+reset_act:
+  ldx pidx
+  lda t_flags,x
+  and #2
+  eor #2
+  lsr
+  sta act
   rts
 
 ; src → PPUDATA, cnt 바이트
@@ -576,19 +674,40 @@ copy_src_to_tmp:
 ; 바닥줄 = 표(pidx, sel) → foot_nt/foot_ext
 build_footer:
   ldx pidx
-  lda foot_first,x
-  ldy nlinks
+  lda act
+  bne @on
+  ldy t_nfoot,x            ; 고르기 전 = 마지막 바닥줄
+  dey
+  tya
+  jmp @add
+@on:
+  lda t_flags,x
+  and #2
   beq :+
+  lda t_nfoot,x            ; 게이트 페이지: 고른 뒤 바닥줄은 마지막 하나를 뺀 수
+  sec
+  sbc #1
+  sta ttmp
+  lda sel
+  cmp ttmp
+  bcc @add
+  lda #0
+  jmp @add
+: lda sel
+  cmp t_nfoot,x
+  bcc @add
+  lda #0
+@add:
   clc
-  adc sel
-: tax
-  lda foot_lo,x
+  adc t_foot_first,x
+  tax
+  lda t_ff_lo,x
   sta src
-  lda foot_hi,x
+  lda t_ff_hi,x
   sta src+1
-  lda fp_lo,x
+  lda t_ffp_lo,x
   sta tmp
-  lda fp_hi,x
+  lda t_ffp_hi,x
   sta tmp+1
   ldy #0
 : lda (src),y
@@ -668,6 +787,8 @@ place_cursor:
   bne :-
   lda nlinks
   beq @no
+  lda act
+  beq @no
   lda sel
   asl
   asl
@@ -715,53 +836,183 @@ read_pad:
   rts
 
 handle_input:
+  ldx pidx
+  lda t_flags,x
+  and #2
+  beq @active
+  lda act
+  bne @active
+  ; --- 게이트 페이지, 고르기 전: A = 고르기 시작, B = 위로, ←→ = 주제 이동
+  lda padnew
+  and #BTN_A
+  beq :+
+  lda nlinks
+  beq :+
+  lda #1
+  sta act
+  lda #0
+  sta sel
+  jmp cursor_moved
+: jmp @back_lr
+
+@active:
+  ; --- ↑↓
+  lda padnew
+  and #(BTN_UP|BTN_DOWN)
+  beq @lr
+  lda nlinks
+  beq @lr
+  ldx pidx
+  lda t_flags,x
+  and #1
+  bne @grid_ud
+  ; 목록: 돌아가며
   lda padnew
   and #BTN_UP
-  beq @n1
+  beq :+
   lda sel
-  beq @n1
-  dec sel
-  jsr cursor_moved
-@n1:
-  lda padnew
-  and #BTN_DOWN
-  beq @n2
-  lda sel
+  bne @dec
+  lda nlinks
+@dec:
+  sec
+  sbc #1
+  sta sel
+  jmp cursor_moved
+: lda sel
   clc
   adc #1
   cmp nlinks
-  bcs @n2
-  sta sel
-  jsr cursor_moved
-@n2:
+  bcc :+
+  lda #0
+: sta sel
+  jmp cursor_moved
+@grid_ud:
+  ; 줄 수 = (n+1)/2, r = sel/2, c = sel&1
+  lda nlinks
+  clc
+  adc #1
+  lsr
+  sta tmp                  ; 줄 수
+  lda sel
+  lsr
+  sta tmp+1                ; r
+  lda padnew
+  and #BTN_UP
+  beq :+
+  lda tmp+1
+  bne @r_dec
+  lda tmp
+@r_dec:
+  sec
+  sbc #1
+  jmp @r_set
+: lda tmp+1
+  clc
+  adc #1
+  cmp tmp
+  bcc @r_set
+  lda #0
+@r_set:
+  asl
+  sta tmp+1
+  lda sel
+  and #1
+  ora tmp+1
+  jmp @clamp_sel
+@lr:
+  lda padnew
+  and #(BTN_LEFT|BTN_RIGHT)
+  beq @ab
+  ldx pidx
+  lda t_flags,x
+  and #1
+  beq :+
+  lda nlinks               ; 격자: 왼쪽·오른쪽 칸 바꾸기
+  beq @ab
+  lda sel
+  eor #1
+@clamp_sel:
+  cmp nlinks
+  bcc :++
+  ldx nlinks
+  dex
+  txa
+  jmp :++
+: lda t_flags,x            ; 게이트 목록은 ←→ 아무것도 안 함
+  and #2
+  bne @ab
+  jmp @nav
+: sta sel
+  jmp cursor_moved
+
+@ab:
   lda padnew
   and #BTN_A
-  beq @n3
+  beq @b
   lda nlinks
-  beq @n3
+  beq @b
   lda sel
   asl
   asl
   tax
-  lda links+2,x            ; 이동할 페이지(아래 바이트), 680~683만
-  sec
-  sbc #<680
-  cmp #4
-  bcs @n3
-  sta pidx
-  lda #0
-  sta sel
-  jsr load_page
-  rts
-@n3:
+  lda links+2,x            ; 이동할 페이지 번호(16비트) → 표에서 찾기
+  sta tmp
+  lda links+3,x
+  sta tmp+1
+  ldx #0
+: lda t_no_lo,x
+  cmp tmp
+  bne :+
+  lda t_no_hi,x
+  cmp tmp+1
+  beq @go
+: inx
+  cpx #NPAGES
+  bne :--
+  jmp @n4                  ; ROM에 없는 페이지(아직)
+@b:
   lda padnew
   and #BTN_B
   beq @n4
-  lda pidx
+  ldx pidx
+  lda t_flags,x
+  and #2
+  beq @back_lr             ; 게이트 아님 → 위로
+  lda #0                   ; 게이트: 고르기 그만
+  sta act
+  jmp cursor_moved
+
+@back_lr:
+  lda padnew
+  and #BTN_B
+  beq @nav
+  ldx pidx
+  lda t_parent,x
+  cmp #$FF
   beq @n4
+  tax
+  jmp @go
+@nav:
+  lda padnew
+  and #BTN_LEFT
+  beq :+
+  ldx pidx
+  lda t_prev,x
+  jmp @nav2
+: lda padnew
+  and #BTN_RIGHT
+  beq @n4
+  ldx pidx
+  lda t_next,x
+@nav2:
+  cmp #$FF
+  beq @n4
+  tax
+@go:
+  stx pidx
   lda #0
-  sta pidx
   sta sel
+  jsr reset_act
   jsr load_page
   rts
 @n4:
@@ -799,7 +1050,12 @@ cursor_moved:
   lda upd
   ora #4
   sta upd
-  rts
+  jsr build_alt
+  bcc :+
+  lda upd
+  ora #8
+  sta upd
+: rts
 
 ; 머리줄 알림 A(0~4) 띄우기 / $FF = 원래 머리줄
 show_note:
@@ -836,13 +1092,13 @@ show_note:
   jmp @set
 @restore:
   ldx pidx
-  lda fr_head_lo,x
+  lda t_fh_lo,x
   sta src
-  lda fr_head_hi,x
+  lda t_fh_hi,x
   sta src+1
-  lda fr_hp_lo,x
+  lda t_fhp_lo,x
   sta tmp
-  lda fr_hp_hi,x
+  lda t_fhp_hi,x
   sta tmp+1
   ldx #0
   ldy #5
@@ -1015,9 +1271,18 @@ nmi:
   inx
   cpx #64
   bne :-
-@no_foot:
-  lda #0
+  lda upd                  ; 바닥줄을 쓴 프레임에는 alt 줄을 다음으로 미룸(vblank 시간)
+  and #8
   sta upd
+  jmp @upd_done
+@no_foot:
+  lda upd
+  and #8
+  beq :+
+  jsr write_alt
+: lda #0
+  sta upd
+@upd_done:
   sta PPUSCROLL
   sta PPUSCROLL
   lda #%10001000

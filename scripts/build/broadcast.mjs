@@ -53,9 +53,16 @@ export function packPage(R, page, lang) {
     if (pc(m) > 3) errs.push(`칸 (${tx},${row0 + ty})에 색 ${pc(m)}개`);
     masks.push(m);
   }
+  // 머리줄(2~3행, 날짜·시각 자리 제외)·바닥줄(26~27행)도 같은 팔레트로 그리므로 색 조합에 넣는다
+  const band = [];
+  for (const ty of [2, 3, 26, 27]) for (let tx = 0; tx < (ty < 4 ? 18 : 32); tx++) {
+    let m = 0;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const c = at(tx * 8 + x, ty * 8 + y); if (c !== bg) m |= 1 << c; }
+    if (m) band.push(m);
+  }
   const m0 = PAL0.reduce((m, c) => m | 1 << c, 0);
   const pals = [];                         // 팔레트 1~3 (비트마스크)
-  const need = [...new Set(masks.filter(m => m && (m | m0) !== m0))].sort((a, b) => pc(b) - pc(a));
+  const need = [...new Set([...masks, ...band].filter(m => m && (m | m0) !== m0))].sort((a, b) => pc(b) - pc(a));
   for (const m of need) {
     if (pals.some(q => (q | m) === q)) continue;
     let best = -1, bc = 9;
@@ -89,7 +96,7 @@ export function packPage(R, page, lang) {
     nt[i] = abs & 255; ext[i] = ((abs >> 8) & 63) | (pi << 6);
   });
   if (tiles.length > 1024) errs.push(`타일 ${tiles.length}개 > 1024`);
-  const links = (R.links || []).slice(0, 8);
+  const links = (R.links || []).slice(0, 16);
   const head = Buffer.alloc(16);
   head.write('FCPG', 0, 'ascii'); head[4] = 1; head.writeUInt16LE(page, 5); head[7] = lang; head.writeUInt16LE(tiles.length, 8);
   head[10] = row0; head[11] = rows; head[12] = links.length; head[13] = red_slot < 0 ? 0 : red_slot; head[14] = OVERLAY[page] || 0;

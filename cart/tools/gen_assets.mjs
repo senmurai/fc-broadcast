@@ -1,93 +1,135 @@
-// 카트 뼈대용 자원 만들기 → cart/build/
-//  - 본문: dist/p680~683ja.pg 를 그대로 ROM에 넣음(시험용. 실기에서는 받아 온 파일)
-//  - 머리줄(2~3행)·바닥줄(26~27행): 목업 화면에서 잘라 2비트 타일로. 날짜·시각·전파 아이콘 자리는 비워 두고 카트가 씀
-//  - 날짜·시각 숫자(노랑·흰, 파랑 바탕), 전파 아이콘 3가지, 머리줄 알림 글(受信中 등)
+// 카트 자원 만들기 → cart/build/
+//  ROM에 넣는 페이지(시험용. 실기에서 680~683·실시간 페이지는 받아 온 파일로 바뀜):
+//   100 메뉴, 주제 페이지(200~800), 681~683
+//  페이지마다: 본문 .pg(4~25행) + 머리줄·바닥줄 타일(커서 위치마다 바닥줄 A:번호가 다름)
+//  UI: 날짜·시각 숫자, 전파 아이콘, 머리줄 알림 글
+//  16KB 데이터 뱅크에 페이지를 차례로 채운다(뱅크 1은 코드 고정)
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { openRenderer } from '../../scripts/build/broadcast.mjs';
+import { openRenderer, packPage } from '../../scripts/build/broadcast.mjs';
 
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
-const PAL0 = [1, 6, 7];                       // 青黄白 (색 번호)
-const PAGES = [680, 681, 682, 683];
-const LINKS = { 680: [681, 682, 683] };       // 680의 목록(커서 위치마다 바닥줄 A:번호가 다름)
+const PAL0 = [1, 6, 7];
+const EXTRA = [681, 682, 683];               // 주제 페이지 외에 넣을 하위 페이지
+const MAXFOOT = 14;
 
-function palettesOf(pg) { const p = [PAL0]; for (let i = 0; i < 3; i++) p.push([...pg.subarray(16 + i * 4 + 1, 16 + i * 4 + 4)].map(n => NES.indexOf(n))); return p; }
-
-// 2행(16px) 띠를 팔레트에 맞춰 타일로. pals: [[c,c,c]×4], 반환 {map:[64], ext:[64] , tiles:[Buffer]}
-function packBand(L, W, y0, pals, bg, pool) {
+class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
+function palettesOf(pg) { const p = [PAL0]; for (let i = 0; i < 3; i++) p.push([...pg.subarray(16 + i * 4 + 1, 16 + i * 4 + 4)].map(n => NES.indexOf(n)).filter(c => c > 0)); return p; }
+function packBand(L, y0, pals, bg, pool) {
   const map = [], pal = [];
   for (let r = 0; r < 2; r++) for (let c = 0; c < 32; c++) {
-    let m = new Set();
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = L[(y0 + r * 8 + y) * W + c * 8 + x]; if (v !== bg) m.add(v); }
-    let pi = pals.findIndex(p => [...m].every(v => p.includes(v)));
-    if (pi < 0) throw new Error(`띠 칸 (${c},${r}) 색 ${[...m]}에 맞는 팔레트 없음`);
+    const m = new Set();
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = L[(y0 + r * 8 + y) * 256 + c * 8 + x]; if (v !== bg) m.add(v); }
+    const pi = pals.findIndex(p => [...m].every(v => p.includes(v)));
+    if (pi < 0) throw new Error(`띠 칸 (${c},${y0 / 8 + r}) 색 ${[...m]}에 맞는 팔레트 없음`);
     const t = Buffer.alloc(16);
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = L[(y0 + r * 8 + y) * W + c * 8 + x], k = v === bg ? 0 : pals[pi].indexOf(v) + 1; if (k & 1) t[y] |= 0x80 >> x; if (k & 2) t[y + 8] |= 0x80 >> x; }
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = L[(y0 + r * 8 + y) * 256 + c * 8 + x], k = v === bg ? 0 : pals[pi].indexOf(v) + 1; if (k & 1) t[y] |= 0x80 >> x; if (k & 2) t[y + 8] |= 0x80 >> x; }
     map.push(pool.add(t)); pal.push(pi);
   }
   return { map, pal };
 }
-class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
+const hex = a => a.map(v => `$${v.toString(16).padStart(2, '0')}`).join(',');
 
 async function main() {
   await mkdir(OUT, { recursive: true });
   const { browser, pg } = await openRenderer();
   const ij = JSON.parse(await readFile('content/broadcast/issue.json', 'utf8'));
-  await pg.evaluate(([a]) => FC_EXPORT.apply(a, null, null), [ij]);   // 머리줄·바닥줄만 쓰므로 그림은 생략
-  const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것', '.segment "RODATA"'];
-  const BANK = { 680: 0, 681: 0, 682: 2, 683: 2 };   // 16K 데이터 뱅크(코드는 뱅크 1 고정)
-  const pageAsm = [];
-  const pagesTab = [];
-  for (const no of PAGES) {
-    const pgb = await readFile(`dist/p${no}ja.pg`);
-    await writeFile(`${OUT}/p${no}.pg`, pgb);
-    const pals = palettesOf(pgb);
+  await pg.evaluate(([a]) => FC_EXPORT.apply(a, null, null), [ij]);
+  const { sorted } = await pg.evaluate(() => FC_EXPORT.pages());
+  const list = [100, ...sorted, ...EXTRA];
+  const pages = [];
+  for (const no of list) {
+    const R0 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
+    const body = packPage(R0, no, 0);
+    if (body.errs.length) { console.log(`p${no}: 건너뜀 (${body.errs[0]})`); continue; }
+    const pals = palettesOf(body.buf);
     const pool = new Pool();
-    const sels = LINKS[no] ? LINKS[no].map((_, i) => i) : [null];
-    let head = null; const foots = [];
-    for (const sel of sels) {
-      const R = await pg.evaluate(([n, s]) => FC_EXPORT.raster(n, 'ja', s), [no, sel]);
-      const L = R.L.slice();
-      // 날짜·시각·아이콘 자리(x 144~255, 2~3행)는 파랑으로 비움
-      for (let y = 16; y < 32; y++) for (let x = 144; x < 256; x++) L[y * 256 + x] = 1;
-      if (!head) head = packBand(L, 256, 16, pals, R.bg, pool);
-      foots.push(packBand(L, 256, 208, pals, R.bg, pool));
-    }
-    if (pool.t.length > 256) throw new Error(`p${no} 머리·바닥 타일 ${pool.t.length} > 256`);
-    await writeFile(`${OUT}/f${no}.chr`, Buffer.concat(pool.t));
-    const enc = b => b.map.map((m, i) => `$${m.toString(16).padStart(2, '0')}`).join(',');
-    const encp = b => b.pal.map(p => p).join(',');
-    asm.push(`frame${no}_chr: .incbin "f${no}.chr"`, `frame${no}_ntiles = ${pool.t.length}`,
-      `frame${no}_head: .byte ${enc(head)}`, `frame${no}_headpal: .byte ${encp(head)}`);
-    foots.forEach((f, i) => asm.push(`frame${no}_foot${i}: .byte ${enc(f)}`, `frame${no}_footpal${i}: .byte ${encp(f)}`));
-    pageAsm.push(`.segment "DATA${BANK[no]}"`, `page${no}: .incbin "p${no}.pg"`);
-    asm.push(`PAGE${no}_BANK = ${BANK[no]}`);
-    pagesTab.push({ no, nfoot: foots.length });
-    console.log(`p${no}: 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}가지, 본문 ${pgb.length}B`);
+    const nfoot = Math.max(1, Math.min(MAXFOOT, R0.links.length));
+    let head = null; const foots = []; let alt = null;
+    try {
+      for (let s = 0; s < nfoot; s++) {
+        const R = s === 0 ? R0 : await pg.evaluate(([n, k]) => FC_EXPORT.raster(n, 'ja', k), [no, s]);
+        const L = R.L.slice();
+        for (let y = 16; y < 32; y++) for (let x = 144; x < 256; x++) L[y * 256 + x] = 1;   // 날짜·시각·아이콘 자리
+        if (!head) head = packBand(L, 16, pals, R.bg, pool);
+        foots.push(packBand(L, 208, pals, R.bg, pool));
+      }
+      if (R0.gated) {                         // 고르기 전(커서 없음) 바닥줄 = 마지막
+        const R = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0, false), [no]);
+        const L = R.L.slice();
+        // 본문에서 고르기 전·뒤가 다른 줄(안내 글 등) → 두 가지를 띠로 들고 있다가 바꿔 씀
+        const rows = new Set();
+        for (let i = 32 * 256; i < 208 * 256; i++) if (R.L[i] !== R0.L[i]) rows.add((i >> 8) >> 3);
+        if (rows.size) {
+          const y0 = Math.min(...rows);
+          if (Math.max(...rows) - y0 > 1) throw new Error(`고르기 전·뒤 다른 줄이 3줄 이상 (${[...rows]})`);
+          alt = { y: y0, on: packBand(R0.L, y0 * 8, pals, R0.bg, pool), off: packBand(R.L, y0 * 8, pals, R.bg, pool) };
+        }
+        foots.push(packBand(L, 208, pals, R.bg, pool));
+      }
+    } catch (e) { console.log(`p${no}: 건너뜀 (${e.message})`); continue; }
+    if (pool.t.length > 255) { console.log(`p${no}: 건너뜀 (머리·바닥 타일 ${pool.t.length})`); continue; }
+    const chr = Buffer.concat(pool.t);
+    await writeFile(`${OUT}/p${no}.pg`, body.buf); await writeFile(`${OUT}/f${no}.chr`, chr);
+    const size = body.buf.length + chr.length + 128 + foots.length * 128;
+    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt });
+    console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
-  // 날짜·시각 글자: "0123456789/:" 반각 8×16. 노랑(값2)·흰(값3) 두 벌, 바탕 파랑(값1)
-  const T = await pg.evaluate(() => FC_EXPORT.ticker('0123456789/: ', 7));
-  let x0 = T.w; for (let y = 0; y < 16; y++) for (let x = 0; x < T.w; x++) if (T.L[y * T.w + x] && x < x0) x0 = x;
+  // 뱅크 채우기(뱅크 1 = 코드)
+  const banks = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  let bi = 0, used = 0;
+  for (const p of pages) { if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
+  let nbank = Math.max(2, banks[bi] + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
+  const segs = {};
+  for (const p of pages) {
+    const s = (segs[p.bank] ||= []);
+    s.push(`pg${p.no}: .incbin "p${p.no}.pg"`, `fc${p.no}: .incbin "f${p.no}.chr"`,
+      `fh${p.no}: .byte ${hex(p.head.map)}`, `fhp${p.no}: .byte ${p.head.pal.join(',')}`);
+    if (p.alt) for (const k of ['on', 'off']) s.push(`fa${k}${p.no}: .byte ${hex(p.alt[k].map)}`, `fap${k}${p.no}: .byte ${p.alt[k].pal.join(',')}`);
+    p.foots.forEach((f, i) => s.push(`ff${p.no}_${i}: .byte ${hex(f.map)}`, `ffp${p.no}_${i}: .byte ${f.pal.join(',')}`));
+  }
+  for (const [b, lines] of Object.entries(segs)) asm.push(`.segment "BANK${b}"`, ...lines);
+  const idx = n => pages.findIndex(p => p.no === n);
+  const topics = pages.filter(p => p.topic && p.no !== 100);
+  const prevOf = p => p.topic && p.no !== 100 ? idx(topics[(topics.indexOf(p) - 1 + topics.length) % topics.length].no) : 255;
+  const nextOf = p => p.topic && p.no !== 100 ? idx(topics[(topics.indexOf(p) + 1) % topics.length].no) : 255;
+  const T = (name, f) => asm.push(`${name}: .byte ${pages.map(f).join(',')}`);
+  asm.push('.segment "RODATA"', `NPAGES = ${pages.length}`);
+  T('t_no_lo', p => `<${p.no}`); T('t_no_hi', p => `>${p.no}`); T('t_bank', p => p.bank);
+  T('t_pg_lo', p => `<pg${p.no}`); T('t_pg_hi', p => `>pg${p.no}`);
+  T('t_fc_lo', p => `<fc${p.no}`); T('t_fc_hi', p => `>fc${p.no}`); T('t_fn', p => p.ntiles);
+  T('t_fh_lo', p => `<fh${p.no}`); T('t_fh_hi', p => `>fh${p.no}`); T('t_fhp_lo', p => `<fhp${p.no}`); T('t_fhp_hi', p => `>fhp${p.no}`);
+  T('t_nfoot', p => p.foots.length); T('t_parent', p => { const i = idx(p.parent); return i < 0 ? 255 : i; });
+  T('t_prev', prevOf); T('t_next', nextOf); T('t_flags', p => p.flags);
+  T('t_alt_y', p => p.alt ? p.alt.y : 0);
+  for (const k of ['on', 'off']) {
+    T(`t_a${k}_lo`, p => p.alt ? `<fa${k}${p.no}` : 0); T(`t_a${k}_hi`, p => p.alt ? `>fa${k}${p.no}` : 0);
+    T(`t_ap${k}_lo`, p => p.alt ? `<fap${k}${p.no}` : 0); T(`t_ap${k}_hi`, p => p.alt ? `>fap${k}${p.no}` : 0);
+  }
+  let k = 0; const first = [], fl = [], fh = [], fpl = [], fph = [];
+  for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
+  asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
+  asm.push(`IDX_MENU = ${idx(100)}`);
+
+  // UI 타일 (숫자·아이콘·알림)
+  const T0 = await pg.evaluate(() => FC_EXPORT.ticker('0123456789/: ', 7));
+  let x0 = T0.w; for (let y = 0; y < 16; y++) for (let x = 0; x < T0.w; x++) if (T0.L[y * T0.w + x] && x < x0) x0 = x;
   x0 &= ~7;
   const glyph = [];
   for (const val of [2, 3]) for (let ch = 0; ch < 13; ch++) for (let r = 0; r < 2; r++) {
     const t = Buffer.alloc(16);
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const on = T.L[(r * 8 + y) * T.w + x0 + ch * 8 + x]; const k = on ? val : 1; if (k & 1) t[y] |= 0x80 >> x; if (k & 2) t[y + 8] |= 0x80 >> x; }
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const on = T0.L[(r * 8 + y) * T0.w + x0 + ch * 8 + x]; const kk = on ? val : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
     glyph.push(t);
   }
-  // 전파 아이콘(목업과 같은 8×8, x 233 = 칸 29의 1px 오른쪽, y 20 = 2행 아래 4px부터). 0 정상 1 끊김 2 받는 중
   const ICONS = [["......W.", "......W.", "....W.W.", "....W.W.", "..W.W.W.", "..W.W.W.", "W.W.W.W.", "W.W.W.W."],
     ["W.....W.", ".W...W..", "..W.W...", "...W....", "..W.W...", ".W...W..", "W.....W.", "........"],
     ["...Y....", "..YYY...", ".Y.Y.Y..", "...Y....", "...Y....", ".Y.Y.Y..", "..YYY...", "...Y...."]];
   for (const ic of ICONS) for (let r = 0; r < 2; r++) {
     const t = Buffer.alloc(16);
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.';
-      const k = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (k & 1) t[y] |= 0x80 >> x; if (k & 2) t[y + 8] |= 0x80 >> x;
-    }
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.'; const kk = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
     glyph.push(t);
   }
-  // 머리줄 알림 글(5~17열, 13칸): 노랑 글자, 파랑 바탕
   const NOTES = ['受信中…', '受信完了', '新しい号あり', '通信エラー', '最新です', '更新あり'];
   for (const n of NOTES) {
     const N = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [n]);
@@ -95,15 +137,21 @@ async function main() {
     a &= ~7;
     for (let r = 0; r < 2; r++) for (let c = 0; c < 13; c++) {
       const t = Buffer.alloc(16);
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const sx = a + c * 8 + x, on = sx < N.w && N.L[(r * 8 + y) * N.w + sx]; const k = on ? 2 : 1; if (k & 1) t[y] |= 0x80 >> x; if (k & 2) t[y + 8] |= 0x80 >> x; }
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const sx = a + c * 8 + x, on = sx < N.w && N.L[(r * 8 + y) * N.w + sx]; const kk = on ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
       glyph.push(t);
     }
   }
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
-  asm.push(`ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`,
-    `UI_DIGIT_Y = 0  ; 13글자 × 위/아래 2타일`, `UI_DIGIT_W = 26`, `UI_ICON = 52   ; 3가지 × 2타일`, `UI_NOTE = 58   ; 알림 ${NOTES.length}가지 × 26타일`, `UI_NOTE_N = ${NOTES.length}`);
-  await writeFile(`${OUT}/assets.s`, [...asm, ...pageAsm].join('\n') + '\n');
-  console.log(`UI 타일 ${glyph.length}개`);
+  asm.push(`ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`);
+  await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
+  const mem = [], seg = [];
+  for (let b = 0; b < nbank; b++) {
+    mem.push(`  BANK${b}: start = $${b === 1 ? 'C000' : '8000'}, size = $4000, type = ro, file = %O, fill = yes;`);
+    if (b !== 1) seg.push(`  BANK${b}: load = BANK${b}, type = ro, optional = yes;`);
+  }
+  await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  HEADER: load = HDR, type = ro;\n  CODE: load = BANK1, type = ro;\n  RODATA: load = BANK1, type = ro;\n  VECTORS: load = BANK1, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
+  await writeFile(`${OUT}/prg.inc`, `PRG_16K = ${nbank}\n`);
+  console.log(`페이지 ${pages.length}개, PRG ${nbank * 16}KB, UI 타일 ${glyph.length}`);
   await browser.close();
 }
 main().catch(e => { console.error(e); process.exit(1); });

@@ -968,8 +968,10 @@ window.FC_EXPORT={
     BC.news.ver={mine:N.mine||N.latest,latest:N.latest};BC.news.next=jk(N.next);BC.news.date=N.date;
     BC.chat={title:jk(C.title),date:C.date,body:[0,1,2,3,4,5].map(i=>J(C.body.ja[i]||'',(C.body.ko||[])[i]||'')),rows:illRows||null};
     BC.pic={title:jk(P.title),no:P.no,artist:P.artist,thumb:P.thumb||null,rows:picRows||BC.pic.rows};BC.overlay=true},
-  raster(no,lang,sel){st.lang=lang;const p=byNo(no);if(sel!=null){st.sel[no]=sel;st.act[no]=true}const r=raster(p);const list=getList(p)||[];
-    return{W,H,bg:r.bg,L:Array.from(r.L),links:list.filter(m=>m.to).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to}))}},
+  pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
+  raster(no,lang,sel,act){st.lang=lang;const p=byNo(no);st.sel[no]=sel||0;st.act[no]=act!==false;st.top[no]=0;const r=raster(p);const list=getList(p)||[];
+    const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||0}}):list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
+    return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
   special(sp){window.__SP=sp?{name:J(sp.name,sp.name),say:J(sp.say,sp.say),rows:sp.rows,thumb:sp.thumb&&(sp.thumb[0]||sp.thumb[1])?sp.thumb:null,md:sp.md}:null},
   qproj(lat,lon){st.lang='ja';return qProj(lat,lon)},
