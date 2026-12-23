@@ -778,12 +778,13 @@ function systemElements(p){
   }else if(p.weather){
     const k1=st.reg[st.lang][0],wk=L(SYS.wk);
     els.push(T(1,4,L(SYS.week)+'　'+reg(0).short,'Y'));
-    const days=[...Array(7).keys()].map(i=>{const dd=new Date(d.getTime()+i*864e5),w=wx(k1,3+i);return[String(dd.getDate()),'日月火水木金土'[dd.getDay()],w.k,w.t,w.lo,w.pop]});
+    const OV=window.__WX;/* 카트용 조각 만들기: FC_EXPORT.wx 로 값을 바꿔 그림 */
+    const days=OV?OV.days:[...Array(7).keys()].map(i=>{const dd=new Date(d.getTime()+i*864e5),w=wx(k1,3+i);return[String(dd.getDate()),'日月火水木金土'[dd.getDay()],w.k,w.t,w.lo,w.pop]});
     els.push({type:'week',x:2,y:6,days});
     /* 표 읽는 법: 숫자 색 = 줄의 뜻 (빨강 최고기온, 하늘 최저기온, 초록 강수확률) */
     els.push(T(2,19,L(J('最高気温','최고기온')),'R'),T(12,19,L(J('最低気温','최저기온')),'C'),T(22,19,L(J('降水確率','강수확률')),'G'));
     /* 아래 띠: 같은 지역의 지금 (실기: 아메다스 기온 + 지금 시간대 강수확률) */
-    const w2=wx(k1,0);
+    const w2=OV?OV.now:wx(k1,0);
     els.push({type:'rect',x:0,y:21,w:32,h:2,color:'B'},T(1,21,L(J('いまの天気','지금 날씨')),'W'),{type:'pixels',x:104,y:168,rows:ICON[w2.k]},T(16,21,w2.t+'℃','Y'),T(22,21,L(SYS.rainp)+w2.pop+'%','C'));
     els.push(T(1,24,L(SRC.wx),'G'));footer(p,els);
   }else if(p.traffic){
@@ -969,6 +970,7 @@ window.FC_EXPORT={
     BC.chat={title:jk(C.title),date:C.date,body:[0,1,2,3,4,5].map(i=>J(C.body.ja[i]||'',(C.body.ko||[])[i]||'')),rows:illRows||null};
     BC.pic={title:jk(P.title),no:P.no,artist:P.artist,thumb:P.thumb||null,rows:picRows||BC.pic.rows};BC.overlay=true},
   pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
+  wx(o){window.__WX=o||null},
   raster(no,lang,sel,act){st.lang=lang;const p=byNo(no);st.sel[no]=sel||0;st.act[no]=act!==false;st.top[no]=0;const r=raster(p);const list=getList(p)||[];
     const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||0}}):list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
     return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},

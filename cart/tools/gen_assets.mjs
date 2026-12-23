@@ -6,6 +6,7 @@
 //  16KB 데이터 뱅크에 페이지를 차례로 채운다(뱅크 1은 코드 고정)
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { openRenderer, packPage } from '../../scripts/build/broadcast.mjs';
+import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_N } from './dyn_weather.mjs';
 
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
@@ -40,7 +41,22 @@ async function main() {
   const pages = [];
   for (const no of list) {
     const R0 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
-    const body = packPage(R0, no, 0);
+    let body, dyn = null;
+    if (no === 200) {
+      // 天気予報: 값 자리를 비운 템플릿 + 카트가 얹을 조각
+      const pieces = await renderPieces(pg, R0.bg);
+      const extra = new Set();
+      for (const k of KINDS) for (const cells of pieces[k[0]]) if (cells) for (const px of cells) extra.add(maskOf(px, R0.bg));
+      const T = { ...R0, L: R0.L.slice() };
+      eraseTemplate(T.L, R0.bg);
+      body = packPage(T, no, 0, [...extra]);
+      if (!body.errs.length) {
+        dyn = packPieces(pieces, body.slots, R0.bg, 1024 + body.tiles, 'wx');
+        if (dyn.errs.length) body.errs.push('조각: ' + dyn.errs[0]);
+        else if (body.tiles + dyn.ntiles > 1024) body.errs.push(`타일 ${body.tiles}+${dyn.ntiles} > 1024`);
+        else console.log(`p200: 날씨 조각 타일 ${dyn.ntiles} (템플릿 ${body.tiles})`);
+      }
+    } else body = packPage(R0, no, 0);
     if (body.errs.length) { console.log(`p${no}: 건너뜀 (${body.errs[0]})`); continue; }
     const pals = palettesOf(body.buf);
     const pool = new Pool();
@@ -74,8 +90,9 @@ async function main() {
     if (pool.t.length > 255) { console.log(`p${no}: 건너뜀 (머리·바닥 타일 ${pool.t.length})`); continue; }
     const chr = Buffer.concat(pool.t);
     await writeFile(`${OUT}/p${no}.pg`, body.buf); await writeFile(`${OUT}/f${no}.chr`, chr);
-    const size = body.buf.length + chr.length + 128 + foots.length * 128;
-    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt });
+    let size = body.buf.length + chr.length + 128 + foots.length * 128;
+    if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }
+    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles });
     console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
   // 뱅크 채우기(뱅크 1 = 코드)
@@ -90,6 +107,7 @@ async function main() {
     s.push(`pg${p.no}: .incbin "p${p.no}.pg"`, `fc${p.no}: .incbin "f${p.no}.chr"`,
       `fh${p.no}: .byte ${hex(p.head.map)}`, `fhp${p.no}: .byte ${p.head.pal.join(',')}`);
     if (p.alt) for (const k of ['on', 'off']) s.push(`fa${k}${p.no}: .byte ${hex(p.alt[k].map)}`, `fap${k}${p.no}: .byte ${p.alt[k].pal.join(',')}`);
+    if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);
     p.foots.forEach((f, i) => s.push(`ff${p.no}_${i}: .byte ${hex(f.map)}`, `ffp${p.no}_${i}: .byte ${f.pal.join(',')}`));
   }
   for (const [b, lines] of Object.entries(segs)) asm.push(`.segment "BANK${b}"`, ...lines);
@@ -114,6 +132,9 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
+  const pw = pages.find(p => p.no === 200 && p.dyn);
+  if (pw) asm.push(`WX_IDX = ${idx(200)}`, `WX_BASE = ${pw.base}`, `WX_N = ${pw.dyn.ntiles}`, `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`);
+  else asm.push('WX_IDX = 255', 'WX_BASE = 0', 'WX_N = 0', `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`, ...KINDS.flatMap(k => [`wx_${k[0]}_lo = 0`, `wx_${k[0]}_hi = 0`]), 'dyn200 = 0');
   // CRC-32 표(바이트별 4개)
   const ct = [[], [], [], []];
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; for (let b = 0; b < 4; b++) ct[b].push((c >>> (8 * b)) & 255); }

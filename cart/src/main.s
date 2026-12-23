@@ -106,6 +106,7 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .include "assets.s"
 .segment "CODE"
 .include "net.s"
+.include "wx.s"
 .segment "CODE"
 
 cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
@@ -526,7 +527,12 @@ load_page:
   inx
   cpx #24
   bne :-
-  jsr place_cursor
+  ; 200 天気予報: 받은 값 얹기
+  lda pidx
+  cmp #WX_IDX
+  bne :+
+  jsr wx_overlay
+: jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
 : bit PPUSTATUS
@@ -1192,7 +1198,14 @@ tick_clock:
   sta secs
   inc min
   lda min
-  cmp #30                  ; 매시 00분·30분에 manifest 확인
+  ; 10분마다 받기(manifest + 날씨). 1의 자리가 0인지
+  ldx #0
+: cmp #10
+  bcc :+
+  sbc #10
+  inx
+  bne :-
+: cmp #0
   bne :+
   inc sync_req
 : lda min

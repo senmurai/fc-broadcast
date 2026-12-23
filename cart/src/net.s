@@ -511,6 +511,8 @@ net_sync:
   bcs @err1
   jsr fetch_todo
   bcs @err1
+  jsr fetch_wx
+  bcs @err1
   jsr map_rom_cur
   lda nchanged
   bne :+
@@ -1236,7 +1238,13 @@ ram_page:
 
 ; 보고 있는 페이지가 이번에 바뀐 슬롯을 쓰는지 (Z = 0 이면 바뀜)
 cur_changed:
-  ldx pidx
+  lda pidx
+  cmp #WX_IDX
+  bne :+
+  lda nchanged
+  and #64
+  rts
+: ldx pidx
   lda t_no_hi,x
   cmp #>680
   bne @no

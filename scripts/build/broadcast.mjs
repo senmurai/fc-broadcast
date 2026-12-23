@@ -42,7 +42,7 @@ function pngRows(buf) {   // 8색 PNG → 색 글자 줄
 
 // ---------- 페이지 묶기 ----------
 const pc = m => { let n = 0; while (m) { n += m & 1; m >>= 1; } return n; };
-export function packPage(R, page, lang) {
+export function packPage(R, page, lang, extraMasks = []) {   // extraMasks: 카트가 나중에 얹을 조각의 색 조합(팔레트에 넣어 둠)
   const { W, L, bg } = R, row0 = 4, rows = 22, errs = [];
   const at = (x, y) => L[y * W + x];
   // 칸(8×8)마다 쓰는 색
@@ -62,7 +62,7 @@ export function packPage(R, page, lang) {
   }
   const m0 = PAL0.reduce((m, c) => m | 1 << c, 0);
   const pals = [];                         // 팔레트 1~3 (비트마스크)
-  const need = [...new Set([...masks, ...band].filter(m => m && (m | m0) !== m0))].sort((a, b) => pc(b) - pc(a));
+  const need = [...new Set([...masks, ...band, ...extraMasks].filter(m => m && (m | m0) !== m0))].sort((a, b) => pc(b) - pc(a));
   for (const m of need) {
     if (pals.some(q => (q | m) === q)) continue;
     let best = -1, bc = 9;
