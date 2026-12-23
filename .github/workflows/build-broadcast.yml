@@ -8,6 +8,7 @@ on:
     paths:
       - 'content/broadcast/**'
       - 'content/music/**'
+      - 'content/special/**'
       - 'renderer/**'
       - 'scripts/build/**'
   workflow_dispatch:
@@ -29,13 +30,15 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: 기념일 예정표 (앞으로 7일)
+        run: node scripts/special/upcoming.mjs
       - name: 변환 (content → dist)
         run: node scripts/build/broadcast.mjs
       - name: 바뀐 것만 커밋
         run: |
           git config user.name  "build-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json
+          git add -A dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json dist/special
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "build: 방송국 카트용 파일 갱신"
           for i in 1 2 3; do
