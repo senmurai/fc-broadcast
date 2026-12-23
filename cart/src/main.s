@@ -4,8 +4,9 @@
 ;   - gen_assets.mjs 가 만든 페이지 표(100 메뉴·주제 페이지·681~683)를 ROM에서 읽어 그리기
 ;   - 머리줄(2~3행)·바닥줄(26~27행), 날짜·시각, 전파 아이콘
 ;   - ↑↓ 커서, A 들어가기, B 위 페이지(주제 → 100), ←→ 주제 차례로
-;   - SELECT = 지금 받기(시험: 「受信中…」→「受信完了」), START = 전파 끊김 시험
-;  아직: 실제 Wi-Fi 받기, SNTP 시각, 다른 메뉴
+;   - 받기(net.s): 켤 때·30분마다·SELECT 로 SNTP 시각 + manifest + 바뀐 680~683(기념일 판 포함)
+;     받은 페이지는 PRG-RAM 에 두고 ROM 판 대신 그린다. 실패하면 30초→1분→2분→5분 뒤 다시
+;  아직: 실시간 페이지(.rt), 전광판, 계산 페이지
 ;  타일 배치(CHR-RAM 32KB, Background Extended Mode = 타일마다 4K 뱅크):
 ;   뱅크 2(타일 512~767) = 지금 페이지의 머리줄·바닥줄
 ;   뱅크 3(타일 768~1023) = UI(숫자·아이콘·알림 글), 1023 = 커서(스프라이트)
@@ -56,7 +57,7 @@ BTN_RIGHT = $01
   .byte $A8                ; 매퍼 다음 4비트(A) + NES 2.0
   .byte $02                ; 매퍼 위 4비트(2)
   .byte $00
-  .byte $09                ; PRG-RAM 32KB
+  .byte $0C                ; PRG-RAM 256KB (받은 페이지 16KB × 16)
   .byte $09                ; CHR-RAM 32KB
   .byte $00                ; NTSC
   .byte $00, $00, $00
@@ -103,6 +104,8 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 
 .segment "CODE"
 .include "assets.s"
+.segment "CODE"
+.include "net.s"
 .segment "CODE"
 
 cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
@@ -250,6 +253,10 @@ reset:
   sta sel
   jsr reset_act
   jsr load_page
+  ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
+  jsr net_init
+  lda #0
+  jsr do_sync
 
 forever:
   jsr wait_nmi
@@ -257,6 +264,11 @@ forever:
   jsr handle_input
   jsr tick_clock
   jsr tick_note
+  lda sync_req
+  beq forever
+  lda #0
+  sta sync_req
+  jsr do_sync              ; A = 0 (자동)
   jmp forever
 
 ; ---------------------------------------------------------------------
@@ -266,13 +278,27 @@ load_page:
   sta nmi_ready
   sta PPUMASK
   sta PPUCTRL
+  lda #0
+  sta upd_note
+  lda note
+  cmp #5                   ; 「更新あり」는 새로 그리면 끝
+  bne :+
+  lda #$FF
+  sta note
+: jsr ram_page             ; 받은 판이 있으면 PRG-RAM 에서
+  bcc :+
+  lda #<$8000
+  sta ptr
+  lda #>$8000
+  sta ptr+1
+  jmp :++
+: jsr map_rom_cur
   ldx pidx
-  lda t_bank,x
-  sta PRG8_LO
   lda t_pg_lo,x
   sta ptr
   lda t_pg_hi,x
   sta ptr+1
+:
   ; 팔레트
   bit PPUSTATUS
   lda #$3F
@@ -405,7 +431,8 @@ load_page:
   jsr copy_to_ppu
 @tiles_done:
 
-  ; --- 머리줄·바닥줄 타일 → 뱅크 2
+  ; --- 머리줄·바닥줄 타일 → 뱅크 2 (ROM 쪽 자료)
+  jsr map_rom_cur
   lda #2
   sta CHR0_LO
   lda #0
@@ -727,6 +754,15 @@ build_footer:
 ; 날짜 "MM/DD" 18~22열(노랑), 시각 "HH:MM" 24~28열(흰), 29열 아이콘
 put_digit2:                ; A = 0~99, X = time_nt 위치, Y = 글자 바탕(0 노랑 / 26 흰)
   sty ttmp
+  pha
+  lda clock_ok             ; 시각을 아직 못 맞췄으면 숫자 대신 빈칸
+  bne :+
+  pla
+  lda #12
+  jsr put_char
+  lda #12
+  jmp put_char
+: pla
   ldy #0
 : cmp #10
   bcc :+
@@ -1018,29 +1054,9 @@ handle_input:
 @n4:
   lda padnew
   and #BTN_SELECT
-  beq @n5
-  ; 지금 받기(시험): 받는 중 → 1.5초 뒤 완료
-  lda #2
-  sta sig
-  lda #0
-  jsr show_note
-  lda #90
-  sta note_t
-  lda #1
-  sta note_next
-@n5:
-  lda padnew
-  and #BTN_START
   beq @n6
-  ; 전파 끊김 시험
-  lda #1
-  sta sig
-  lda #3
-  jsr show_note
-  lda #150
-  sta note_t
-  lda #$FF
-  sta note_next
+  lda #1                   ; 지금 받기
+  jsr do_sync
 @n6:
   rts
 
@@ -1144,9 +1160,7 @@ tick_note:
   lda #$FF
   sta note_next
   rts
-: lda #0
-  sta sig
-  lda #$FF
+: lda #$FF                ; 알림만 지움(전파 아이콘은 받기 결과대로 둠)
   jsr show_note
 @done:
   rts
@@ -1159,15 +1173,32 @@ tick_clock:
   lda #0
   sta frames
   inc secs
-  lda secs
+  ; 다시 시도 초읽기
+  lda retry_s
+  ora retry_s+1
+  beq :++
+  lda retry_s
+  bne :+
+  dec retry_s+1
+: dec retry_s
+  lda retry_s
+  ora retry_s+1
+  bne :+
+  inc sync_req
+: lda secs
   cmp #60
   bcc @done
   lda #0
   sta secs
   inc min
   lda min
+  cmp #30                  ; 매시 00분·30분에 manifest 확인
+  bne :+
+  inc sync_req
+: lda min
   cmp #60
   bcc @show
+  inc sync_req
   lda #0
   sta min
   inc hour

@@ -59,7 +59,10 @@ async function main() {
         const L = R.L.slice();
         // 본문에서 고르기 전·뒤가 다른 줄(안내 글 등) → 두 가지를 띠로 들고 있다가 바꿔 씀
         const rows = new Set();
-        for (let i = 32 * 256; i < 208 * 256; i++) if (R.L[i] !== R0.L[i]) rows.add((i >> 8) >> 3);
+        const R1 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);   // 같은 상태로 한 번 더: 시계처럼 저절로 바뀌는 줄은 빼기
+        const vol = new Set();
+        for (let i = 32 * 256; i < 208 * 256; i++) if (R1.L[i] !== R0.L[i]) vol.add((i >> 8) >> 3);
+        for (let i = 32 * 256; i < 208 * 256; i++) if (R.L[i] !== R0.L[i] && !vol.has((i >> 8) >> 3)) rows.add((i >> 8) >> 3);
         if (rows.size) {
           const y0 = Math.min(...rows);
           if (Math.max(...rows) - y0 > 1) throw new Error(`고르기 전·뒤 다른 줄이 3줄 이상 (${[...rows]})`);
@@ -111,6 +114,10 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
+  // CRC-32 표(바이트별 4개)
+  const ct = [[], [], [], []];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; for (let b = 0; b < 4; b++) ct[b].push((c >>> (8 * b)) & 255); }
+  ct.forEach((t, b) => asm.push(`crc_t${b}: .byte ${hex(t)}`));
 
   // UI 타일 (숫자·아이콘·알림)
   const T0 = await pg.evaluate(() => FC_EXPORT.ticker('0123456789/: ', 7));

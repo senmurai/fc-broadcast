@@ -1,0 +1,68 @@
+-- 쓰는 법: README의 「받기 시험」. 경로는 /tmp/m3 기준(필요하면 고쳐 쓰기)
+-- 가짜 ESP: Rainbow Net 명령에 답함(시험용)
+local M = emu.memType.nesMemory
+local DIST = "/tmp/m3/dist/"
+local ALIAS = {}
+local q, staged, files, cur, pos = {}, false, {}, nil, 0
+local log = io.open("/tmp/m3/esp.log", "w")
+local OFFLINE = os.getenv("ESP_OFFLINE") == "1"
+for i = 0, 63 do local h = io.open("/tmp/m3/flash/"..i, "rb"); if h then files[i] = h:read("a"); h:close() end end
+local function L(s) log:write(s.."\n"); log:flush() end
+local function stage()
+  if staged or #q == 0 then return end
+  local m = table.remove(q, 1)
+  for i = 1, #m do emu.write(0x4800 + i - 1, m[i], M) end
+  staged = true
+end
+local function push(t) q[#q+1] = t end
+local function bytes(s) local t = {} for i = 1, #s do t[i] = s:byte(i) end return t end
+local function handle(b)
+  local c = b[1]
+  if c == 0 then push({2, 0, 0}); L("STATUS")
+  elseif c == 9 then if OFFLINE then push({4, 4, 0, 1, 1}) else push({4, 4, 2, 0, 3}) end; L("WIFI")
+  elseif c == 30 then
+    local ts = os.time() + 2208988800
+    local r = {49, 13}; for i = 1, 48 do r[#r+1] = 0 end
+    r[2+41] = (ts >> 24) & 255; r[2+42] = (ts >> 16) & 255; r[2+43] = (ts >> 8) & 255; r[2+44] = ts & 255
+    push(r); L("NTP "..ts)
+  elseif c == 39 then cur = b[4]; pos = 0; files[cur] = files[cur] or ""; L("OPEN "..cur.." size "..#files[cur])
+  elseif c == 40 then cur = nil
+  elseif c == 44 then pos = b[2]
+  elseif c == 45 then
+    local d = cur and files[cur]:sub(pos + 1, pos + b[2]) or ""
+    pos = pos + #d
+    local r = {#d + 2, 22, #d}; for _, v in ipairs(bytes(d)) do r[#r+1] = v end
+    push(r)
+  elseif c == 46 then
+    local d = {} for i = 2, #b do d[#d+1] = string.char(b[i]) end
+    d = table.concat(d); local f = files[cur]
+    files[cur] = f:sub(1, pos) .. d .. f:sub(pos + #d + 1); pos = pos + #d; L("WRITE "..cur.." "..#d)
+  elseif c == 53 then
+    local n = b[3]; local url = {} for i = 4, 3 + n do url[#url+1] = string.char(b[i]) end
+    url = table.concat(url); local fid = b[5 + n]
+    local name = url:match("[^/]+$"); name = ALIAS[name] or name
+    local h = io.open(DIST .. name, "rb")
+    if h then files[fid] = h:read("a"); h:close(); push({4, 27, 0, 0, 200}); L("DL "..url.." -> "..fid.." ("..#files[fid]..")")
+    else push({4, 27, 5, 1, 148}); L("DL 404 "..url) end
+  else L("CMD "..c) end
+end
+emu.addMemoryCallback(function(a, v)
+  local len = emu.read(0x4900, M); local b = {}
+  for i = 1, len do b[i] = emu.read(0x4900 + i, M) end
+  handle(b); stage()
+end, emu.callbackType.write, 0x4192)
+emu.addMemoryCallback(function() staged = false; stage() end, emu.callbackType.write, 0x4191)
+emu.addMemoryCallback(function() return staged and 0x80 or 0 end, emu.callbackType.read, 0x4191)
+emu.addMemoryCallback(function() return 0x80 end, emu.callbackType.read, 0x4192)
+
+local f, hold = 0, 0
+local seq = { {200,0x04},{220,0x04},{240,0x04},{260,nil,"a_menu"},{280,0x80},{330,nil,"b680_ram"},{350,0x80},{400,nil,"c681"},{420,0x40},{460,0x02},{480,nil,"d_left"},{500,0x02},{540,nil,"e683_via"} }
+local press, shots = {}, {}
+for _, s in ipairs(seq) do if s[2] then press[s[1]] = s[2] end if s[3] then shots[s[1]] = s[3] end end
+emu.addEventCallback(function()
+  f = f + 1
+  if press[f] then emu.write(0x07F0, press[f], M); hold = 3 end
+  if hold > 0 then hold = hold - 1; if hold == 0 then emu.write(0x07F0, 0, M) end end
+  if shots[f] then local png = emu.takeScreenshot(); local h = io.open("/tmp/m3/"..shots[f]..".png", "wb"); h:write(png); h:close() end
+  if f == 560 then for k, v in pairs(files) do local h = io.open("/tmp/m3/flash/"..k, "wb"); h:write(v); h:close() end emu.stop(0) end
+end, emu.eventType.endFrame)
