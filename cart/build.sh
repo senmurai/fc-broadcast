@@ -1,0 +1,9 @@
+#!/bin/sh
+# 카트 뼈대 만들기: 자원 생성 → 조립 → build/fcteletext.nes
+set -e
+cd "$(dirname "$0")/.."
+node cart/tools/gen_assets.mjs
+cd cart
+ca65 -I build --bin-include-dir build -o build/main.o src/main.s
+ld65 -C src/rainbow.cfg -o build/fcteletext.nes build/main.o -m build/map.txt
+ls -l build/fcteletext.nes

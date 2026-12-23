@@ -1,0 +1,1035 @@
+; =====================================================================
+;  FC 文字放送 — 카트 뼈대 (Rainbow mapper 682)
+;  지금 하는 일:
+;   - 변환기가 만든 .pg(680~683)를 ROM에서 읽어 본문(4~25행)에 얹기
+;   - 머리줄(2~3행)·바닥줄(26~27행), 날짜·시각, 전파 아이콘
+;   - ↑↓ 커서, A 들어가기, B 돌아가기
+;   - SELECT = 지금 받기(시험: 「受信中…」→「受信完了」), START = 전파 끊김 시험
+;  아직: 실제 Wi-Fi 받기, SNTP 시각, 다른 메뉴
+;  타일 배치(CHR-RAM 32KB, Background Extended Mode = 타일마다 4K 뱅크):
+;   뱅크 2(타일 512~767) = 지금 페이지의 머리줄·바닥줄
+;   뱅크 3(타일 768~1023) = UI(숫자·아이콘·알림 글), 1023 = 커서(스프라이트)
+;   뱅크 4~7(타일 1024~2047) = 지금 페이지 본문
+; =====================================================================
+
+PPUCTRL   = $2000
+PPUMASK   = $2001
+PPUSTATUS = $2002
+OAMADDR   = $2003
+PPUSCROLL = $2005
+PPUADDR   = $2006
+PPUDATA   = $2007
+OAMDMA    = $4014
+JOY1      = $4016
+
+PRG_MODE  = $4100
+PRG8_HI   = $4108
+PRG8_LO   = $4118
+PRGC_HI   = $410C
+PRGC_LO   = $411C
+FPGA_BANK = $4115
+CHR_CTRL  = $4120
+CHR0_HI   = $4130
+CHR1_HI   = $4131
+CHR0_LO   = $4140          ; PPU $0000-$0FFF 4K 뱅크(쓰기용 창)
+CHR1_LO   = $4141          ; PPU $1000-$1FFF 4K 뱅크(스프라이트)
+NT0_BANK  = $4126
+NT0_CTRL  = $412A
+EXT       = $5000          ; FPGA-RAM 첫 1K = $2000 네임테이블의 확장 속성
+
+TEST_PAD = $07F0
+BTN_A = $80
+BTN_B = $40
+BTN_SELECT = $20
+BTN_START = $10
+BTN_UP = $08
+BTN_DOWN = $04
+
+.segment "HEADER"
+  .byte "NES", $1A
+  .byte 4                  ; PRG-ROM 16KB × 4
+  .byte 0                  ; CHR-ROM 없음(CHR-RAM)
+  .byte $A0                ; 매퍼 682 아래 4비트(A)
+  .byte $A8                ; 매퍼 다음 4비트(A) + NES 2.0
+  .byte $02                ; 매퍼 위 4비트(2)
+  .byte $00
+  .byte $09                ; PRG-RAM 32KB
+  .byte $09                ; CHR-RAM 32KB
+  .byte $00                ; NTSC
+  .byte $00, $00, $00
+
+.segment "ZEROPAGE"
+ptr:      .res 2
+src:      .res 2
+cnt:      .res 2
+tmp:      .res 2
+pidx:     .res 1           ; 지금 페이지 0~3 (680~683)
+sel:      .res 1
+nlinks:   .res 1
+pad:      .res 1
+padold:   .res 1
+padnew:   .res 1
+nmi_ready:.res 1
+frames:   .res 1
+secs:     .res 1
+min:      .res 1
+hour:     .res 1
+note:     .res 1           ; $FF = 없음
+note_t:   .res 1
+note_next:.res 1
+sig:      .res 1           ; 0 정상 1 끊김 2 받는 중
+upd:      .res 1           ; bit0 시각 bit1 머리줄 알림 bit2 바닥줄
+day_m:    .res 1
+day_d:    .res 1
+nmi_count:.res 1
+ttmp:     .res 1
+
+.segment "BSS"
+oam:      .res 256         ; $0300 (DMA 페이지 3)
+links:    .res 32          ; x, y, 페이지(16비트) × 8
+time_nt:  .res 24          ; 18~29열 × 위/아래
+head_nt:  .res 26          ; 5~17열 × 위/아래
+head_ext: .res 26
+foot_nt:  .res 64
+foot_ext: .res 64
+
+.segment "CODE"
+.include "assets.s"
+.segment "CODE"
+
+page_lo:  .byte <page680, <page681, <page682, <page683
+page_hi:  .byte >page680, >page681, >page682, >page683
+page_bank:.byte PAGE680_BANK, PAGE681_BANK, PAGE682_BANK, PAGE683_BANK
+fr_chr_lo:.byte <frame680_chr, <frame681_chr, <frame682_chr, <frame683_chr
+fr_chr_hi:.byte >frame680_chr, >frame681_chr, >frame682_chr, >frame683_chr
+fr_n:     .byte frame680_ntiles, frame681_ntiles, frame682_ntiles, frame683_ntiles
+fr_head_lo:.byte <frame680_head, <frame681_head, <frame682_head, <frame683_head
+fr_head_hi:.byte >frame680_head, >frame681_head, >frame682_head, >frame683_head
+fr_hp_lo: .byte <frame680_headpal, <frame681_headpal, <frame682_headpal, <frame683_headpal
+fr_hp_hi: .byte >frame680_headpal, >frame681_headpal, >frame682_headpal, >frame683_headpal
+foot_lo:  .byte <frame680_foot0, <frame680_foot1, <frame680_foot2, <frame681_foot0, <frame682_foot0, <frame683_foot0
+foot_hi:  .byte >frame680_foot0, >frame680_foot1, >frame680_foot2, >frame681_foot0, >frame682_foot0, >frame683_foot0
+fp_lo:    .byte <frame680_footpal0, <frame680_footpal1, <frame680_footpal2, <frame681_footpal0, <frame682_footpal0, <frame683_footpal0
+fp_hi:    .byte >frame680_footpal0, >frame680_footpal1, >frame680_footpal2, >frame681_footpal0, >frame682_footpal0, >frame683_footpal0
+foot_first:.byte 0, 3, 4, 5             ; 페이지마다 바닥줄 표의 첫 번호
+cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
+spr_pal:  .byte $0F,$28,$30,$16, $0F,$30,$16,$28, $0F,$0F,$0F,$0F, $0F,$0F,$0F,$0F
+
+; ---------------------------------------------------------------------
+reset:
+  sei
+  cld
+  ldx #$40
+  stx $4017
+  ldx #$FF
+  txs
+  inx
+  stx PPUCTRL
+  stx PPUMASK
+  stx $4010
+  bit PPUSTATUS
+: bit PPUSTATUS
+  bpl :-
+  ; RAM 비우기
+  lda #0
+  tax
+: sta $00,x
+  sta $0200,x
+  sta $0300,x
+  sta $0400,x
+  sta $0500,x
+  sta $0600,x
+  sta $0700,x
+  inx
+  bne :-
+: bit PPUSTATUS
+  bpl :-
+
+  ; --- 매퍼: PRG 16K+16K, $C000 = 뱅크 1(코드) 고정
+  ; $C000 뱅크를 먼저 정한 뒤 모드를 바꿔야 함(바꾸는 순간 코드가 사라지지 않게)
+  lda #0
+  sta PRGC_HI
+  lda #1
+  sta PRGC_LO
+  lda #%00000001
+  sta PRG_MODE
+  lda #0
+  sta PRG8_HI
+  sta PRG8_LO
+  ; CHR: CHR-RAM, 4K 모드
+  lda #%01000001
+  sta CHR_CTRL
+  lda #0
+  sta CHR0_HI
+  sta CHR1_HI
+  sta CHR0_LO
+  lda #3
+  sta CHR1_LO              ; 스프라이트 = 뱅크 3
+  ; $2000 네임테이블: CIRAM, 확장 속성 = FPGA-RAM 첫 1K, 팔레트 + 타일 뱅크 확장
+  lda #0
+  sta NT0_BANK
+  sta FPGA_BANK
+  lda #%00000011
+  sta NT0_CTRL
+
+  ; --- CHR-RAM 전부 0 (4K 뱅크 8개)
+  lda #0
+  sta tmp
+@clr_bank:
+  lda tmp
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  ldy #16
+  ldx #0
+@clr_b:
+  sta PPUDATA
+  inx
+  bne @clr_b
+  dey
+  bne @clr_b
+  inc tmp
+  lda tmp
+  cmp #8
+  bne @clr_bank
+
+  ; --- 네임테이블 $2000 과 확장 속성 비우기
+  lda #$20
+  sta PPUADDR
+  lda #0
+  sta PPUADDR
+  ldx #0
+  ldy #4
+: sta PPUDATA
+  sta EXT,x
+  sta EXT+$100,x
+  sta EXT+$200,x
+  sta EXT+$300,x
+  inx
+  bne :-
+  dey
+  bne :-
+
+  ; --- UI 타일 → 뱅크 3, 커서 → 뱅크 3 마지막 타일
+  lda #3
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  lda #<ui_chr
+  sta src
+  lda #>ui_chr
+  sta src+1
+  lda #<(ui_ntiles*16)
+  sta cnt
+  lda #>(ui_ntiles*16)
+  sta cnt+1
+  jsr copy_to_ppu
+  lda #$0F
+  sta PPUADDR
+  lda #$F0
+  sta PPUADDR
+  ldx #0
+: lda cursor_tile,x
+  sta PPUDATA
+  inx
+  cpx #16
+  bne :-
+
+  ; --- 시각(SNTP 전 임시): 12/23 18:40
+  lda #12
+  sta day_m
+  lda #23
+  sta day_d
+  lda #18
+  sta hour
+  lda #40
+  sta min
+  lda #$FF
+  sta note
+  lda #0
+  sta sig
+
+  lda #0
+  sta sel
+  jsr load_page
+
+forever:
+  jsr wait_nmi
+  jsr read_pad
+  jsr handle_input
+  jsr tick_clock
+  jsr tick_note
+  jmp forever
+
+; ---------------------------------------------------------------------
+; 페이지 읽기 (pidx, sel)
+load_page:
+  lda #0
+  sta nmi_ready
+  sta PPUMASK
+  sta PPUCTRL
+  ldx pidx
+  lda page_bank,x
+  sta PRG8_LO
+  lda page_lo,x
+  sta ptr
+  lda page_hi,x
+  sta ptr+1
+  ; 팔레트
+  bit PPUSTATUS
+  lda #$3F
+  sta PPUADDR
+  lda #$00
+  sta PPUADDR
+  lda #$0F
+  sta PPUDATA
+  lda #$12
+  sta PPUDATA
+  lda #$28
+  sta PPUDATA
+  lda #$30
+  sta PPUDATA
+  ldy #16
+: lda (ptr),y
+  sta PPUDATA
+  iny
+  cpy #28
+  bne :-
+  ldx #0
+: lda spr_pal,x
+  sta PPUDATA
+  inx
+  cpx #16
+  bne :-
+  ; 본문 네임테이블(4~25행) = 파일 28번째부터 704바이트
+  lda #$20
+  sta PPUADDR
+  lda #$80
+  sta PPUADDR
+  clc
+  lda ptr
+  adc #28
+  sta src
+  lda ptr+1
+  adc #0
+  sta src+1
+  lda #<704
+  sta cnt
+  lda #>704
+  sta cnt+1
+  jsr copy_to_ppu
+  ; 확장 속성 704바이트 → $5080
+  lda #<(EXT+128)
+  sta tmp
+  lda #>(EXT+128)
+  sta tmp+1
+  ldx #<704
+  ldy #>704
+  jsr copy_src_to_tmp
+  ; 링크 표
+  ldy #12
+  lda (ptr),y
+  sta nlinks
+  asl
+  asl
+  tax
+  ldy #0
+  cpx #0
+  beq @nolinks
+: lda (src),y
+  sta links,y
+  iny
+  dex
+  bne :-
+@nolinks:
+  ; src += 링크 수 × 4 → 타일 시작
+  lda nlinks
+  asl
+  asl
+  clc
+  adc src
+  sta src
+  lda src+1
+  adc #0
+  sta src+1
+  ; 타일 수 × 16 바이트를 뱅크 4부터
+  ldy #8
+  lda (ptr),y
+  sta cnt
+  iny
+  lda (ptr),y
+  sta cnt+1
+  ldx #4
+  ; cnt *= 16
+  .repeat 4
+  asl cnt
+  rol cnt+1
+  .endrepeat
+@bank_loop:
+  stx CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  ; 이번 뱅크에 넣을 양 = min(cnt, 4096)
+  lda cnt+1
+  cmp #$10
+  bcc @last
+  txa
+  pha
+  lda cnt
+  pha
+  lda cnt+1
+  pha
+  lda #0
+  sta cnt
+  lda #$10
+  sta cnt+1
+  jsr copy_to_ppu
+  pla
+  sec
+  sbc #$10
+  sta cnt+1
+  pla
+  sta cnt
+  pla
+  tax
+  inx
+  lda cnt
+  ora cnt+1
+  bne @bank_loop
+  jmp @tiles_done
+@last:
+  jsr copy_to_ppu
+@tiles_done:
+
+  ; --- 머리줄·바닥줄 타일 → 뱅크 2
+  lda #2
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  ldx pidx
+  lda fr_chr_lo,x
+  sta src
+  lda fr_chr_hi,x
+  sta src+1
+  lda fr_n,x
+  sta cnt
+  lda #0
+  sta cnt+1
+  .repeat 4
+  asl cnt
+  rol cnt+1
+  .endrepeat
+  jsr copy_to_ppu
+  ; 머리줄(2~3행) 배치
+  ldx pidx
+  lda fr_head_lo,x
+  sta src
+  lda fr_head_hi,x
+  sta src+1
+  lda fr_hp_lo,x
+  sta tmp
+  lda fr_hp_hi,x
+  sta tmp+1
+  lda #$20
+  sta PPUADDR
+  lda #$40
+  sta PPUADDR
+  ldy #0
+: lda (src),y
+  sta PPUDATA
+  lda (tmp),y
+  lsr                      ; 팔레트 번호 → 위 2비트
+  ror
+  ror
+  and #$C0
+  ora #2                   ; 뱅크 2
+  sta EXT+64,y
+  iny
+  cpy #64
+  bne :-
+  jsr build_footer
+  ; 바닥줄 바로 쓰기
+  lda #$23
+  sta PPUADDR
+  lda #$40
+  sta PPUADDR
+  ldx #0
+: lda foot_nt,x
+  sta PPUDATA
+  lda foot_ext,x
+  sta EXT+$340,x
+  inx
+  cpx #64
+  bne :-
+  ; 날짜·시각·아이콘 자리 확장 속성 = 뱅크 3, 팔레트 0
+  lda #3
+  ldx #18
+: sta EXT+64,x
+  sta EXT+96,x
+  inx
+  cpx #30
+  bne :-
+  jsr build_time
+  lda #$20
+  sta PPUADDR
+  lda #$52
+  sta PPUADDR
+  ldx #0
+: lda time_nt,x
+  sta PPUDATA
+  inx
+  cpx #12
+  bne :-
+  lda #$20
+  sta PPUADDR
+  lda #$72
+  sta PPUADDR
+: lda time_nt,x
+  sta PPUDATA
+  inx
+  cpx #24
+  bne :-
+  jsr place_cursor
+  ; 다시 켜기
+  bit PPUSTATUS
+: bit PPUSTATUS
+  bpl :-
+  lda #0
+  sta PPUSCROLL
+  sta PPUSCROLL
+  lda #%10001000           ; NMI, 스프라이트 $1000
+  sta PPUCTRL
+  lda #%00011110
+  sta PPUMASK
+  lda #0
+  sta upd
+  lda #1
+  sta nmi_ready
+  rts
+
+; src → PPUDATA, cnt 바이트
+copy_to_ppu:
+  ldy #0
+  lda cnt+1
+  beq @rest
+@page:
+  lda (src),y
+  sta PPUDATA
+  iny
+  bne @page
+  inc src+1
+  dec cnt+1
+  bne @page
+@rest:
+  ldx cnt
+  beq @done
+: lda (src),y
+  sta PPUDATA
+  iny
+  dex
+  bne :-
+@done:
+  ; src 를 끝으로 옮겨 둠(다음 자료 읽기용)
+  tya
+  clc
+  adc src
+  sta src
+  lda src+1
+  adc #0
+  sta src+1
+  rts
+
+; src → (tmp), X(아래)·Y(위) 바이트, 끝나면 src 는 다음 위치
+copy_src_to_tmp:
+  stx cnt
+  sty cnt+1
+  ldy #0
+@loop:
+  lda cnt
+  ora cnt+1
+  beq @end
+  lda (src),y
+  sta (tmp),y
+  iny
+  bne :+
+  inc src+1
+  inc tmp+1
+: lda cnt
+  bne :+
+  dec cnt+1
+: dec cnt
+  jmp @loop
+@end:
+  tya
+  clc
+  adc src
+  sta src
+  lda src+1
+  adc #0
+  sta src+1
+  rts
+
+; 바닥줄 = 표(pidx, sel) → foot_nt/foot_ext
+build_footer:
+  ldx pidx
+  lda foot_first,x
+  ldy nlinks
+  beq :+
+  clc
+  adc sel
+: tax
+  lda foot_lo,x
+  sta src
+  lda foot_hi,x
+  sta src+1
+  lda fp_lo,x
+  sta tmp
+  lda fp_hi,x
+  sta tmp+1
+  ldy #0
+: lda (src),y
+  sta foot_nt,y
+  lda (tmp),y
+  lsr
+  ror
+  ror
+  and #$C0
+  ora #2
+  sta foot_ext,y
+  iny
+  cpy #64
+  bne :-
+  rts
+
+; 날짜 "MM/DD" 18~22열(노랑), 시각 "HH:MM" 24~28열(흰), 29열 아이콘
+put_digit2:                ; A = 0~99, X = time_nt 위치, Y = 글자 바탕(0 노랑 / 26 흰)
+  sty ttmp
+  ldy #0
+: cmp #10
+  bcc :+
+  sbc #10
+  iny
+  bne :-
+: pha
+  tya
+  jsr put_char
+  pla
+put_char:                  ; A = 글자 0~12
+  asl
+  clc
+  adc ttmp                 ; UI 타일 = 뱅크 3 안 번호
+  sta time_nt,x
+  clc
+  adc #1
+  sta time_nt+12,x
+  inx
+  rts
+
+build_time:
+  ldx #0
+  ldy #0
+  lda day_m
+  jsr put_digit2
+  lda #10                  ; '/'
+  jsr put_char
+  ldy #0
+  lda day_d
+  jsr put_digit2
+  lda #12                  ; ' '
+  jsr put_char
+  ldy #26
+  lda hour
+  jsr put_digit2
+  lda #11                  ; ':'
+  jsr put_char
+  ldy #26
+  lda min
+  jsr put_digit2
+  ; 아이콘
+  lda sig
+  asl
+  clc
+  adc #UI_ICON
+  sta time_nt,x
+  clc
+  adc #1
+  sta time_nt+12,x
+  rts
+
+place_cursor:
+  lda #$FF
+  ldx #0
+: sta oam,x
+  inx
+  bne :-
+  lda nlinks
+  beq @no
+  lda sel
+  asl
+  asl
+  tax
+  lda links+1,x            ; y 타일
+  asl
+  asl
+  asl
+  clc
+  adc #3                   ; 목업: y*8+4, OAM은 한 줄 위
+  sta oam
+  lda #$FF                 ; 타일 1023 = 뱅크 3의 255
+  sta oam+1
+  lda #0
+  sta oam+2
+  lda links,x
+  asl
+  asl
+  asl
+  sta oam+3
+@no:
+  rts
+
+; ---------------------------------------------------------------------
+read_pad:
+  lda pad
+  sta padold
+  lda #1
+  sta JOY1
+  lda #0
+  sta JOY1
+  ldx #8
+: lda JOY1
+  lsr
+  rol pad
+  dex
+  bne :-
+  lda pad
+  ora TEST_PAD             ; 시험용: 에뮬레이터 스크립트가 $07F0에 버튼을 써 넣음(실기에서는 늘 0)
+  sta pad
+  lda padold
+  eor #$FF
+  and pad
+  sta padnew
+  rts
+
+handle_input:
+  lda padnew
+  and #BTN_UP
+  beq @n1
+  lda sel
+  beq @n1
+  dec sel
+  jsr cursor_moved
+@n1:
+  lda padnew
+  and #BTN_DOWN
+  beq @n2
+  lda sel
+  clc
+  adc #1
+  cmp nlinks
+  bcs @n2
+  sta sel
+  jsr cursor_moved
+@n2:
+  lda padnew
+  and #BTN_A
+  beq @n3
+  lda nlinks
+  beq @n3
+  lda sel
+  asl
+  asl
+  tax
+  lda links+2,x            ; 이동할 페이지(아래 바이트), 680~683만
+  sec
+  sbc #<680
+  cmp #4
+  bcs @n3
+  sta pidx
+  lda #0
+  sta sel
+  jsr load_page
+  rts
+@n3:
+  lda padnew
+  and #BTN_B
+  beq @n4
+  lda pidx
+  beq @n4
+  lda #0
+  sta pidx
+  sta sel
+  jsr load_page
+  rts
+@n4:
+  lda padnew
+  and #BTN_SELECT
+  beq @n5
+  ; 지금 받기(시험): 받는 중 → 1.5초 뒤 완료
+  lda #2
+  sta sig
+  lda #0
+  jsr show_note
+  lda #90
+  sta note_t
+  lda #1
+  sta note_next
+@n5:
+  lda padnew
+  and #BTN_START
+  beq @n6
+  ; 전파 끊김 시험
+  lda #1
+  sta sig
+  lda #3
+  jsr show_note
+  lda #150
+  sta note_t
+  lda #$FF
+  sta note_next
+@n6:
+  rts
+
+cursor_moved:
+  jsr place_cursor
+  jsr build_footer
+  lda upd
+  ora #4
+  sta upd
+  rts
+
+; 머리줄 알림 A(0~4) 띄우기 / $FF = 원래 머리줄
+show_note:
+  sta note
+  cmp #$FF
+  beq @restore
+  ; UI_NOTE + A*26
+  sta tmp
+  asl
+  asl
+  asl
+  sta tmp+1                ; ×8
+  lda tmp
+  asl
+  asl
+  asl
+  asl
+  clc
+  adc tmp+1                ; ×24
+  adc tmp
+  adc tmp                  ; ×26
+  adc #UI_NOTE
+  ldx #0
+: sta head_nt,x
+  pha
+  lda #3                   ; 뱅크 3, 팔레트 0
+  sta head_ext,x
+  pla
+  clc
+  adc #1
+  inx
+  cpx #26
+  bne :-
+  jmp @set
+@restore:
+  ldx pidx
+  lda fr_head_lo,x
+  sta src
+  lda fr_head_hi,x
+  sta src+1
+  lda fr_hp_lo,x
+  sta tmp
+  lda fr_hp_hi,x
+  sta tmp+1
+  ldx #0
+  ldy #5
+@r1:
+  lda (src),y
+  sta head_nt,x
+  lda (tmp),y
+  lsr
+  ror
+  ror
+  and #$C0
+  ora #2
+  sta head_ext,x
+  inx
+  iny
+  cpx #13
+  bne @r2
+  ldy #37                  ; 아랫줄 5열 = 32 + 5
+@r2:
+  cpx #26
+  bne @r1
+@set:
+  jsr build_time
+  lda upd
+  ora #3                   ; 알림 + 아이콘(시각 줄)
+  sta upd
+  rts
+
+tick_note:
+  lda note_t
+  beq @done
+  dec note_t
+  bne @done
+  lda note_next
+  cmp #1
+  bne :+
+  lda #0                   ; 받기 끝 → 전파 정상, 「受信完了」 2초
+  sta sig
+  lda #1
+  jsr show_note
+  lda #120
+  sta note_t
+  lda #$FF
+  sta note_next
+  rts
+: lda #0
+  sta sig
+  lda #$FF
+  jsr show_note
+@done:
+  rts
+
+tick_clock:
+  inc frames
+  lda frames
+  cmp #60
+  bcc @done
+  lda #0
+  sta frames
+  inc secs
+  lda secs
+  cmp #60
+  bcc @done
+  lda #0
+  sta secs
+  inc min
+  lda min
+  cmp #60
+  bcc @show
+  lda #0
+  sta min
+  inc hour
+  lda hour
+  cmp #24
+  bcc @show
+  lda #0
+  sta hour
+@show:
+  jsr build_time
+  lda upd
+  ora #1
+  sta upd
+@done:
+  rts
+
+wait_nmi:
+  lda nmi_count
+: cmp nmi_count
+  beq :-
+  rts
+
+; ---------------------------------------------------------------------
+nmi:
+  pha
+  txa
+  pha
+  tya
+  pha
+  inc nmi_count
+  lda nmi_ready
+  bne :+
+  jmp @out
+:
+  lda #0
+  sta OAMADDR
+  lda #>oam
+  sta OAMDMA
+  lda upd
+  and #1
+  beq @no_time
+  lda #$20
+  sta PPUADDR
+  lda #$52
+  sta PPUADDR
+  ldx #0
+: lda time_nt,x
+  sta PPUDATA
+  inx
+  cpx #12
+  bne :-
+  lda #$20
+  sta PPUADDR
+  lda #$72
+  sta PPUADDR
+: lda time_nt,x
+  sta PPUDATA
+  inx
+  cpx #24
+  bne :-
+@no_time:
+  lda upd
+  and #2
+  beq @no_head
+  lda #$20
+  sta PPUADDR
+  lda #$45
+  sta PPUADDR
+  ldx #0
+: lda head_nt,x
+  sta PPUDATA
+  lda head_ext,x
+  sta EXT+64+5,x
+  inx
+  cpx #13
+  bne :-
+  lda #$20
+  sta PPUADDR
+  lda #$65
+  sta PPUADDR
+: lda head_nt,x
+  sta PPUDATA
+  lda head_ext,x
+  sta EXT+96+5-13,x
+  inx
+  cpx #26
+  bne :-
+@no_head:
+  lda upd
+  and #4
+  beq @no_foot
+  lda #$23
+  sta PPUADDR
+  lda #$40
+  sta PPUADDR
+  ldx #0
+: lda foot_nt,x
+  sta PPUDATA
+  lda foot_ext,x
+  sta EXT+$340,x
+  inx
+  cpx #64
+  bne :-
+@no_foot:
+  lda #0
+  sta upd
+  sta PPUSCROLL
+  sta PPUSCROLL
+  lda #%10001000
+  sta PPUCTRL
+@out:
+  pla
+  tay
+  pla
+  tax
+  pla
+irq:
+  rti
+
+.segment "VECTORS"
+  .word nmi, reset, irq
