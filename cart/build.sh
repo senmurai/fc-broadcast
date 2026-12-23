@@ -4,6 +4,6 @@ set -e
 cd "$(dirname "$0")/.."
 node cart/tools/gen_assets.mjs
 cd cart
-ca65 -I build --bin-include-dir build -o build/main.o src/main.s
-ld65 -C build/rainbow.cfg -o build/fcteletext.nes build/main.o -m build/map.txt
+ca65 -g -I build --bin-include-dir build -o build/main.o src/main.s
+ld65 -C build/rainbow.cfg -o build/fcteletext.nes build/main.o -m build/map.txt -Ln build/labels.txt
 ls -l build/fcteletext.nes

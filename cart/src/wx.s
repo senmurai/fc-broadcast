@@ -20,12 +20,14 @@ pcnt:     .res 1
 pbase:    .res 1
 
 .segment "BSS"
-wxbuf:    .res 128
 wx_len:   .res 1
 wx_ok:    .res 1
 wx_crc:   .res 4           ; 지난번 본문 CRC (바뀌었는지 보기)
 wx_i:     .res 1
 wx_e:     .res 1           ; 주간 항목 위치
+
+.segment "WRAM"
+wxbuf:    .res 128
 
 .segment "CODE"
 

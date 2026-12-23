@@ -63,9 +63,6 @@ mcrc:     .res 4
 
 .segment "BSS"
 esp_ok:   .res 1
-idx:      .res NSLOT*IDXSZ
-item:     .res 32
-todo:     .res TODO_MAX*TODOSZ
 ntodo:    .res 1
 nchanged: .res 1           ; 이번에 바뀐 슬롯 비트
 ncount:   .res 1
@@ -78,6 +75,11 @@ clock_ok: .res 1           ; SNTP 로 맞춘 적 있음
 retry_s:  .res 2           ; 다시 시도까지 남은 초(0 = 없음)
 backoff:  .res 1
 upd_note: .res 1           ; 1 = 보고 있는 페이지에 새 내용 있음(「更新あり」)
+
+.segment "WRAM"
+idx:      .res NSLOT*IDXSZ
+item:     .res 32
+todo:     .res TODO_MAX*TODOSZ
 
 .segment "CODE"
 
@@ -95,7 +97,9 @@ net_idle:
   jsr wait_nmi
   jsr read_pad
   jsr tick_clock
-  jmp tick_note
+  jsr tick_note
+  jsr idle_clock_main
+  jmp tk_prep
 
 ; TXBUF 에 만든 메시지 보내기. X = 다음에 쓸 자리(= 길이 + 1). 실패하면 C = 1
 tx_send:
@@ -342,15 +346,19 @@ download:
 ; PRG-RAM 뱅크 A 를 $8000 에
 map_ram:
   sta PRG8_LO
+  sta prg_lo
   lda #$80
   sta PRG8_HI
+  sta prg_hi
   rts
 map_rom_cur:               ; 지금 페이지의 ROM 뱅크로 되돌리기
   ldx pidx
   lda t_bank,x
   sta PRG8_LO
+  sta prg_lo
   lda #0
   sta PRG8_HI
+  sta prg_hi
   rts
 
 ; 슬롯 X 의 색인 위치 → Y
@@ -515,6 +523,16 @@ net_sync:
   bcs @err1
   jsr fetch_quake
   bcs @err1
+  ; 전광판 조각: 처음, 무엇이 바뀌었을 때, 매시 0~9분
+  lda tk_on
+  beq :+
+  lda nchanged
+  bne :+
+  lda min
+  cmp #10
+  bcs :++
+: jsr fetch_strips
+:
   jsr map_rom_cur
   lda nchanged
   bne :+

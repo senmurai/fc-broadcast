@@ -109,6 +109,7 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .include "wx.s"
 .include "text.s"
 .include "quake.s"
+.include "idle.s"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -152,8 +153,37 @@ reset:
   sta PRGC_HI
   lda #1
   sta PRGC_LO
-  lda #%00000001
+  lda #%10000001            ; PRG 16K+16K, PRG-RAM 4K+4K
   sta PRG_MODE
+  ; $6000-$6FFF = 자원 뱅크 첫 4K(ROM, 글꼴 등), $7000-$7FFF = PRG-RAM 4K(작업 RAM)
+  lda #0
+  sta $4106
+  lda #ASSET_BANK*4
+  sta $4116
+  lda #$80
+  sta $4107
+  lda #60
+  sta $4117
+  lda #0
+  tax
+: sta $7000,x
+  sta $7100,x
+  sta $7200,x
+  sta $7300,x
+  sta $7400,x
+  sta $7500,x
+  sta $7600,x
+  sta $7700,x
+  sta $7800,x
+  sta $7900,x
+  sta $7A00,x
+  sta $7B00,x
+  sta $7C00,x
+  sta $7D00,x
+  sta $7E00,x
+  sta $7F00,x
+  inx
+  bne :-
   lda #0
   sta PRG8_HI
   sta PRG8_LO
@@ -218,6 +248,8 @@ reset:
   lda #0
   sta PPUADDR
   sta PPUADDR
+  lda #ASSET_BANK           ; UI 타일은 자원 뱅크 $9000~
+  sta PRG8_LO
   lda #<ui_chr
   sta src
   lda #>ui_chr
@@ -266,15 +298,26 @@ reset:
 forever:
   jsr wait_nmi
   jsr read_pad
+  lda mode900
+  bne :+
   jsr handle_input
+  jsr qk_blink
+: jsr idle_tick
   jsr tick_clock
   jsr tick_note
-  jsr qk_blink
+  jsr idle_clock_main
+  jsr tk_prep
   lda sync_req
   beq forever
   lda #0
   sta sync_req
   jsr do_sync              ; A = 0 (자동)
+  lda mode900
+  beq forever
+  lda nchanged             ; 900 에서 날씨 등이 바뀌면 다시 그림
+  and #64
+  beq forever
+  jsr idle_redraw
   jmp forever
 
 ; ---------------------------------------------------------------------
@@ -1194,6 +1237,7 @@ tick_clock:
   lda #0
   sta frames
   inc secs
+  jsr idle_second
   ; 다시 시도 초읽기
   lda retry_s
   ora retry_s+1
@@ -1212,7 +1256,13 @@ tick_clock:
   lda #0
   sta secs
   inc min
+  lda mode900
+  beq :+
   lda min
+  cmp #60
+  bcs :+
+  jsr idle_minute          ; (화면을 다시 그릴 수 있음)
+: lda min
   ; 10분마다 받기(manifest + 날씨). 1의 자리가 0인지
   ldx #0
 : cmp #10
@@ -1261,7 +1311,12 @@ nmi:
   bne :+
   jmp @out
 :
+  lda mode900
+  beq :+
+  jsr nmi_900              ; 900 은 스프라이트 없음(OAM DMA 생략, vblank 시간)
   lda #0
+  jmp @upd_done
+: lda #0
   sta OAMADDR
   lda #>oam
   sta OAMDMA
@@ -1342,6 +1397,7 @@ nmi:
 : lda #0
   sta upd
 @upd_done:
+  lda #0
   sta PPUSCROLL
   sta PPUSCROLL
   lda #%10001000
@@ -1352,7 +1408,16 @@ nmi:
   pla
   tax
   pla
+  rti
+
 irq:
+  pha
+  lda mode900
+  beq :+
+  pla
+  jmp irq_900
+: sta IRQ_DIS              ; 900 밖에서는 IRQ 를 쓰지 않음
+  pla
   rti
 
 .segment "VECTORS"

@@ -107,7 +107,8 @@ async function main() {
   const banks = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   let bi = 0, used = 0;
   for (const p of pages) { if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
-  let nbank = Math.max(2, banks[bi] + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
+  let nbank = Math.max(2, AB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   for (const p of pages) {
@@ -140,9 +141,9 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
-  asm.push(`QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`);
+  asm.push(`QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
-  const FONT = '0123456789月日時分ごろM.深さkm弱強-';
+  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす';
   const fnl = [], fnh = [];
   for (let i = 0; i < [...FONT].length; i++) {
     const ch = [...FONT][i];
@@ -155,9 +156,49 @@ async function main() {
     asm.push(`font_${i}: .byte ${hex(bytes)}`); fnl.push(`<font_${i}`); fnh.push(`>font_${i}`);
   }
   asm.push(`font_lo: .byte ${fnl.join(',')}`, `font_hi: .byte ${fnh.join(',')}`);
+  // --- 900 待受画面 자원
+  // 큰 시계: 칸마다 8방향 이웃(N S W E NW NE SW SE 비트)에 따른 테두리 타일(목업 bigO 와 같은 규칙). 1비트
+  {
+    const tiles = [Buffer.alloc(8)], dict = new Map([['0'.repeat(16), 0]]), map = [];
+    for (let m = 0; m < 256; m++) {
+      const h = (dx, dy) => { const b = { '0,-1': 0, '0,1': 1, '-1,0': 2, '1,0': 3, '-1,-1': 4, '1,-1': 5, '-1,1': 6, '1,1': 7 }[dx + ',' + dy]; return !!(m >> b & 1); };
+      const px = new Uint8Array(64), put = (x, y) => { px[y * 8 + x] = 1; };
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { if (!h(0, -1)) put(i, j); if (!h(0, 1)) put(i, 7 - j); if (!h(-1, 0)) put(j, i); if (!h(1, 0)) put(7 - j, i); }
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (h(dx, 0) && h(0, dy) && !h(dx, dy)) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) put(dx < 0 ? i : 7 - i, dy < 0 ? j : 7 - j);
+      const t = Buffer.alloc(8); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (px[y * 8 + x]) t[y] |= 0x80 >> x;
+      const k = t.toString('hex'); let id = dict.get(k); if (id == null) { id = tiles.length; dict.set(k, id); tiles.push(t); } map.push(id);
+    }
+    asm.push(`big_map: .byte ${hex(map)}`, `big_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `BIG_N = ${tiles.length}`);
+    console.log(`큰 시계 타일 ${tiles.length}`);
+  }
+  // 날씨 아이콘 16×16 → 2×2 타일(2비트, 900 팔레트 3 = {C, Y, W} 로 1·2·3)
+  {
+    const I = await pg.evaluate(() => FC_EXPORT.icons());
+    const V = { C: 1, Y: 2, W: 3 };
+    const out = [];
+    for (const k of ['sun', 'sunc', 'cloud', 'rain', 'snow']) for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const lo = [], hi = [];
+      for (let y = 0; y < 8; y++) { let a = 0, b = 0; for (let x = 0; x < 8; x++) { const v = V[I[k][cy * 8 + y][cx * 8 + x]] || 0; if (v & 1) a |= 0x80 >> x; if (v & 2) b |= 0x80 >> x; } lo.push(a); hi.push(b); }
+      out.push(...lo, ...hi);
+    }
+    asm.push(`wicon_tiles: .byte ${hex(out)}`);   // 아이콘 1~5 × 4타일(왼위, 오른위, 왼아래, 오른아래)
+  }
+  // 지역 이름(지금은 東京 고정): 1비트 글자 조각 [열 수][열마다 위 8 + 아래 8]
+  {
+    const name = '東京都　東京地方';
+    const G = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [name]);
+    let x0 = G.w, x1 = -1;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    x0 &= ~7; const cols = (x1 - x0 >> 3) + 1;
+    const bytes = [cols];
+    for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let b = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) b |= 0x80 >> x; bytes.push(b); }
+    asm.push(`loc_name: .byte ${hex(bytes)}`);
+  }
+  asm.push('.segment "RODATA"');
   const pw = pages.find(p => p.no === 200 && p.dyn);
   if (pw) asm.push(`WX_IDX = ${idx(200)}`, `WX_BASE = ${pw.base}`, `WX_N = ${pw.dyn.ntiles}`, `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`);
   else asm.push('WX_IDX = 255', 'WX_BASE = 0', 'WX_N = 0', `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`, ...KINDS.flatMap(k => [`wx_${k[0]}_lo = 0`, `wx_${k[0]}_hi = 0`]), 'dyn200 = 0');
+  asm.push('.segment "ASSETS"');
   // CRC-32 표(바이트별 4개)
   const ct = [[], [], [], []];
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; for (let b = 0; b < 4; b++) ct[b].push((c >>> (8 * b)) & 255); }
@@ -193,14 +234,19 @@ async function main() {
     }
   }
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
-  asm.push(`ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`);
+  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `ASSET_BANK = ${AB}`);
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
   for (let b = 0; b < nbank; b++) {
+    if (b === AB) {
+      mem.push(`  ASSET: start = $6000, size = $1000, type = ro, file = %O, fill = yes;`, `  UIDATA: start = $9000, size = $3000, type = ro, file = %O, fill = yes;`);
+      seg.push(`  ASSETS: load = ASSET, type = ro;`, `  UIDATA: load = UIDATA, type = ro;`);
+      continue;
+    }
     mem.push(`  BANK${b}: start = $${b === 1 ? 'C000' : '8000'}, size = $4000, type = ro, file = %O, fill = yes;`);
     if (b !== 1) seg.push(`  BANK${b}: load = BANK${b}, type = ro, optional = yes;`);
   }
-  await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  HEADER: load = HDR, type = ro;\n  CODE: load = BANK1, type = ro;\n  RODATA: load = BANK1, type = ro;\n  VECTORS: load = BANK1, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
+  await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  WRAM: start = $7000, size = $1000, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  WRAM: load = WRAM, type = bss, define = yes;\n  HEADER: load = HDR, type = ro;\n  CODE: load = BANK1, type = ro;\n  RODATA: load = BANK1, type = ro;\n  VECTORS: load = BANK1, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
   await writeFile(`${OUT}/prg.inc`, `PRG_16K = ${nbank}\n`);
   console.log(`페이지 ${pages.length}개, PRG ${nbank * 16}KB, UI 타일 ${glyph.length}`);
   await browser.close();

@@ -56,7 +56,7 @@ emu.addMemoryCallback(function() return staged and 0x80 or 0 end, emu.callbackTy
 emu.addMemoryCallback(function() return 0x80 end, emu.callbackType.read, 0x4192)
 
 local f, hold = 0, 0
-local seq = { {200,0x04},{220,0x04},{240,0x04},{260,nil,"a_menu"},{280,0x80},{330,nil,"b680_ram"},{350,0x80},{400,nil,"c681"},{420,0x40},{460,0x02},{480,nil,"d_left"},{500,0x02},{540,nil,"e683_via"} }
+local seq = { {200,0x10},{260,nil,"a900"},{300,nil,"b900"},{400,nil,"c900"},{520,0x80},{550,nil,"d100"} }
 local press, shots = {}, {}
 for _, s in ipairs(seq) do if s[2] then press[s[1]] = s[2] end if s[3] then shots[s[1]] = s[3] end end
 emu.addEventCallback(function()

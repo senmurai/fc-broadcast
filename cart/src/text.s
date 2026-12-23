@@ -31,7 +31,7 @@ tk:       .res 1           ; 팔레트 안 색 번호 1~3
 gp:       .res 2           ; 위 8바이트
 gq:       .res 2           ; 아래 8바이트
 
-.segment "BSS"
+.segment "WRAM"
 palcopy:  .res 12          ; 지금 페이지 팔레트 1~3 (각 4바이트, 첫 바이트는 바탕)
 tbuf:     .res 24          ; 글자 번호 줄(끝 $FF)
 

@@ -229,7 +229,7 @@ const SYS={station:J('FC文字放送','FC문자방송'),wk:J('日月火水木金
   recv:J('受信しました','수신했습니다'),flash:J('速報','속보'),idle:J('ボタンを押すとメニュー','버튼을 누르면 메뉴'),
   kbTitle:J('Wi-Fi設定','Wi-Fi 설정'),pw:J('パスワード','비밀번호'),kbHint:J('A 入力　B 消す　START 接続','A 입력  B 지움  START 연결'),
   conn:J('接続しました','연결했습니다'),off:J('未接続','미연결'),boot1:J('ファミコン文字放送','패미컴 문자방송'),boot2:J('受信中…','수신 중…'),boot3:J('受信完了','수신 완료'),
-  sub:J('↑↓で次の画面','↑↓로 다음 화면'),now:J('いま','지금'),eve:J('夕方18時','저녁 6시'),night:J('夜21時','밤 9시'),tom:J('あす','내일'),rainp:J('降水','강수'),
+  sub:J('↑↓で次の画面','↑↓로 다음 화면'),now:J('いま','지금'),eve:J('夕方18時','저녁 6시'),night:J('夜21時','밤 9시'),tom:J('あす','내일'),today:J('きょう','오늘'),rainp:J('降水','강수'),
   week:J('週間予報','주간 예보')};
 
 /* ===== 4. 그림 조각 ===== */
@@ -761,14 +761,15 @@ function systemElements(p){
     const ds=st.lang==='ko'?`${d.getMonth()+1}월 ${d.getDate()}일 (${L(SYS.wk)[d.getDay()]})`:`${d.getMonth()+1}月${d.getDate()}日（${L(SYS.wk)[d.getDay()]}）`;
     const gl=gbDay(d.getDay()),gw=gl.reduce((a,t)=>a+strCols(GBS[st.lang][t])+1,0),tw=strCols(ds)+(gl.length?1+gw:0),x0=16-(tw>>1);
     els.push(T(x0,yc+8,ds,'W'));{let gx=x0+strCols(ds)+2;gl.forEach(t=>{els.push(T(gx,yc+8,GBS[st.lang][t],GBC[t]));gx+=strCols(GBS[st.lang][t])+1})}
-    const late=d.getHours()>=18,key=st.reg[st.lang][0];
-    const WP=[[SYS.now,wx(key,0)],[late?SYS.night:SYS.eve,wx(key,late?2:1)],[SYS.tom,wx(key,3)]];
+    const key=st.reg[st.lang][0];
+    /* いま·きょう·あす (기상청 예보에 저녁 기온이 없어서 「きょう」는 최고/최저) */
+    const WP=[[SYS.now,wx(key,0)],[SYS.today,wx(key,1)],[SYS.tom,wx(key,3)]];
     /* 패널 폭: 칸마다 자기 내용에 맞춰 정하고(최소 77px), 막대 양옆 1px 여유. 3칸 전체를 화면 가운데에 */
     const pwOf=w=>19+strCols(L(WXN[w.k]))*8,WD=WP.map(([,w])=>Math.max(77,pwOf(w))),tot=WD.reduce((a,b)=>a+b,0)+6,s0=(256-tot)>>1;
     WP.forEach(([lbx,w],i)=>{const Wd=WD[i],sx=s0+WD.slice(0,i).reduce((a,b)=>a+b,0)+i*3,tx=(t,y,c)=>({type:'text',x:0,dx:sx+((Wd-strCols(t)*8)>>1),y,text:t,color:c});
       const lb=L(lbx),cond=L(WXN[w.k]),pw=pwOf(w),px0=sx+((Wd-pw)>>1);
       els.push(tx(lb,yw,'C'),{type:'pixels',x:px0,y:(yw+2)*8,rows:ICON[w.k]},{type:'text',x:0,dx:px0+19,y:yw+2,text:cond,color:'W'});
-      if(i===2){const a=w.t+'℃',b=w.lo+'℃',ww=(strCols(a)+1+strCols(b))*8,q=sx+((Wd-ww)>>1);els.push({type:'text',x:0,dx:q,y:yw+4,text:a,color:'R'},{type:'text',x:0,dx:q+strCols(a)*8,y:yw+4,text:'/',color:'W'},{type:'text',x:0,dx:q+(strCols(a)+1)*8,y:yw+4,text:b,color:'C'})}
+      if(i>=1){const a=w.t+'℃',b=w.lo+'℃',ww=(strCols(a)+1+strCols(b))*8,q=sx+((Wd-ww)>>1);els.push({type:'text',x:0,dx:q,y:yw+4,text:a,color:'R'},{type:'text',x:0,dx:q+strCols(a)*8,y:yw+4,text:'/',color:'W'},{type:'text',x:0,dx:q+(strCols(a)+1)*8,y:yw+4,text:b,color:'C'})}
       else els.push(tx(w.t+'℃',yw+4,'Y'));
       const rp=L(SYS.rainp)+w.pop+'%';els.push(tx(rp,yw+6,'G'));
       if(i)els.push({type:'pixels',x:sx-2,y:yw*8,rows:Array(56).fill('B')})});
@@ -971,6 +972,7 @@ window.FC_EXPORT={
     BC.pic={title:jk(P.title),no:P.no,artist:P.artist,thumb:P.thumb||null,rows:picRows||BC.pic.rows};BC.overlay=true},
   pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
   wx(o){window.__WX=o||null},
+  icons(){return ICON},
   wrap(t,w){return wrapCols(t,w)},
   raster(no,lang,sel,act){st.lang=lang;const p=byNo(no);st.sel[no]=sel||0;st.act[no]=act!==false;st.top[no]=0;const r=raster(p);const list=getList(p)||[];
     const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||0}}):list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
