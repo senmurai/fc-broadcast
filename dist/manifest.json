@@ -1,0 +1,64 @@
+{
+ "format": 1,
+ "note": "manifest.bin 의 사람이 읽는 사본(카트는 쓰지 않음)",
+ "generated": 1798010731,
+ "issue": 3,
+ "latest": "0.1.0",
+ "flags": 0,
+ "items": [
+  {
+   "type": 1,
+   "lang": 0,
+   "id": 680,
+   "name": "p680ja.pg",
+   "size": 5544,
+   "crc": 2483759725,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 0,
+   "id": 681,
+   "name": "p681ja.pg",
+   "size": 8348,
+   "crc": 3169896337,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 0,
+   "id": 682,
+   "name": "p682ja.pg",
+   "size": 5132,
+   "crc": 3502000091,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 0,
+   "id": 683,
+   "name": "p683ja.pg",
+   "size": 4860,
+   "crc": 3912936571,
+   "rev": 1
+  },
+  {
+   "type": 2,
+   "lang": 0,
+   "id": 1,
+   "name": "s001ja.st",
+   "size": 1198,
+   "crc": 246963908,
+   "rev": 1
+  },
+  {
+   "type": 2,
+   "lang": 0,
+   "id": 2,
+   "name": "s002ja.st",
+   "size": 1372,
+   "crc": 4159804071,
+   "rev": 1
+  }
+ ]
+}
