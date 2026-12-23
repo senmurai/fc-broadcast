@@ -8,12 +8,26 @@
   },
   {
    "date": "2026-12-24",
-   "ja": null,
+   "ja": {
+    "event": "xmaseve",
+    "name": "クリスマスイブ",
+    "pic": "xmas",
+    "file": "content/special/pics/xmas.png",
+    "title": "クリスマスツリー",
+    "say": "今夜はクリスマスイブ"
+   },
    "ko": null
   },
   {
    "date": "2026-12-25",
-   "ja": null,
+   "ja": {
+    "event": "xmas",
+    "name": "クリスマス",
+    "pic": "xmas",
+    "file": "content/special/pics/xmas.png",
+    "title": "クリスマスツリー",
+    "say": "メリークリスマス"
+   },
    "ko": null
   },
   {

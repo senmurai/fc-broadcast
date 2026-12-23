@@ -1,9 +1,84 @@
 {
  "format": 1,
  "_설명": "기념일 그림 설정. 작성 도구의 「기념일」 탭이 고친다. pics: 그림 목록(160×112, content/special/pics/<id>.png). defaults[lang][행사id] = 매년 쓰는 기본 그림. assign[lang][날짜] = 그날만 다른 그림, \"none\" = 쓰지 않음. say[lang][날짜] = 그날만 다른 한 줄. custom[lang] = 직접 추가한 기념일(고정 날짜).",
- "pics": [],
- "defaults": { "ja": {}, "ko": {} },
- "assign": { "ja": {}, "ko": {} },
- "say": { "ja": {}, "ko": {} },
- "custom": { "ja": [], "ko": [] }
+ "pics": [
+  {
+   "id": "xmas",
+   "title": {
+    "ja": "クリスマスツリー",
+    "ko": "크리스마스트리"
+   },
+   "thumb": [
+    72,
+    8
+   ]
+  },
+  {
+   "id": "omisoka",
+   "title": {
+    "ja": "除夜の鐘",
+    "ko": "제야의 종"
+   },
+   "thumb": [
+    72,
+    56
+   ]
+  },
+  {
+   "id": "ganjitsu",
+   "title": {
+    "ja": "初日の出",
+    "ko": "새해 첫 일출"
+   },
+   "thumb": [
+    112,
+    48
+   ]
+  },
+  {
+   "id": "moon_fuyu",
+   "title": {
+    "ja": "冬の満月",
+    "ko": "겨울 보름달"
+   },
+   "thumb": [
+    104,
+    16
+   ]
+  },
+  {
+   "id": "moon_aki",
+   "title": {
+    "ja": "秋の満月",
+    "ko": "가을 보름달"
+   },
+   "thumb": [
+    112,
+    16
+   ]
+  }
+ ],
+ "defaults": {
+  "ja": {
+   "xmas": "xmas",
+   "xmaseve": "xmas",
+   "omisoka": "omisoka",
+   "ganjitsu": "ganjitsu",
+   "fullmoon": "moon_fuyu",
+   "jugoya": "moon_aki"
+  },
+  "ko": {}
+ },
+ "assign": {
+  "ja": {},
+  "ko": {}
+ },
+ "say": {
+  "ja": {},
+  "ko": {}
+ },
+ "custom": {
+  "ja": [],
+  "ko": []
+ }
 }
