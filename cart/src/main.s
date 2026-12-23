@@ -107,8 +107,12 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .segment "CODE"
 .include "net.s"
 .include "wx.s"
+.include "text.s"
+.include "quake.s"
 .segment "CODE"
 
+spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
+  .byte $00,$00,$38,$38,$38,$00,$00,$00, $00,$00,$00,$00,$00,$00,$00,$00   ; 점(색 1)
 cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
 spr_pal:  .byte $0F,$28,$30,$16, $0F,$30,$16,$28, $0F,$0F,$0F,$0F, $0F,$0F,$0F,$0F
 
@@ -225,13 +229,13 @@ reset:
   jsr copy_to_ppu
   lda #$0F
   sta PPUADDR
-  lda #$F0
+  lda #$D0
   sta PPUADDR
   ldx #0
-: lda cursor_tile,x
+: lda spr_tiles,x          ; $FD 고리, $FE 점, $FF 커서
   sta PPUDATA
   inx
-  cpx #16
+  cpx #48
   bne :-
 
   ; --- 시각(SNTP 전 임시): 12/23 18:40
@@ -265,6 +269,7 @@ forever:
   jsr handle_input
   jsr tick_clock
   jsr tick_note
+  jsr qk_blink
   lda sync_req
   beq forever
   lda #0
@@ -317,6 +322,7 @@ load_page:
   ldy #16
 : lda (ptr),y
   sta PPUDATA
+  sta palcopy-16,y
   iny
   cpy #28
   bne :-
@@ -386,9 +392,11 @@ load_page:
   ldy #8
   lda (ptr),y
   sta cnt
+  sta dyn                  ; 글자 쓰기용 타일 자리 = 본문 타일 뒤
   iny
   lda (ptr),y
   sta cnt+1
+  sta dyn+1
   ldx #4
   ; cnt *= 16
   .repeat 4
@@ -527,11 +535,21 @@ load_page:
   inx
   cpx #24
   bne :-
-  ; 200 天気予報: 받은 값 얹기
+  ; 스프라이트 비우기(커서·지도 표시는 아래에서)
+  lda #$FF
+  ldx #0
+: sta oam,x
+  inx
+  bne :-
+  ; 200 天気予報 / 400 災害情報: 받은 값 얹기
   lda pidx
   cmp #WX_IDX
   bne :+
   jsr wx_overlay
+: lda pidx
+  cmp #QK_IDX
+  bne :+
+  jsr qk_overlay
 : jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
@@ -821,12 +839,9 @@ build_time:
   sta time_nt+12,x
   rts
 
-place_cursor:
+place_cursor:              ; 커서(OAM 0번)만. 다른 스프라이트는 그대로
   lda #$FF
-  ldx #0
-: sta oam,x
-  inx
-  bne :-
+  sta oam
   lda nlinks
   beq @no
   lda act

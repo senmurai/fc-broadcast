@@ -513,6 +513,8 @@ net_sync:
   bcs @err1
   jsr fetch_wx
   bcs @err1
+  jsr fetch_quake
+  bcs @err1
   jsr map_rom_cur
   lda nchanged
   bne :+
@@ -1243,6 +1245,12 @@ cur_changed:
   bne :+
   lda nchanged
   and #64
+  rts
+: lda pidx
+  cmp #QK_IDX
+  bne :+
+  lda nchanged
+  and #128
   rts
 : ldx pidx
   lda t_no_hi,x

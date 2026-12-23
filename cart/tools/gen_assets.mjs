@@ -39,6 +39,7 @@ async function main() {
   const { sorted } = await pg.evaluate(() => FC_EXPORT.pages());
   const list = [100, ...sorted, ...EXTRA];
   const pages = [];
+  let qkBase = 0;
   for (const no of list) {
     const R0 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
     let body, dyn = null;
@@ -56,6 +57,13 @@ async function main() {
         else if (body.tiles + dyn.ntiles > 1024) body.errs.push(`타일 ${body.tiles}+${dyn.ntiles} > 1024`);
         else console.log(`p200: 날씨 조각 타일 ${dyn.ntiles} (템플릿 ${body.tiles})`);
       }
+    } else if (no === 400) {
+      // 災害情報: 최신 지진 값 자리를 비운 템플릿(카트가 글꼴·받은 글자 조각으로 씀)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      fill(17, 8, 15, 8); fill(25, 16, 7, 2); fill(17, 18, 15, 4);
+      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 4, 1 << 5]);   // W·Y·G·C 를 팔레트에
+      if (!body.errs.length) qkBase = body.tiles;
     } else body = packPage(R0, no, 0);
     if (body.errs.length) { console.log(`p${no}: 건너뜀 (${body.errs[0]})`); continue; }
     const pals = palettesOf(body.buf);
@@ -132,6 +140,21 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
+  asm.push(`QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`);
+  // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
+  const FONT = '0123456789月日時分ごろM.深さkm弱強-';
+  const fnl = [], fnh = [];
+  for (let i = 0; i < [...FONT].length; i++) {
+    const ch = [...FONT][i];
+    const G = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [ch]);
+    let x0 = G.w, x1 = -1;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    x0 &= ~7; const cols = ch.charCodeAt(0) < 128 ? 1 : 2;
+    const bytes = [cols];
+    for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let b = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) b |= 0x80 >> x; bytes.push(b); }
+    asm.push(`font_${i}: .byte ${hex(bytes)}`); fnl.push(`<font_${i}`); fnh.push(`>font_${i}`);
+  }
+  asm.push(`font_lo: .byte ${fnl.join(',')}`, `font_hi: .byte ${fnh.join(',')}`);
   const pw = pages.find(p => p.no === 200 && p.dyn);
   if (pw) asm.push(`WX_IDX = ${idx(200)}`, `WX_BASE = ${pw.base}`, `WX_N = ${pw.dyn.ntiles}`, `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`);
   else asm.push('WX_IDX = 255', 'WX_BASE = 0', 'WX_N = 0', `WX_TMIN = ${TEMP_MIN}`, `WX_TN = ${TEMP_N}`, ...KINDS.flatMap(k => [`wx_${k[0]}_lo = 0`, `wx_${k[0]}_hi = 0`]), 'dyn200 = 0');

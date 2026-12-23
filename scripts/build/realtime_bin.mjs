@@ -32,6 +32,16 @@ class Strings {
     }
     this.list.push({ cols, idx }); return this.list.length - 1;
   }
+  // 여러 줄: 앞 줄들은 w열로 채워 이어 붙임(카트가 w열마다 다음 줄로)
+  addLines(Ts, w) {
+    const parts = Ts.map(T => { const i = this.add(T); return this.list.pop(); });
+    const top = [], bot = [];
+    parts.forEach((p, li) => {
+      const n = li < parts.length - 1 ? w : p.cols;
+      for (let c = 0; c < n; c++) { top.push(c < p.cols ? p.idx[c] : 0); bot.push(c < p.cols ? p.idx[p.cols + c] : 0); }
+    });
+    this.list.push({ cols: top.length, idx: [...top, ...bot] }); return this.list.length - 1;
+  }
   // [nstr u16][ntiles u16] then per string [cols u8][idx u16 × cols×2] then tiles 8B each
   bytes() {
     const parts = [Buffer.alloc(4)]; parts[0].writeUInt16LE(this.list.length, 0); parts[0].writeUInt16LE(this.pool.length, 2);
@@ -109,8 +119,11 @@ async function main() {
     const xy = e.lat == null ? { x: 255, y: 255 } : await pg.evaluate(([a, o]) => FC_EXPORT.qproj(a, o), [e.lat, e.lon]);
     b[8] = xy.x; b[9] = xy.y;                       // 화면 좌표(px). 255 = 없음
     b[10] = e.tsunamiSafe ? 1 : 0;
-    b.writeUInt16LE(QS.add(await strip(e.show.area)), 11);
-    b.writeUInt16LE(e.show.tsunami ? QS.add(await strip(e.show.tsunami)) : 0xFFFF, 13);
+    const lines = (await pg.evaluate(([t]) => FC_EXPORT.wrap(t, 15), [e.show.area])).slice(0, 2);   // 400 화면과 같은 줄바꿈(15열)
+    b.writeUInt16LE(QS.addLines(await Promise.all(lines.map(strip)), 15), 11);
+    // 400 화면은 15열 한 줄: 기상청 문구를 짧게
+    const ts = !e.show.tsunami ? null : e.tsunamiSafe ? '津波の心配なし' : /海面変動/.test(e.show.tsunami) ? '海面変動あり' : '津波情報に注意';
+    b.writeUInt16LE(ts ? QS.add(await strip(ts)) : 0xFFFF, 13);
     qb.push(b);
   }
   qb.push(QS.bytes());
