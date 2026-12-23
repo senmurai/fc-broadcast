@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>패미컴 문자방송 목업</title>
+<meta name="claude:search" content="Rainbow 매퍼 기준 패미컴(NES) PPU 규칙을 그대로 적용해 일본식 문자방송·캡틴 시스템 같은 정보 단말 화면을 재현하는 HTML 목업 도구. 256×240 화면, 8×8 타일, 16×16 팔레트 속성, 타일 256개, 스프라이트 커서를 검증하며 메인 메뉴 리스트를 컨트롤러로 골라 뉴스·날씨 등으로 이동한다. 일본어와 한국어를 같은 16도트 글자 규격으로 전환하고 CHR·네임테이블·팔레트 데이터를 내보낸다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16120f;--panel:#221c17;--line:#3a3029;--ink:#efe6d8;--dim:#a89a88;--fc:#9b1c22;--gold:#c9a24a;--ok:#58d854;--bad:#f85858;--warn:#fca044}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"DotGothic16","Noto Sans KR",monospace;font-weight:400;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:#2e261f;border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--gold)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{background:var(--gold);color:#1a140e;border-color:var(--gold)}
+select{background:#2e261f;border:1px solid var(--line);border-radius:6px;padding:8px;min-height:40px;font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;padding:18px 20px 6px;max-width:1400px;margin:auto}
+header.top h1{font-size:30px;line-height:1.05}
+header.top p{margin:0;color:var(--dim);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12px 20px 40px;max-width:1400px;margin:auto}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+  <h1>ファミコン文字放送 · 목업</h1>
+  <p>Rainbow 매퍼 기준 UI 설계 목업 · 모든 화면은 실제 PPU 데이터(CHR·네임테이블·속성·팔레트·OAM·스크롤 분할)를 만든 뒤 그 데이터만으로 다시 그립니다.</p>
+</header>
+
+<main>
+<section class="stage">
+<style>
+.tv{background:linear-gradient(#2b2420,#1d1815);border:1px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.screen{position:relative;background:#000;border-radius:10px;box-shadow:0 0 0 6px #0b0908;overflow:hidden;max-width:100%}
+.screen canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#ov{position:absolute;inset:0;pointer-events:none}
+#scan{position:absolute;inset:0;pointer-events:none;display:none;background-image:linear-gradient(transparent 55%,rgba(0,0,0,.45) 55%);background-size:100% calc(100% / 224)}
+#scr.paint{cursor:crosshair}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.opts label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--dim);padding:0 4px}
+.opts input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+.pads{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.pad{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;background:var(--fc);border-radius:14px;padding:14px 18px;border:3px solid #6e1216}
+.pad h3{grid-column:1/-1;font-size:13px;color:#f2d8c4;margin:-4px 0 -6px}
+.dpad{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px)}
+.pad button{background:#1b1b1b;border:0;color:#ddd;padding:0;border-radius:4px;min-height:0}
+.pad button:active{background:#000}
+.ss{display:flex;flex-direction:column;gap:8px;align-items:center}
+.ss button{background:#3b3b3b;border-radius:20px;font-size:12px;height:28px;padding:0 12px}
+.ss .mic{font-size:12px;color:#f2d8c4;text-align:center}
+.ab{display:flex;gap:10px}.ab button{width:50px;height:50px;border-radius:50%;background:#c22;color:#fff;font-weight:700}
+.keys{font-size:13px;color:var(--dim);max-width:720px;margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px}
+.keys b{color:var(--ink)}
+</style>
+<div class="tv">
+  <div class="screen" id="screenBox">
+    <canvas id="scr" width="256" height="224" aria-label="패미컴 출력 화면"></canvas>
+    <canvas id="ov" width="1024" height="896"></canvas>
+    <div id="scan"></div>
+  </div>
+  <div class="opts">
+    <label>언어 <select id="oLang"><option value="ja">日本語</option><option value="ko">한국어</option></select></label>
+    <label><input type="checkbox" id="oCrop" checked> NTSC 오버스캔(256×224)</label>
+    <label><input type="checkbox" id="oPar" checked> 픽셀 비율 8:7</label>
+    <label>배율 <select id="oScale"><option>2</option><option selected>3</option><option>4</option></select></label>
+    <label><input type="checkbox" id="oTile"> 타일 격자</label>
+    <label><input type="checkbox" id="oAttr"> 속성 격자</label>
+    <label><input type="checkbox" id="oSafe"> 문자방송 248×204</label>
+    <label><input type="checkbox" id="oViol" checked> 위반 표시</label>
+    <label><input type="checkbox" id="oScan"> 스캔라인</label>
+    <label><input type="checkbox" id="oSpecial"> 오늘을 기념일로(만월 미리보기)</label>
+    <label><input type="checkbox" id="oShift" checked> 대기화면 번인 방지 이동</label>
+    <button id="bootBtn" type="button">전원 켜기(부팅)</button>
+    <button id="alarmBtn" type="button">알람 시험</button>
+    <button id="jihoBtn" type="button">시보 시험</button>
+  </div>
+  <div class="pads">
+    <div class="pad" aria-label="1P 컨트롤러">
+      <h3>1P · 탐색</h3>
+      <div class="dpad"><span></span><button data-k="up" aria-label="1P 위">▲</button><span></span><button data-k="left" aria-label="1P 왼쪽">◀</button><span></span><button data-k="right" aria-label="1P 오른쪽">▶</button><span></span><button data-k="down" aria-label="1P 아래">▼</button><span></span></div>
+      <div class="ss"><button data-k="select">SELECT</button><button data-k="start">START</button></div>
+      <div class="ab"><button data-k="b">B</button><button data-k="a">A</button></div>
+    </div>
+    <div class="pad" aria-label="2P 컨트롤러">
+      <h3>2P · 번호·기능</h3>
+      <div class="dpad"><span></span><button data-k="2up" aria-label="2P 위">▲</button><span></span><button data-k="2left" aria-label="2P 왼쪽">◀</button><span></span><button data-k="2right" aria-label="2P 오른쪽">▶</button><span></span><button data-k="2down" aria-label="2P 아래">▼</button><span></span></div>
+      <div class="ss"><span class="mic">MIC<br>(미사용)</span></div>
+      <div class="ab"><button data-k="2b">B</button><button data-k="2a">A</button></div>
+    </div>
+  </div>
+  <div class="keys">
+    <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · SELECT 메뉴 · START 번호 입력</span>
+    <b>2P</b><span>↑↓ 숫자 바꾸기 · ←→ 자리 이동 (누르면 바로 번호 입력 시작) · A 확정/새로 수신 · A 길게(0.6초) 지금 화면 인쇄(QR 창, B로 닫기) · B 취소/음악 재생·정지(어느 화면에서든)</span>
+    <b>기타</b><span>켜면 대기화면부터 시작 · 설정한 시간(기본 2분) 동안 입력이 없으면 대기화면으로 돌아갑니다</span>
+    <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
+  </div>
+</div>
+</section>
+
+<aside class="side">
+<style>
+.side{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:18px;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h2 small{font-family:"Noto Sans KR";font-size:12px;color:var(--dim)}
+.meter{margin:8px 0}.meter div{display:flex;justify-content:space-between;font-size:14px}
+.bar{height:8px;background:#0e0b09;border-radius:4px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--ok)}
+.msgs{list-style:none;padding:0;margin:8px 0 0;font-size:13px}.msgs li{padding:4px 0;border-top:1px solid var(--line)}
+.msgs .bad{color:var(--bad)}.msgs .warn{color:var(--warn)}.msgs .ok{color:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.pal{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--dim);text-align:center}
+.pal span{display:flex;height:22px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}.pal span i{flex:1}
+#chrv{width:100%;aspect-ratio:1;image-rendering:pixelated;background:#000;border-radius:6px;margin-top:8px}
+textarea{width:100%;height:260px;background:#0e0b09;border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;resize:vertical}
+.cols{display:flex;gap:4px;flex-wrap:wrap}.cols button{width:40px;min-height:40px;padding:0;border-width:2px}
+.cols button.on{outline:2px solid var(--gold);outline-offset:2px}
+.note{font-size:12px;color:var(--dim);margin:8px 0 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#1a140e;padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+</style>
+
+<div class="card">
+  <h2>하드웨어 검증 <small id="modeLabel"></small></h2>
+  <div class="row"><label for="oMode" style="font-size:14px;color:var(--dim)">매퍼 모델</label>
+    <select id="oMode">
+      <option value="rainbow">Rainbow · 타일별 팔레트 8×8 · CHR-RAM 32KB</option>
+      <option value="std">표준 PPU (참고) · 배경 타일 256 · 속성 16×16</option>
+    </select></div>
+  <div class="meter"><div><span>고유 배경 타일</span><b id="mTiles"></b></div><div class="bar"><i id="bTiles"></i></div></div>
+  <div class="meter"><div><span>배경 팔레트</span><b id="mPals"></b></div><div class="bar"><i id="bPals"></i></div></div>
+  <div class="pals" id="pals"></div>
+  <ul class="msgs" id="msgs"></ul>
+</div>
+
+<div class="card">
+  <h2>화면 목록 <small>눌러서 바로 이동</small></h2>
+  <div class="row" id="gallery"></div>
+</div>
+
+<div class="card">
+  <h2>전체 페이지 예산 <small id="budgetLabel"></small></h2>
+  <ul class="msgs" id="budget"></ul>
+</div>
+
+<div class="card">
+  <h2>패턴 테이블 <small id="chrLabel">$0000–$0FFF</small></h2>
+  <canvas id="chrv" width="128" height="128"></canvas>
+  <div class="row" style="margin-top:8px"><button id="bankPrev">◀ 뱅크</button><span id="bankNo" style="font-size:14px"></span><button id="bankNext">뱅크 ▶</button></div>
+</div>
+
+<div class="card">
+  <h2>페이지 편집 <small id="pgLabel"></small></h2>
+  <div class="row"><button id="paintBtn">✎ 픽셀 그리기</button><button id="clearPaint">그림 지우기</button></div>
+  <div class="cols" id="cols" style="margin-top:8px" aria-label="문자방송 8색"></div>
+  <p class="note">문자방송 8색(黒·青·赤·マゼンタ·緑·シアン·黄·白)만 쓸 수 있고, 그린 결과도 같은 PPU 규칙으로 검증됩니다.</p>
+  <textarea id="json" spellcheck="false" aria-label="페이지 JSON"></textarea>
+  <div class="row" style="margin-top:8px"><button id="applyJson">JSON 적용</button><button id="newPage">새 페이지</button><button id="delPage">페이지 삭제</button><button id="resetAll">샘플로 되돌리기</button></div>
+  <p class="note">좌표는 타일(8px) 단위. 글자는 {"ja":…, "ko":…}로 두 언어를 함께 적습니다. para 요소는 언어별 줄바꿈 규칙(일본어: 글자 단위+금칙, 한국어: 어절 단위)으로 w칸 안에 자동 배치합니다. 메뉴 페이지는 menu 배열로 만듭니다.</p>
+</div>
+
+<div class="card">
+  <h2>보류 중인 기능 메모 <small>메뉴 확정 후 진행</small></h2>
+  <ul class="msgs">
+    <li><b>스마트폰으로 설정</b> — 설정 메뉴에서 고르면 화면에 QR + 4자리 확인 번호 표시 → 폰으로 열면 카트리지의 Wi-Fi 칩이 띄운 설정 페이지(집 Wi-Fi 안에서만 열림) → 저장하면 패미컴에 바로 반영</li>
+    <li>폰에서 할 항목: Wi-Fi(첫 설정은 카트리지 임시 핫스팟 + QR), API 키 붙여넣기, 지역 1·2 검색(어느 시·구든), 노선 선택, 쓰레기 배출 요일, 설정 백업 파일 내려받기·복원</li>
+    <li>원칙: ① 모든 설정은 패미컴만으로도 가능(폰은 도우미) ② 설정은 카트리지 한 곳에만 저장, 클라우드·외부 서버 없음 ③ 폰 페이지에는 설정만 두고 뉴스·날씨는 보여 주지 않음 ④ 확인 번호 없이는 설정 페이지가 안 열림</li>
+    <li>하드웨어 단계 확인: Rainbow Wi-Fi 칩 쪽 프로그램에 설정 페이지 서버 기능 추가 가능 여부</li>
+    <li>폰에서 전언판 자유 문구 쓰기(패미컴에서는 정해진 문구 선택) · 함께 남은 일: 한국 쪽 화면(교통 노선 → 역 선택 등), 노선별 운행정보 제공 여부(ODPT 등록 후), 순위표 API의 NPB·B리그 지원 여부(API-Sports 가입 후)</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>내보내기 <small>현재 페이지</small></h2>
+  <div class="row">
+    <button data-copy="chr">CHR (hex)</button><button data-copy="nam">NAM+속성 (hex)</button><button data-copy="pal">팔레트 32B (hex)</button>
+    <button data-copy="ca65">ca65 .byte</button><button data-copy="page">페이지 JSON</button><button data-copy="all">전체 JSON</button>
+  </div>
+  <div class="row dl" style="margin-top:8px"><button data-dl="chr">.chr</button><button data-dl="nam">.nam</button><button data-dl="pal">.pal</button><button data-dl="all">pages.json</button></div>
+  <p class="note">.chr / .nam / .pal 은 NEXXT·NES Screen Tool이 읽는 원시 바이너리입니다. 파일 저장 버튼은 이 HTML을 로컬에서 열었을 때만 보입니다.</p>
+</div>
+<p class="note">뉴스·날씨·교통·지진·쓰레기·순위표 내용은 화면 검증용 샘플입니다. 언어를 바꾸면 지역·노선·재난정보도 그 나라 것으로 바뀝니다. 글꼴: Galmuri14(한글·가나·한자), DotGothic16(반각 영숫자), 둘 다 SIL OFL.</p>
+</aside>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="font.js"></script>
+<script>
+{
+/* ===== 1. NES 마스터 팔레트 (2C02, NESdev/FCEUX 계열 표준값) ===== */
+const NES=["7C7C7C","0000FC","0000BC","4428BC","940084","A80020","A81000","881400","503000","007800","006800","005800","004058","000000","000000","000000",
+"BCBCBC","0078F8","0058F8","6844FC","D800CC","E40058","F83800","E45C10","AC7C00","00B800","00A800","00A844","008888","000000","000000","000000",
+"F8F8F8","3CBCFC","6888FC","9878F8","F878F8","F85898","F87858","FCA044","F8B800","B8F818","58D854","58F898","00E8D8","787878","000000","000000",
+"FCFCFC","A4E4FC","B8B8F8","D8B8F8","F8B8F8","F8A4C0","F0D0B0","FCE0A8","F8D878","D8F878","B8F8B8","B8F8D8","00FCFC","F8D8F8","000000","000000"].map(h=>[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4),16)]);
+
+/* 문자방송 8색 → NES 색 번호 (黒 青 赤 マゼンタ 緑 シアン 黄 白) */
+const TT=[{k:'K',n:'黒',nes:0x0F},{k:'B',n:'青',nes:0x12},{k:'R',n:'赤',nes:0x16},{k:'M',n:'マゼンタ',nes:0x24},
+          {k:'G',n:'緑',nes:0x2A},{k:'C',n:'シアン',nes:0x2C},{k:'Y',n:'黄',nes:0x28},{k:'W',n:'白',nes:0x30}];
+const CI={};TT.forEach((t,i)=>{CI[t.k]=i;CI[t.k.toLowerCase()]=i});
+const colorOf=v=>typeof v==='number'?v:(CI[v]??7);
+
+/* ===== 2. 통일 글리프 DB: 전각 16×16(한글·가나·한자) / 반각 8×16(영숫자) ===== */
+const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const GL=new Map();
+function loadFont(R,B,w){const d=b64(B),sz=w===8?16:32;let i=0;for(const[a,z]of R)for(let c=a;c<=z;c++){GL.set(c,{w,d,o:i*sz});i++}}
+loadFont(FONT_HALF_R,FONT_HALF_B64,8);loadFont(FONT_FULL_R,FONT_FULL_B64,16);
+const GETA=GL.get(0x3013);
+const glyph=ch=>GL.get(ch.codePointAt(0))||GETA;
+function gbit(g,x,y){if(g.w===8)return(g.d[g.o+y]>>(7-x))&1;const v=(g.d[g.o+y*2]<<8)|g.d[g.o+y*2+1];return(v>>(15-x))&1}
+const cols=ch=>glyph(ch).w/8;
+const strCols=s=>[...s].reduce((n,c)=>n+cols(c),0);
+
+/* ===== 3. 상태·언어 ===== */
+const st={print:null,note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
+  tick:0,boot:null,shiftOn:true,last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},alarm:null,
+  board:{ja:[{from:'母',text:'夕飯は7時です',t:Date.now()-2*3600e3},{from:'私',text:'先に行きます',t:Date.now()-26*3600e3},{from:'妹',text:'駅に迎えに来て',t:Date.now()-30*3600e3},{from:'父',text:'遅くなります',t:Date.now()-50*3600e3},{from:'兄',text:'夕飯はいりません'},{from:'姉',text:'買い物に行きます'},{from:'私',text:'ゲームは1日1時間'}],ko:[{from:'엄마',text:'저녁은 7시예요',t:Date.now()-2*3600e3},{from:'나',text:'먼저 갈게요',t:Date.now()-26*3600e3},{from:'동생',text:'역으로 마중 와 줘',t:Date.now()-30*3600e3},{from:'아빠',text:'늦어요',t:Date.now()-50*3600e3}]},snd:0,
+  gb:{ja:[[0,0],[1,0],[3,6],[1,0],[4,5],[1,8],[2,7]],ko:[[0,0],[1,2],[3,0],[1,2],[2,4],[1,3],[0,0]]},fsalt:0,shift:0};
+const J=(ja,ko)=>({ja,ko});
+const L=v=>v==null?'':typeof v==='object'?(v[st.lang]??v.ja??''):String(v);
+const SYS={station:J('FC文字放送','FC문자방송'),wk:J('日月火水木金土','일월화수목금토'),prev:J('←前','←이전'),next:J('次→','다음→'),menu:J('メニュー','메뉴'),
+  miss:J('ページがありません','페이지가 없습니다'),hint:J('↑↓←→で選び　Aで決定','방향키로 고르고 A로 결정'),lhint:J('↑↓で選び　Aで決定','↑↓로 고르고 A로 결정'),
+  recv:J('受信しました','수신했습니다'),flash:J('速報','속보'),idle:J('ボタンを押すとメニュー','버튼을 누르면 메뉴'),
+  kbTitle:J('Wi-Fi設定','Wi-Fi 설정'),pw:J('パスワード','비밀번호'),kbHint:J('A 入力　B 消す　START 接続','A 입력  B 지움  START 연결'),
+  conn:J('接続しました','연결했습니다'),off:J('未接続','미연결'),boot1:J('ファミコン文字放送','패미컴 문자방송'),boot2:J('受信中…','수신 중…'),boot3:J('受信完了','수신 완료'),
+  sub:J('↑↓で次の画面','↑↓로 다음 화면'),now:J('いま','지금'),eve:J('夕方18時','저녁 6시'),night:J('夜21時','밤 9시'),tom:J('あす','내일'),rainp:J('降水','강수'),
+  week:J('週間予報','주간 예보')};
+
+/* ===== 4. 그림 조각 ===== */
+const sun=["................",".......YY.......","..Y....YY....Y..","...Y........Y...","......YYYY......",".....YYYYYY.....","....YYYYYYYY....",".YY.YYYYYYYY.YY.",".YY.YYYYYYYY.YY.","....YYYYYYYY....",".....YYYYYY.....","......YYYY......","...Y........Y...","..Y....YY....Y..",".......YY.......","................"];
+const cloud=["................","................","......WWWW......",".....WWWWWW.....","..WWWWWWWWWW....",".WWWWWWWWWWWWW..","WWWWWWWWWWWWWWW.","WWWWWWWWWWWWWWWW","WWWWWWWWWWWWWWWW",".WWWWWWWWWWWWWW.","................","................","................","................","................","................"];
+const rain=cloud.slice(0,10).concat(["..C....C....C...",".C....C....C....","................","...C....C....C..","..C....C....C...","................"]);
+const sunc=["..Y.............","...Y.YY.........","....YYYY........","..YYYYYYWWWW....","...YYYWWWWWWW...","..YYYWWWWWWWWW..","....WWWWWWWWWWW.","...WWWWWWWWWWWWW","..WWWWWWWWWWWWWW","..WWWWWWWWWWWWW.","................","................","................","................","................","................"];
+const snow=cloud.slice(0,10).concat(["..W....W....W...","................","....W....W....W.","................","..W....W....W...","................"]);
+const ICON={sun,cloud,rain,sunc,snow};
+const tv=["..W.......W.............","...W.....W..............","....W...W...............",".....W.W................","WWWWWWWWWWWWWWWWWWWWWWWW","W......................W","W.BBBBBBBBBBBBBBBB..RR.W","W.BYYYYYYYYYYYYYYB.....W","W.B..............B..RR.W","W.BWWWWWWWWWW....B.....W","W.B..............B..GG.W","W.BWWWWWWWW......B.....W","W.B..............B..GG.W","W.BBBBBBBBBBBBBBBB.....W","W......................W","WWWWWWWWWWWWWWWWWWWWWWWW"];
+const BIG={0:["111","101","101","101","111"],1:["010","110","010","010","111"],2:["111","001","111","100","111"],3:["111","001","111","001","111"],4:["101","101","111","001","001"],
+  5:["111","100","111","001","111"],6:["111","100","111","101","111"],7:["111","001","010","010","010"],8:["111","101","111","101","111"],9:["111","101","111","001","111"]};
+const T=(x,y,text,color)=>({type:'text',x,y,text,color});
+
+/* ===== 5. 데이터·페이지 (언어 = 나라: 日本語는 일본 지역, 한국어는 한국 지역) ===== */
+const REGIONS={
+ jongno:{c:'ko',name:'서울 종로구',short:'종로구'}, gangnam:{c:'ko',name:'서울 강남구',short:'강남구'},
+ seongnam:{c:'ko',name:'경기 성남시',short:'성남시'}, haeundae:{c:'ko',name:'부산 해운대구',short:'해운대구'}};
+/* 일본 지역 = 기상청 예보 구역(一次細分区域) 142곳, 都道府県 47곳으로 묶음 [都道府県, [[코드, 구역 이름, 짧은 이름]…]]
+   실기에서는 dist/realtime/ja/wx_regions.json 을 받아 같은 목록을 만든다. 예보가 구 단위가 아니므로 千代田区·港区는 같은 「東京地方」 */
+const JMA_PREFS=[["北海道",[["011000","宗谷地方","宗谷地方"],["012010","上川地方","上川地方"],["012020","留萌地方","留萌地方"],["013010","網走地方","網走地方"],["013020","北見地方","北見地方"],["013030","紋別地方","紋別地方"],["014030","十勝地方","十勝地方"],["014010","根室地方","根室地方"],["014020","釧路地方","釧路地方"],["015010","胆振地方","胆振地方"],["015020","日高地方","日高地方"],["016010","石狩地方","石狩地方"],["016020","空知地方","空知地方"],["016030","後志地方","後志地方"],["017010","渡島地方","渡島地方"],["017020","檜山地方","檜山地方"]]],["青森県",[["020010","津軽","津軽"],["020020","下北","下北"],["020030","三八上北","三八上北"]]],["岩手県",[["030010","内陸","岩手内陸"],["030020","沿岸北部","岩手沿岸北"],["030030","沿岸南部","岩手沿岸南"]]],["宮城県",[["040010","東部","宮城東部"],["040020","西部","宮城西部"]]],["秋田県",[["050010","沿岸","秋田沿岸"],["050020","内陸","秋田内陸"]]],["山形県",[["060010","村山","村山"],["060020","置賜","置賜"],["060030","庄内","庄内"],["060040","最上","最上"]]],["福島県",[["070010","中通り","中通り"],["070020","浜通り","浜通り"],["070030","会津","会津"]]],["茨城県",[["080010","北部","茨城北部"],["080020","南部","茨城南部"]]],["栃木県",[["090010","南部","栃木南部"],["090020","北部","栃木北部"]]],["群馬県",[["100010","南部","群馬南部"],["100020","北部","群馬北部"]]],["埼玉県",[["110010","南部","埼玉南部"],["110020","北部","埼玉北部"],["110030","秩父地方","秩父地方"]]],["千葉県",[["120010","北西部","千葉北西部"],["120020","北東部","千葉北東部"],["120030","南部","千葉南部"]]],["東京都",[["130010","東京地方","東京"],["130020","伊豆諸島北部","伊豆北部"],["130030","伊豆諸島南部","伊豆南部"],["130040","小笠原諸島","小笠原"]]],["神奈川県",[["140010","東部","神奈川東部"],["140020","西部","神奈川西部"]]],["新潟県",[["150010","下越","下越"],["150020","中越","新潟中越"],["150030","上越","上越"],["150040","佐渡","佐渡"]]],["富山県",[["160010","東部","富山東部"],["160020","西部","富山西部"]]],["石川県",[["170010","加賀","加賀"],["170020","能登","能登"]]],["福井県",[["180010","嶺北","嶺北"],["180020","嶺南","嶺南"]]],["山梨県",[["190010","中・西部","山梨中西部"],["190020","東部・富士五湖","富士五湖"]]],["長野県",[["200010","北部","長野北部"],["200020","中部","長野中部"],["200030","南部","長野南部"]]],["岐阜県",[["210010","美濃地方","美濃地方"],["210020","飛騨地方","飛騨地方"]]],["静岡県",[["220010","中部","静岡中部"],["220020","伊豆","伊豆"],["220030","東部","静岡東部"],["220040","西部","静岡西部"]]],["愛知県",[["230010","西部","愛知西部"],["230020","東部","愛知東部"]]],["三重県",[["240010","北中部","三重北中部"],["240020","南部","三重南部"]]],["滋賀県",[["250010","南部","滋賀南部"],["250020","北部","滋賀北部"]]],["京都府",[["260010","南部","京都南部"],["260020","北部","京都北部"]]],["大阪府",[["270000","大阪府","大阪"]]],["兵庫県",[["280010","南部","兵庫南部"],["280020","北部","兵庫北部"]]],["奈良県",[["290010","北部","奈良北部"],["290020","南部","奈良南部"]]],["和歌山県",[["300010","北部","和歌山北部"],["300020","南部","和歌山南部"]]],["鳥取県",[["310010","東部","鳥取東部"],["310020","中・西部","鳥取中西部"]]],["島根県",[["320010","東部","島根東部"],["320020","西部","島根西部"],["320030","隠岐","隠岐"]]],["岡山県",[["330010","南部","岡山南部"],["330020","北部","岡山北部"]]],["広島県",[["340010","南部","広島南部"],["340020","北部","広島北部"]]],["山口県",[["350010","西部","山口西部"],["350020","中部","山口中部"],["350030","東部","山口東部"],["350040","北部","山口北部"]]],["徳島県",[["360010","北部","徳島北部"],["360020","南部","徳島南部"]]],["香川県",[["370000","香川県","香川"]]],["愛媛県",[["380010","中予","愛媛中予"],["380020","東予","愛媛東予"],["380030","南予","愛媛南予"]]],["高知県",[["390010","中部","高知中部"],["390020","東部","高知東部"],["390030","西部","高知西部"]]],["福岡県",[["400010","福岡地方","福岡地方"],["400020","北九州地方","北九州"],["400030","筑豊地方","筑豊地方"],["400040","筑後地方","筑後地方"]]],["佐賀県",[["410010","南部","佐賀南部"],["410020","北部","佐賀北部"]]],["長崎県",[["420010","南部","長崎南部"],["420020","北部","長崎北部"],["420030","壱岐・対馬","壱岐対馬"],["420040","五島","五島"]]],["熊本県",[["430010","熊本地方","熊本地方"],["430020","阿蘇地方","阿蘇地方"],["430030","天草・芦北地方","天草芦北"],["430040","球磨地方","球磨地方"]]],["大分県",[["440010","中部","大分中部"],["440020","北部","大分北部"],["440030","西部","大分西部"],["440040","南部","大分南部"]]],["宮崎県",[["450010","南部平野部","宮崎南平野"],["450020","北部平野部","宮崎北平野"],["450030","南部山沿い","宮崎南山沿"],["450040","北部山沿い","宮崎北山沿"]]],["鹿児島県",[["460040","奄美地方","奄美地方"],["460010","薩摩地方","薩摩地方"],["460020","大隅地方","大隅地方"],["460030","種子島・屋久島地方","種子屋久"]]],["沖縄県",[["471010","本島中南部","沖縄中南部"],["471020","本島北部","沖縄北部"],["471030","久米島","久米島"],["472000","大東島地方","大東島"],["473000","宮古島地方","宮古島"],["474010","石垣島地方","石垣島"],["474020","与那国島地方","与那国島"]]]];
+JMA_PREFS.forEach(([p,as])=>as.forEach(([k,n,sh])=>{REGIONS[k]={c:'ja',pref:p,area:n,name:n===p?p:p+'　'+n,short:sh}}));
+const regKeys=()=>Object.keys(REGIONS).filter(k=>REGIONS[k].c===st.lang);
+const reg=n=>REGIONS[st.reg[st.lang][n]];
+/* 샘플 날씨: 지역 이름과 날짜로 만든 가짜 값 (실제로는 Open-Meteo에서 받음) */
+const WXK=['sun','sunc','cloud','rain','snow'],WXN={sun:J('晴れ','맑음'),sunc:J('晴曇','구름조금'),cloud:J('曇り','흐림'),rain:J('雨','비'),snow:J('雪','눈')};
+function hashS(s){let h=7;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+function wx(key,slot){const r=rng(hashS(key)+slot*977+new Date().getDate()),base=key.match(/jongno|gangnam|seongnam/)?-2:key==='haeundae'?6:/^01/.test(key)?-4:/^0[2-7]/.test(key)?2:/^47/.test(key)?18:9;
+  const k=WXK[Math.floor(r()*(base<0?5:4))],t=Math.round(base+r()*6-(slot===1?3:slot===2?5:0));return{k,t,lo:t-3-Math.floor(r()*4),pop:[0,10,20,30,50,70,80][Math.floor(r()*7)]}}
+const OPS={ja:[["jr", "JR東日本"], ["metro", "東京メトロ"], ["toei", "都営"], ["tokyu", "東急"], ["odakyu", "小田急"], ["keio", "京王"], ["seibu", "西武"], ["tobu", "東武"], ["keisei", "京成"], ["keikyu", "京急"], ["other", "その他"]],ko:[["seoul","서울 지하철"]]};
+const LINES={
+ jr_yamanote:{c:'ja',op:'jr',name:'JR山手線',col:'G',late:0},
+ jr_keihin:{c:'ja',op:'jr',name:'JR京浜東北線',col:'C',late:0},
+ jr_chuo:{c:'ja',op:'jr',name:'JR中央線快速',col:'R',late:15},
+ jr_sobu:{c:'ja',op:'jr',name:'JR中央・総武線各停',col:'Y',late:0},
+ jr_soburapid:{c:'ja',op:'jr',name:'JR総武快速線',col:'B',late:0},
+ jr_saikyo:{c:'ja',op:'jr',name:'JR埼京線',col:'G',late:0},
+ jr_shonan:{c:'ja',op:'jr',name:'JR湘南新宿ライン',col:'R',late:0},
+ jr_joban:{c:'ja',op:'jr',name:'JR常磐線',col:'G',late:0},
+ jr_keiyo:{c:'ja',op:'jr',name:'JR京葉線',col:'R',late:0},
+ jr_tokaido:{c:'ja',op:'jr',name:'JR東海道線',col:'Y',late:0},
+ jr_yokosuka:{c:'ja',op:'jr',name:'JR横須賀線',col:'B',late:0},
+ jr_utsunomiya:{c:'ja',op:'jr',name:'JR宇都宮・高崎線',col:'Y',late:0},
+ m_ginza:{c:'ja',op:'metro',name:'東京メトロ銀座線',col:'Y',late:0},
+ m_marunouchi:{c:'ja',op:'metro',name:'東京メトロ丸ノ内線',col:'R',late:0},
+ m_hibiya:{c:'ja',op:'metro',name:'東京メトロ日比谷線',col:'W',late:0},
+ m_tozai:{c:'ja',op:'metro',name:'東京メトロ東西線',col:'C',late:5},
+ m_chiyoda:{c:'ja',op:'metro',name:'東京メトロ千代田線',col:'G',late:0},
+ m_yurakucho:{c:'ja',op:'metro',name:'東京メトロ有楽町線',col:'Y',late:0},
+ m_hanzomon:{c:'ja',op:'metro',name:'東京メトロ半蔵門線',col:'M',late:0},
+ m_namboku:{c:'ja',op:'metro',name:'東京メトロ南北線',col:'G',late:0},
+ m_fukutoshin:{c:'ja',op:'metro',name:'東京メトロ副都心線',col:'Y',late:0},
+ t_asakusa:{c:'ja',op:'toei',name:'都営浅草線',col:'R',late:0},
+ t_mita:{c:'ja',op:'toei',name:'都営三田線',col:'B',late:10},
+ t_shinjuku:{c:'ja',op:'toei',name:'都営新宿線',col:'G',late:0},
+ t_oedo:{c:'ja',op:'toei',name:'都営大江戸線',col:'M',late:0},
+ t_arakawa:{c:'ja',op:'toei',name:'東京さくらトラム',col:'M',late:0},
+ t_nippori:{c:'ja',op:'toei',name:'日暮里舎人ライナー',col:'M',late:0},
+ tk_toyoko:{c:'ja',op:'tokyu',name:'東急東横線',col:'R',late:0},
+ tk_denen:{c:'ja',op:'tokyu',name:'東急田園都市線',col:'G',late:0},
+ tk_meguro:{c:'ja',op:'tokyu',name:'東急目黒線',col:'C',late:0},
+ tk_ikegami:{c:'ja',op:'tokyu',name:'東急池上線',col:'M',late:0},
+ tk_oimachi:{c:'ja',op:'tokyu',name:'東急大井町線',col:'Y',late:0},
+ tk_tamagawa:{c:'ja',op:'tokyu',name:'東急多摩川線',col:'R',late:0},
+ tk_setagaya:{c:'ja',op:'tokyu',name:'東急世田谷線',col:'Y',late:0},
+ od_odawara:{c:'ja',op:'odakyu',name:'小田急小田原線',col:'B',late:0},
+ ko_keio:{c:'ja',op:'keio',name:'京王線',col:'M',late:0},
+ ko_inokashira:{c:'ja',op:'keio',name:'京王井の頭線',col:'B',late:0},
+ sb_ikebukuro:{c:'ja',op:'seibu',name:'西武池袋線',col:'Y',late:0},
+ sb_shinjuku:{c:'ja',op:'seibu',name:'西武新宿線',col:'B',late:0},
+ sb_yurakucho:{c:'ja',op:'seibu',name:'西武有楽町線',col:'Y',late:0},
+ sb_toshima:{c:'ja',op:'seibu',name:'西武豊島線',col:'Y',late:0},
+ tb_tojo:{c:'ja',op:'tobu',name:'東武東上線',col:'B',late:0},
+ tb_isesaki:{c:'ja',op:'tobu',name:'東武伊勢崎線',col:'R',late:0},
+ tb_kameido:{c:'ja',op:'tobu',name:'東武亀戸線',col:'R',late:0},
+ tb_daishi:{c:'ja',op:'tobu',name:'東武大師線',col:'R',late:0},
+ ks_main:{c:'ja',op:'keisei',name:'京成本線',col:'B',late:0},
+ ks_oshiage:{c:'ja',op:'keisei',name:'京成押上線',col:'B',late:0},
+ ks_kanamachi:{c:'ja',op:'keisei',name:'京成金町線',col:'B',late:0},
+ kk_main:{c:'ja',op:'keikyu',name:'京急本線',col:'R',late:0},
+ kk_airport:{c:'ja',op:'keikyu',name:'京急空港線',col:'R',late:0},
+ o_rinkai:{c:'ja',op:'other',name:'りんかい線',col:'C',late:0},
+ o_yurikamome:{c:'ja',op:'other',name:'ゆりかもめ',col:'B',late:0},
+ o_monorail:{c:'ja',op:'other',name:'東京モノレール',col:'B',late:0},
+ o_tx:{c:'ja',op:'other',name:'つくばエクスプレス',col:'R',late:0},
+ l1:{c:'ko',op:'seoul',name:'1호선',col:'B',sta:'서울역',min:3},l2:{c:'ko',op:'seoul',name:'2호선',col:'G',sta:'강남',min:0},l3:{c:'ko',op:'seoul',name:'3호선',col:'Y',sta:'교대',min:5},
+ l4:{c:'ko',op:'seoul',name:'4호선',col:'C',sta:'명동',min:2},l5:{c:'ko',op:'seoul',name:'5호선',col:'M',sta:'광화문',min:4},l6:{c:'ko',op:'seoul',name:'6호선',col:'Y',sta:'이태원',min:6},
+ l7:{c:'ko',op:'seoul',name:'7호선',col:'G',sta:'건대입구',min:1},l8:{c:'ko',op:'seoul',name:'8호선',col:'R',sta:'잠실',min:7}};
+const lineKeys=()=>Object.keys(LINES).filter(k=>LINES[k].c===st.lang);
+/* 쓰레기 종류: 이름 / 요일표용 두 글자 / 색. 하루 최대 2종류 */
+const GBT={ja:['―','可燃ごみ','不燃ごみ','プラ','かん・金属','ペット','びん','紙','生ごみ'],ko:['―','종량제','음식물','재활용','대형폐기물']};
+const GBS={ja:['','可燃','不燃','プラ','かん','ペット','びん','紙','生ごみ'],ko:['','종량제','음식물','재활용','대형']};
+const GBCL={ja:['W','R','W','M','C','G','B','Y','R'],ko:['W','R','G','C','M']},GBC=new Proxy({},{get:(o,i)=>GBCL[st.lang][i]});
+const GB_WEEK=[[1,2,3],[4,5,6,0]],gbCell=(ri,ci)=>({x:2+ci*7,y:7+ri*7});
+const gbDay=(i)=>(st.gb[st.lang][((i%7)+7)%7]||[]).filter(Boolean);
+const SRC={wx:J('提供 気象庁','Weather data by Open-Meteo.com'),jt:J('提供 公共交通オープンデータ','제공 서울 열린데이터광장'),news:J('見出し RSS配信より','헤드라인 RSS 피드에서'),
+  eq:J('提供 気象庁 防災情報XML','제공 기상청 지진정보'),sp:J('データ API-Sports（予定）','데이터 API-Sports (예정)'),gb:J('提供 自治体オープンデータ','제공 행정안전부 공공데이터')};
+/* 지진: 실기에서는 dist/realtime/ja/quake.json 의 list(최근 10개, lat/lon 포함)를 받는다. 아래는 샘플 */
+const QUAKES={ja:[
+ {d:'12/19',w1:'12月19日',w2:'22時41分ごろ',area:'千葉県北西部',mi:'3',mag:'M4.2',dep:'深さ70km',ts:'津波の心配なし',lat:35.7,lon:140.1},
+ {d:'12/18',area:'茨城県南部',mi:'2',lat:36.1,lon:140.0},
+ {d:'12/16',area:'岩手県沖',mi:'1',lat:39.8,lon:142.4},
+ {d:'12/15',area:'熊本県熊本地方',mi:'2',lat:32.7,lon:130.8},
+ {d:'12/13',area:'沖縄本島近海',mi:'1',lat:26.2,lon:127.9},
+ {d:'12/12',area:'鳥島近海',mi:'1',lat:29.4,lon:141.7},
+ {d:'12/10',area:'石狩地方南部',mi:'1',lat:43.0,lon:141.3}],
+ko:[
+ {d:'12/19',w1:'12월 19일',w2:'04시 12분경',area:'경북 경주 남남서쪽',mi:'III',mag:'M2.3',dep:'깊이 12km',ts:'해일 위험 없음',lat:35.77,lon:129.2},
+ {d:'12/18',area:'충북 괴산',mi:'II',lat:36.8,lon:127.8},
+ {d:'12/16',area:'전남 신안 해역',mi:'I',lat:34.8,lon:125.8},
+ {d:'12/14',area:'제주 서귀포 남쪽 해역',mi:'I',lat:33.0,lon:126.5},
+ {d:'12/11',area:'강원 동해 북동쪽 해역',mi:'I',lat:37.7,lon:129.4}]};
+/* 지도: Natural Earth 1:50m (퍼블릭 도메인)에서 만든 120×128px 1색 비트맵. 바뀌지 않으므로 실기에서는 ROM 고정 타일
+   日本: 정거원통도법(위도 37.8° 기준), 왼쪽 위에 南西諸島 상자. 한국: 남한만 */
+const QMAP={"JA":{"w":120,"h":128,"lon0":128,"lat1":45.6,"sx":6.483323178467204,"sy":8.205128205128206,"inset":{"x":0,"y":0,"w":57,"h":42,"lon0":122.85,"lat1":28.95},"rows":["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...............................................................","B.......................................................B...........................G....GG.............................","B.......................................................B...........................G...GGGG............................","B.......................................................B............................G..GGGGG...........................","B.......................................................B................................GGGGG..........................","B...........................................G...........B................................GGGGGG.........................","B.........................................GG............B................................GGGGGG.........................","B.........................................G.............B................................GGGGGGG........................","B.......................................................B................................GGGGGGGG.......................","B.......................................................B................................GGGGGGGGGG.....................","B.......................................G...............B................................GGGGGGGGGGG............G.......","B.......................................................B................................GGGGGGGGGGGGG.........G........","B.......................................................B...............................GGGGGGGGGGGGGGGGG.....GG........","B.......................................................B...............................GGGGGGGGGGGGGGGGGGG..GG.........","B.......................................................B...............................GGGGGGGGGGGGGGGGGGGGGGG.........","B.......................................................B..............................GGGGGGGGGGGGGGGGGGGGGGGG.........","B.......................................................B..............................GGGGGGGGGGGGGGGGGGGGGGGGG........","B.......................................................B..............................GGGGGGGGGGGGGGGGGGGGGGGGG........","B...................................G...................B..............................GGGGGGGGGGGGGGGGGGGGGGGGG..G.....","B..................................G....................B.......................GGG...GGGGGGGGGGGGGGGGGGGGGGGGGGGG......","B.................................G.....................B........................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.........","B................................G......................B........................GGGGGGGGGGGGGGGGGGGGGGGG.GGG...........","B................................G......................B.......................GGGGGGGGGGGGGGGGGGGGGGG.................","B...............................G.......................B......................GGGGGGGGGGGGGGGGGGGGGGG..................","B.......................................................B....................GGGGGGGGGGGGGGGGGGGGGGGG...................","B.......................................................B....................GGG...GGG.....GGGGGGGGG....................","B.......................................................B....................GGG....G........GGGGGGG....................","B.......................................................B....................GGG..............GGGGG.....................","B.......................................................B.................G...GGG...............GGG.....................","B.......................................................B.....................GGGGG.....................................","B.......................................................B.....................GGGGGGG...................................","B.......................................................B.....................GGGG.GG...................................","B.......................................................B.....................GGG.......................................","B.......................................................B.....................GG........................................","B.......................................................B..........................GGG..................................","B................G......................................B..........................GGGG.................................","B.......................................................B.......................GG....G.................................","B.......................................................B.......................GG....G.................................","B......G.G..............................................B.......................GG.GGGG.................................","B.......................................................B......................GGGGGGGG.................................","B.......................................................B.....................GGGGGGGGG.................................","BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB....................GGGGGGGGGGG................................","..............................................................................GGGGGGGGGGG...............................","..............................................................................GGGGGGGGGGG...............................","..............................................................................GGGGGGGGGGGG..............................",".............................................................................GGGGGGGGGGGGG..............................","............................................................................GGGGGGGGGGGGGG..............................","..............................................................................GGGGGGGGGGGGG.............................","..............................................................................GGGGGGGGGGGGG.............................","..............................................................................GGGGGGGGGGGGG.............................","..............................................................................GGGGGGGGGGGGG.............................","..............................................................................GGGGGGGGGGGG..............................",".............................................................................GGGGGGGGGGGGG..............................",".............................................................................GGGGGGGGGGGGG..............................",".............................................................................GGGGGGGGGGGG...............................","............................................................................GGGGGGGGGGGG................................","............................................................................GGGGGGGGGGGG................................","...........................................................................GGGGGGGGGGGGG................................","...........................................................................GGGGGGGGGGGGG................................","..........................................................................GGGGGGGGGGG...................................","...................................................................G......GGGGGGGGGG....................................","...................................................................G......GGGGGGGGGG....................................","...................................................................G.....GGGGGGGGGGG....................................","...................................................................G...GGGGGGGGGGGGG....................................","......................................................................GGGGGGGGGGGGGG....................................","......................................................................GGGGGGGGGGGGGG....................................","............................................................G........GGGGGGGGGGGGGGG....................................",".........................................................GGG........GGGGGGGGGGGGGGGG....................................",".........................................................GG........GGGGGGGGGGGGGGGGG....................................",".........................................................G.......GGGGGGGGGGGGGGGGGGG....................................",".........................................................G.....GGGGGGGGGGGGGGGGGGGGG....................................",".........................................................G...GGGGGGGGGGGGGGGGGGGGGG.....................................","........................................................GGGGGGGGGGGGGGGGGGGGGGGGGGG.....................................","........................................................GGGGGGGGGGGGGGGGGGGGGGGGGG......................................",".......................................................GGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","......................................................GGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","..................................G..................GGGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................",".....................................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","....................................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","....................................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","....................................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.....................................",".............................................GG.....GGGGGGGGGGGGGGGGGGGGGGGGG.GGGG......................................",".................................G......GGGGGGG...GGGGGGGGGGGGGGGGGGGGGGGGGG..GGG.......................................","...............................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.GGGG.......................................","..............................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.GGGG.......................................",".............................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...G.GGG........................................","............................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..GG.....G..........................................","...........................GGGGGGGGGGGGGGGGGGGGGGGGGGGGG.GGGGGGGGGGG..GG................................................","..........................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..GGGGGGGGG...GG................................................",".........................GGGGGGGGGGGGGGG.....GGGGGGGGGG.....GGGGGG....G.................................................",".........G.............GGGGGGGGGGGGGGGG.........GGGGGGGG................................................................","........G.............GGGGGGGGGGGGGG....G...G...GGGGGGGGG...............................................................","...................GGGGGGGGG.GGG.G....GG...GG.GGGGGGGGGGG...............................................................","........G..........GGGGGGGG.........GGGGGGG...GGGGGGGG..................................................................","...................GGGGGGGG..G.......GGGGGG...GGGGGGGG..................................................................",".........................GG....GG.GGGGGGGGG...GGGGGGG...................................................................","................GGG............GGGGGGGGGGGG....GGGGGG...................................................................","................GGGG..........GGGGGGGGGGGG......GGGG....................................................................","..............GGGGGGG.GG.....GGGGGGGGGGGG.......GGG.....................................................................","............GGGGGGGGGGGG....GGGGGGGG..GGG...............................................................................","............GGGGGGGGGGG...G..GGGGG.....G................................................................................",".........GGGGGGGGGGGGGGGG....GGGGG......................................................................................","...........GGG.GGGGGGGGGG....GGGG...........................................G...........................................",".......G...GGG..GGGGGGGGG....GGGG.......................................................................................","...........G.G..GGGGGGGGGG....GG........................................................................................","....GG......G.G..GGGGGGGG...............................................................................................","....G............GGGGGGG................................................................................................",".............G.G.GGGGGGG................................................................................................",".............G..GGGGGGGG................................................................................................",".............G..GGGGGGG.................................................................................................","...............GGGGGGGG.................................................................................................","..............GGGGGGGGG.................................................................................................","..............GGGGGGGG..................................................................................................","...........G..GGGGGGGGG.................................................................................................","...............GG.GGGG..................................................................................................","...............GG.GGGG..................................................................................................","..............GG..GG....................................................................................................","..............GGG.GG....................................................................................................","..................G.....................................................................................................",".................G......................................................................................................","........................................................................................................................","........................................................................................................................","...................G....................................................................................................","........................................................................................................................","................G.......................................................................................................","................G.......................................................................................................","........................................................................................................................","........................................................................................................................"]},"KO":{"w":120,"h":128,"lon0":124.4,"lat1":38.7,"sx":18.201892791090764,"sy":22.45614035087719,"rows":["........................................................................................................................","........................................................................................................................",".......................................................................GG...............................................",".......................................................................GG...............................................","......................................................................GGGG..............................................","......................................................................GGGG..............................................","......................................................................GGGG..............................................",".....................................................................GGGGGG.............................................","...................................................................GGGGGGGG.............................................",".................................................GGGGGGGGGGGGGGGGGGGGGGGGGGG............................................","...............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................................","..............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................................","..............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................................",".............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..........................................","............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.........................................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.........................................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG........................................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.......................................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.......................................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG......................................","....................................GG...GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.....................................","....................................GGG.GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG....................................","....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG....................................","....................................GGG.GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...................................","........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..................................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..................................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................GG.",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................GG.",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG................................","..........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG................................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...............................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","............................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".....................................GGGG....GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","...................................GGGGGGGG....GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","..................................GGGGGGGGGG..GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................",".................................GGGGGGGGGGG.GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","..................................GGG.GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","...................................G..GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","...................................G...GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","...................................GG..GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","....................................G..GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","..........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..........................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..........................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..........................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..........................","...........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................","..........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................",".........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................","........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...........................","......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................","........................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............................",".......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................","......................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............................",".....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................",".....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................","....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...............................","....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...............................","...................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG................................","...................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.................................","...................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.GGGGGG....................................","...................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............................................","...................................GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG...............................................","....................................GGGGGGGGGGGGGGGGGGGGGGGGGGGG...GGGGGG....GG.........................................","....................................GGGGGGGGGGGGGGGGGGGGGGGG.......GGGGGGG..GGG.........................................","..............................G......GGGGGGGGGGGGGGGGGGGGGG....GG.......GG.GGGG.........................................","..............................GG.....GGGGGGGGGGGGGGGGGGGGGG....GGG.........GGGG.........................................","..............................GG.......GGGGGGGGGGGGGGGG..GGG...GGGG........GGGG.........................................","...............................G......GGGGGGGGGGGGGGGG....GGG..G.GG..........G..........................................","...............................G.......GGGGGGGGGGGG.GGG...GG.....GG.....................................................","..................................GGGGGGGGGGGGGGGG..GGG......G..........................................................","...................................GGGGGGGGGGGGG...GGGGG.....G..........................................................","...................................GGGGGGGGGGGG....GGGG.................................................................",".................................GGG.GGGGGGGGGG....GGGG.................................................................","................................GGGG..GGGG..GG......GG..................................................................","...............................GGGG...GGG....G..........................................................................","...............................GGG....GG................................................................................","......................................GG.GG.............................................................................","..........................................G.............................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................",".......................................GGGGGGG..........................................................................","....................................GGGGGGGGGG..........................................................................","..................................GGGGGGGGGGGG..........................................................................",".................................GGGGGGGGGGGGG..........................................................................","................................GGGGGGGGGGGGG...........................................................................","................................GGGGGGGGGGG.............................................................................",".................................GGGGGGG................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................","........................................................................................................................"]}};
+const QMX=8,QMY=48;
+function qProj(lat,lon){const M=st.lang==='ja'?QMAP.JA:QMAP.KO,I=M.inset;let x,y;
+  if(I&&lat<I.lat1&&lon<131.6){x=1+(lon-I.lon0)*M.sx;y=1+(I.lat1-lat)*M.sy}else{x=(lon-M.lon0)*M.sx;y=(M.lat1-lat)*M.sy}
+  return{x:QMX+Math.round(Math.max(0,Math.min(M.w-1,x))),y:QMY+Math.round(Math.max(0,Math.min(M.h-1,y)))}}
+function wrapCols(t,w){const out=[];let line='';const tok=/\s/.test(t)?t.split(/(\s+)/):[...t];
+  for(const k of tok){if(strCols(line+k)>w&&line.trim()){out.push(line.trim());line=k.trim()}else line+=k}if(line.trim())out.push(line.trim());return out}
+function quakeElements(p){const Q=QUAKES[st.lang],q=Q[0],els=[];
+  if(p.quakeList){els.push(T(1,4,L(p.title),'Y'),T(2,6,L(J('日付','날짜')),'C'),T(8,6,L(J('震源','진앙')),'C'),T(26,6,L(J('震度','진도')),'C'));
+    Q.slice(0,7).forEach((e,i)=>{let a=e.area;while(strCols(a)>18)a=a.slice(0,-1);els.push(T(2,8+i*2,e.d,'W'),T(8,8+i*2,a,'W'),T(30-strCols(e.mi),8+i*2,e.mi,'Y'))});
+    els.push(T(1,22,L(J('緊急地震速報ではありません','긴급재난문자가 아닙니다')),'G'));return els}
+  const M=st.lang==='ja'?QMAP.JA:QMAP.KO,X=17;
+  els.push(T(1,4,L(J('地震','지진')),'Y'),{type:'pixels',x:QMX,y:QMY,rows:M.rows});
+  els.push(T(X,6,L(J('最新の地震','최근 지진')),'C'),T(X,8,q.w1,'W'),T(X,10,q.w2,'W'));
+  wrapCols(q.area,15).slice(0,2).forEach((a,i)=>els.push(T(X,12+i*2,a,'Y')));
+  els.push(T(X,16,L(J('最大震度','최대 진도')),'C'),T(31-strCols(q.mi),16,q.mi,'Y'),T(X,18,q.mag,'W'),T(31-strCols(q.dep),18,q.dep,'W'),T(X,20,q.ts,'G'));
+  els.push(T(1,22,L(J('緊急地震速報ではありません','긴급재난문자가 아닙니다')),'G'));
+  return els}
+const QUAKE=J('22時41分ごろ　千葉県北西部　最大震度3','04시 12분경 경북 경주 남남서쪽 규모 2.3');
+const SIGNS=[J('おひつじ座','양자리'),J('おうし座','황소자리'),J('ふたご座','쌍둥이자리'),J('かに座','게자리'),J('しし座','사자자리'),J('おとめ座','처녀자리'),
+  J('てんびん座','천칭자리'),J('さそり座','전갈자리'),J('いて座','사수자리'),J('やぎ座','염소자리'),J('みずがめ座','물병자리'),J('うお座','물고기자리')];
+const LUCKC=[['R',J('赤','빨강')],['B',J('青','파랑')],['G',J('緑','초록')],['Y',J('黄色','노랑')],['W',J('白','하양')],['C',J('水色','하늘색')],['M',J('ピンク','분홍')]];
+const LUCKI=[J('ハンカチ','손수건'),J('赤ペン','빨간 펜'),J('手袋','장갑'),J('みかん','귤'),J('マフラー','목도리'),J('ノート','공책'),J('カセット','카세트'),J('鍵','열쇠')];
+const LUCKM=[J('思い切って動くと吉','과감하게 움직이면 길'),J('早起きが幸運の鍵','일찍 일어나면 행운'),J('友人の一言にヒントあり','친구의 한마디에 힌트'),
+  J('無理せず休むのが正解','무리하지 말고 쉬기'),J('探し物が見つかる日','잃어버린 물건을 찾는 날'),J('新しいことに挑戦を','새로운 일에 도전을')];
+/* 뉴스(분야별)·스포츠(순위표) 샘플 데이터 */
+const NEWS={
+ ja:[['主要',[['帰省ラッシュ始まる','各地の駅や空港では、きょうから帰省する人の姿が目立ち始めました。混雑のピークは30日ごろの見通しです。'],['北日本で大雪の予報','あすにかけて北日本の日本海側で大雪となるおそれがあります。'],['年末の新幹線　予約増','指定席の予約は前の年より一割ほど多くなっています。']]],
+  ['社会',[['年末の交通安全運動','全国で年末の交通安全運動が始まりました。'],['商店街に歳末市','各地の商店街で歳末市がにぎわっています。']]],
+  ['経済',[['年末商戦　前年上回る','百貨店の売り上げが前の年を上回りました。'],['円相場　小幅な動き','外国為替市場は小幅な値動きでした。']]],
+  ['国際',[['各国で年末の準備','世界各地で新年を迎える準備が進んでいます。']]],
+  ['スポーツ',[['高校ラグビー　27日開幕','全国大会が27日から花園で始まります。'],['全日本フィギュア開幕','全日本選手権がきょう開幕しました。'],['箱根駅伝　区間エントリー','出場校の区間エントリーが発表されました。']]]],
+ ko:[['주요',[['연말 고속도로 정체 예상','연말을 맞아 주말 고속도로 정체가 예상됩니다. 한국도로공사는 일찍 출발할 것을 당부했습니다.'],['중부지방 대설 예보','내일까지 중부지방에 많은 눈이 내릴 것으로 예보됐습니다.'],['KTX 연말 예매 증가','연말 KTX 예매는 지난해보다 10%가량 늘었습니다.']]],
+  ['사회',[['연말 음주운전 집중 단속','경찰이 연말 음주운전 집중 단속에 나섰습니다.'],['전통시장 연말 대목','전국 전통시장이 연말 손님으로 붐비고 있습니다.']]],
+  ['경제',[['연말 소비 회복세','백화점 매출이 지난해보다 늘었습니다.'],['환율 소폭 변동','외환시장은 소폭 움직였습니다.']]],
+  ['국제',[['각국 새해 맞이 준비','세계 각지에서 새해를 맞을 준비가 한창입니다.']]],
+  ['스포츠',[['프로배구 올스타전 열려','프로배구 올스타전이 열렸습니다.'],['프로농구 선두 경쟁','프로농구 선두 경쟁이 치열합니다.'],['쇼트트랙 월드투어 메달','쇼트트랙 대표팀이 메달을 땄습니다.']]]]};
+const newsTop=()=>NEWS[st.lang][0][1];
+const LEAGUES={
+ npb_c:{c:'ja',name:'プロ野球　セ・リーグ',cols:['勝','敗','差'],rows:[['阪神',85,54,'-'],['巨人',78,62,'7.5'],['DeNA',72,66,'12.5'],['広島',68,70,'16.5'],['ヤクルト',63,75,'21.5'],['中日',60,79,'25.0']],note:'2026 最終'},
+ npb_p:{c:'ja',name:'プロ野球　パ・リーグ',cols:['勝','敗','差'],rows:[['ソフトバンク',87,50,'-'],['日本ハム',80,57,'7.0'],['オリックス',70,66,'16.5'],['楽天',67,70,'20.0'],['西武',63,74,'24.0'],['ロッテ',58,79,'29.0']],note:'2026 最終'},
+ j1:{c:'ja',name:'J1リーグ',cols:['試合','勝点','得失'],rows:['FC東京','柏','鹿島','浦和','町田','川崎F','横浜FM','神戸','広島','名古屋','G大阪','C大阪','京都','東京V','清水','岡山','新潟','湘南','横浜FC','福岡'].map((t,i)=>[t,18,40-i*2+(i%3?0:1),String(20-i*2)])},
+ b1:{c:'ja',name:'B1リーグ',cols:['勝','敗','差'],rows:['A東京','宇都宮','千葉J','琉球','名古屋D','三遠','島根','広島','SR渋谷','横浜BC','川崎','群馬'].map((t,i)=>[t,18-i,4+i,i?String(i):'-'])},
+ kbo:{c:'ko',name:'KBO 리그',cols:['승','패','차'],rows:['LG','한화','SSG','삼성','NC','KT','롯데','KIA','두산','키움'].map((t,i)=>[t,85-i*3,55+i*3,i?String(i*3):'-'])},
+ k1:{c:'ko',name:'K리그1',cols:['경기','승점','득실'],rows:['전북','대전','김천','포항','서울','강원','울산','광주','안양','수원FC','제주','대구'].map((t,i)=>[t,38,76-i*4,String(30-i*5)])},
+ kbl:{c:'ko',name:'KBL',cols:['승','패','차'],rows:['LG','SK','DB','KT','KCC','정관장','가스공사','현대모비스','소노','삼성'].map((t,i)=>[t,16-i,4+i,i?String(i):'-'])}};
+const leagueKeys=()=>Object.keys(LEAGUES).filter(k=>LEAGUES[k].c===st.lang);
+/* 알람 캐릭터 "テレ子" (32×40, 스프라이트 20개, 팔레트 4개) */
+const CHARA=[".................HHHHHH.................", "..............HHHHHHHHHHHH..............", "............HHHHHHHHHHHHHHHH............", "...........HHHHHHHHHHHHHHHHHH...........", "..........HHHWWWWHHHHHHWWWWHHH..........", ".........HHWWHHHHHHHHHHHHHHWWHH.........", "........HHHHHHHHHHHHHHHHHHHHHHHH........", "........HHHHHHHHHHHHHHHHHHHHHHHH........", ".......HHHHHHHHHHHHHHHHHHHHHHHHHH..BB...", ".......HHHHHHHHHHHHHHHHHHHHHHHHHH.BBBB..", "......HHHHHHHHHHHHHHHHHHHHHHHHHHHH.BB...", "......HHHHHHHHHHHHHHHHHHHHHHHHHHHH......", ".....HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH.....", ".....HHHHHHHHHHSHHHHHHHHSHHHHHHHHHH.....", ".....HHHHHSHHHSSHHHHHHHHSSHHHSHHHHH.....", ".....HHHHHSSHSSSSHHHHHHSSSSHSSHHHHH.....", "....HHHHSSSSSSSSSSSSSSSSSSSSSSSSHHHH....", "....HHHHSSOOOOOOSSSSSSSSOOOOOOSSHHHH....", "....HHHHSSOSBBBOSSSSSSSSOSBBBOSSHHHH....", "....HHHHSSOBBBBOSSSSSSSSOBBBBOSSHHHH....", "....HHHHSSOBBBBOSSSSSSSSOBBBBOSSHHHH....", "....HHHHSSSOBBOSSSSSSSSSSOBBOSSSHHHH....", "....HHHHSSSSOOSSSSSSSSSSSSOOSSSSHHHH....", "....HHHHSSSSSSSSSSSSSSSSSSSSSSSSHHHH....", "...HHHHHSSSSSSSSSSSSSSSSSSSSSSSSHHHHH...", "...HHHHHSSSSSSSSSSSSSSSSSSSSSSSSHHHHH...", "...HHHHHSSSSSSSSSSSSSSSSSSSSSSSSHHHHH...", "...HHHHHSSSSSSSSSSOSSOSSSSSSSSSSHHHHH...", "...HHHHHHSSSSSSSSSSOOSSSSSSSSSSHHHHHH...", "...HHHHHH.SSSSSSSSSSSSSSSSSSSS.HHHHHH...", "...HHHHHH..SSSSSSSSSSSSSSSSSS..HHHHHH...", "...HHHHHH...SSSSSSSSSSSSSSSS...HHHHHH...", "...HHHHHHH....SSSSSSSSSSSS....HHHHHHH...", "...HHHHHHH......SSSSSSSS......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHH.......SSSSSS.......HHHHHHH...", "...HHHHHHHBBBBBBWWWWWWWWBBBBBBHHHHHHH...", "...HHHHHHBBBBBBBBWWWWWWBBBBBBBBHHHHHH...", "...HHHHHHBBBBBBBBBRRRRBBBBBBBBBHHHHHH...", "...HHHHHHWWBBBBBBRRRRRBBBBBBBWWHHHHHH...", "...HHHHHHWWWWBBBBBRRRRBBBBBWWWWHHHHHH...", "...HHHHHHWWWWWWBBRRRRRBBBWWWWWWHHHHHH...", "....HHHHWWWWWWWWWRRRRRRWWWWWWWWWHHHH....", "....HHHHWWWWWWWWWWRRRRWWWWWWWWWWHHHH....", "..HHWWWWBWWWWWWWWWRRWWWWWWWWWWWBWWWWHH..", "..HHWWWWBWWWWWWWWWRRWWWWWWWWWWWBWWWWHH..", "..HHWWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWWHH..", "..HHWWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWWHH..", "..HHWWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWWHH..", "....WWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWW....", "....WWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWW....", "....WWWWBWWWWWWWWWWWWWWWWWWWWWWBWWWW....", "....BBBBBWWWWWWWWWWWWWWWWWWWWWWBBBBB....", "....BBBBBWWWWWWWWWWWWWWWWWWWWWWBBBBB....", "....SSSSBWWWWWWWWWWWWWWWWWWWWWWBSSSS....", "....SSSSBWWWWWWWWWWWWWWWWWWWWWWBSSSS....", "....SSSSBBBBBBBBBBBBBBBBBBBBBBBBSSSS....", "....SSSSBBBBBBBBBBBBBBBBBBBBBBBBSSSS....", "....SSSSBBBBBBBBBBBBBBBBBBBBBBBBSSSS....", "....SSSSBBBBBBBBBBBBBBBBBBBBBBBBSSSS....", "....SSSS.BBBOBBBOBBBOBBBOBBBOBB.SSSS....", ".....SS..BBBOBBBOBBBOBBBOBBBOBB..SS.....", ".........BBBOBBBOBBBOBBBOBBBOBB.........", ".........BBBOBBBOBBBOBBBOBBBOBB.........", "........BBBOBBBOBBBOBBBOBBBOBBBB........", "........BBBOBBBOBBBOBBBOBBBOBBBB........", "........BBBOBBBOBBBOBBBOBBBOBBBB........", "........BBBOBBBOBBBOBBBOBBBOBBBB........", ".......BBBOBBBOBBBOBBBOBBBOBBBOBB.......", ".......BBBOBBBOBBBOBBBOBBBOBBBOBB.......", ".......BBBOBBBOBBBOBBBOBBBOBBBOBB.......", ".......BBBOBBBOBBBOBBBOBBBOBBBOBB.......", "......BBBOBBBOBBBOBBBOBBBOBBBOBBBB......", "......BBBOBBBOBBBOBBBOBBBOBBBOBBBB......", "......BBBOBBBOBBBOBBBOBBBOBBBOBBBB......", "......BBBOBBBOBBBOBBBOBBBOBBBOBBBB......", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............SSSSS....SSSSS.............", ".............BBBBB....BBBBB.............", ".............BBBBB....BBBBB.............", ".............BBBBB....BBBBB.............", ".............BBBBB....BBBBB.............", ".............BBBBB....BBBBB.............", "............OOOOOOO..OOOOOOO............", "............OOOOOOO..OOOOOOO............", "............OOOOOOO..OOOOOOO............"];
+const CHARA_PAL=[['H','S','O'],['S','O','B'],['B','W','R'],['H','B','W']];
+const CHARA_NES={H:0x1C,S:0x37,O:0x0F,W:0x30,B:0x12,R:0x16};
+const STA={ja:{line:'sb_shinjuku',stations:['西武新宿','高田馬場','下落合','中井','新井薬師前','沼袋','野方','都立家政'],
+  dirs:[['高田馬場・西武新宿方面',[[4,'各停','西武新宿'],[11,'急行','西武新宿']]],['所沢・本川越方面',[[7,'各停','田無'],[15,'急行','本川越']]]]},
+ ko:{line:'l2',stations:['강남','역삼','선릉','삼성','교대','서초','방배','사당'],dirs:[['내선순환',[[2,'','성수'],[6,'','성수']]],['외선순환',[[4,'','신도림'],[9,'','신도림']]]]}};
+/* 전언 글자 수 제한: 본문 11자(전각), 보낸 사람 1자(일본어) — 한 줄(2+22+' - '3+2=29칸)에 반드시 들어감 */
+const BOARD_MAX={text:22,from:4};
+const SENDERS={ja:['私','父','母','兄','姉','弟','妹'],ko:['나','아빠','엄마','형','누나','동생']};
+const PRESETS={ja:['先に行きます','遅くなります','夕飯はいりません','夕飯は7時です','買い物に行きます','駅に迎えに来て'],
+ ko:['먼저 갈게요','늦어요','저녁은 안 먹어요','저녁은 7시예요','장 보러 가요','역으로 마중 와 줘']};
+const ENV=["WWWWWWWW","WW....WW","W.W..W.W","W..WW..W","W......W","WWWWWWWW","........","........"];
+const VERSION='0.1.0';
+const DEFAULT_PAGES=[
+ {page:100,title:J('メニュー','메뉴'),menu:[
+  {label:J('天気予報','날씨'),to:200},{label:J('交通情報','교통정보'),to:300},{label:J('災害情報','재난정보'),to:400},
+  {label:J('生活情報','생활정보'),to:500},{label:J('今日の運勢','오늘의 운세'),to:650},{label:J('音楽室','음악실'),to:660},{label:J('放送局だより','방송국 소식'),to:680},
+  {label:J('伝言板','전언판'),to:700},{label:J('アラーム','알람'),to:750},{label:J('設定','설정'),to:800}],menuDy:4,menuY:5,noTitle:true},
+ {page:200,title:J('天気予報','날씨'),foot:'wx',weather:true},
+ {page:300,title:J('運行情報','지하철 정보'),link:310,foot:'jt',traffic:true},
+ {page:310,title:J('路線の設定','노선 설정'),parent:300,opPick:true},
+ {page:312,title:J('最寄り駅','가까운 역'),parent:310,staPick:true},
+ {page:311,title:J('路線を選ぶ','노선 선택'),parent:310,linePick:true},
+ {page:400,title:J('災害情報','재난정보'),foot:'eq',quake:true,link:401},
+ {page:401,title:J('これまでの地震','지난 지진'),parent:400,foot:'eq',quakeList:true},
+ {page:500,title:J('ごみ収集','쓰레기 배출'),link:510,foot:'gb',garbage:true},
+ {page:510,title:J('収集日の設定','배출 요일 설정'),parent:500,garbageEdit:true},
+ {page:650,title:J('今日の運勢','오늘의 운세'),menuDy:3,menu:SIGNS.map((s,i)=>({label:s,fortune:i}))},
+ {page:651,title:J('今日の運勢','오늘의 운세'),parent:650,fortune:true},
+ {page:660,title:J('音楽室','음악실'),music:true,listY0:16},
+ {page:700,title:J('伝言板','전언판'),board:true},
+ {page:701,title:J('伝言を書く','전언 쓰기'),parent:700,boardWrite:true},
+ {page:750,title:J('アラーム・時報','알람 / 시보'),alarmEdit:true,gated:true,noTitle:true,listX:9,listY0:15},
+ {page:702,title:J('この伝言を','이 전언을'),parent:700,boardAct:true},
+ {page:680,title:J('放送局だより','방송국 소식'),bc:'top',noTitle:true,listX:4,listY0:7,list:[{label:J('　　お知らせ','　　공지'),to:681},{label:J('　　雑談','　　잡담'),to:682},{label:J('　　今月の絵','　　이달의 그림'),to:683}]},
+ {page:681,title:J('お知らせ','공지'),parent:680,bc:'news',noTitle:true},
+ {page:682,title:J('雑談','잡담'),parent:680,bc:'chat',noTitle:true},
+ {page:683,title:J('今月の絵','이달의 그림'),parent:680,bc:'pic',noTitle:true},
+ {page:800,title:J('設定','설정'),gated:true,list:[
+  {label:J('言語（地域）','언어 (지역)'),action:'langToggle',right:'$lang',k:'lang'},
+  {label:J('地域','지역'),to:821,right:'$r1'},
+  {label:J('Wi-Fi設定','Wi-Fi 설정'),to:810,right:'$wifi'},{label:J('受信状況','수신 상태'),to:850},{label:J('待受画面','대기화면'),to:900},{label:J('待受までの時間','대기화면까지 시간'),right:'$idle',k:'idle'},{label:J('このソフトについて','이 소프트에 대해'),to:830}]},
+ {page:810,title:J('Wi-Fi　ネットワーク','Wi-Fi 네트워크'),parent:800,list:[
+  {label:'FC-NET-5G',right:J('強','강'),to:811,ssid:'FC-NET-5G'},{label:'FC-NET',right:J('中','중'),to:811,ssid:'FC-NET'},
+  {label:'HOME-AP',right:J('弱','약'),to:811,ssid:'HOME-AP'},{label:J('再検索','다시 검색'),action:'scan'}]},
+ {page:811,title:J('Wi-Fi設定','Wi-Fi 설정'),parent:810,keyboard:true},
+ {page:821,title:J('地域','지역'),parent:800,regionPick:0},
+ {page:823,title:J('地域','지역'),parent:821,areaPick:0},
+ {page:830,title:J('このソフトについて','이 소프트에 대해'),parent:800,elements:[
+  T(1,4,J('このソフトについて','이 소프트에 대해'),'Y'),
+  T(1,6,J('データ提供','데이터 제공'),'C'),
+  T(2,8,J('気象庁（天気・地震）','Open-Meteo.com (CC BY 4.0)'),'W'),T(2,10,J('Natural Earth（地図）','기상청 · Natural Earth'),'W'),T(2,12,J('公共交通オープンデータ','서울 열린데이터광장'),'W'),
+  T(2,14,J('各自治体のオープンデータ','행정안전부 공공데이터'),'W'),
+  T(1,18,J('フォント','글꼴'),'C'),T(2,20,'Galmuri14 / DotGothic16','W'),T(2,22,'SIL Open Font License','W'),
+  T(1,24,J('作者','만든이'),'C'),T(8,24,'Da.D','W'),T(15,24,'Ver.','C'),T(20,24,VERSION,'W')]},
+ {page:850,title:J('受信状況','수신 상태'),parent:800,status:true},
+ {page:900,title:J('待受画面','대기화면'),clock:true,ticker:'$mix'}
+];
+const KEY='fcteletext.pages.v16';
+let pages;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)&&s.length)pages=s}catch(e){}
+if(!pages)pages=JSON.parse(JSON.stringify(DEFAULT_PAGES));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(pages))}catch(e){}};
+const byNo=n=>pages.find(p=>p.page===n);
+const sorted=()=>(byNo(100).menu||[]).map(m=>m.to).filter(byNo);
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+/* 운세: 순위는 날짜로 고정, 나머지는 열 때마다 섞음 (실기: 버튼을 누른 프레임 번호 + ESP 칩 난수) */
+function fortune(sign){const d=new Date(),day=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),r0=rng(day),order=[...Array(12).keys()];
+  for(let i=11;i>0;i--){const j=Math.floor(r0()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  const r=rng(day*31+sign+1+(st.fsalt|0)),st5=()=>1+Math.floor(r()*5);
+  return{rank:order.indexOf(sign)+1,stars:[st5(),st5(),st5(),st5()],color:LUCKC[Math.floor(r()*LUCKC.length)],item:LUCKI[Math.floor(r()*LUCKI.length)],msg:LUCKM[Math.floor(r()*LUCKM.length)]}}
+function getList(p){
+  if(p.newsCat)return NEWS[st.lang].map(([c,h],i)=>({label:c,to:105,ncat:i,right:String(h.length)}));
+  if(p.newsList)return(NEWS[st.lang][st.ncat|0]||['',[]])[1].map((h,i)=>({label:h[0],to:106,nart:i}));
+  if(p.sportsPick)return leagueKeys().map(k=>({label:LEAGUES[k].name,to:601,league:k}));
+  if(p.regionPick!=null&&st.lang==='ja'){const R=REGIONS[st.reg.ja[p.regionPick]];return JMA_PREFS.map(([pn],i)=>({label:pn,to:823+p.regionPick,wxp:i,right:R&&R.pref===pn?R.short:'',rcol:'C'}))}
+  if(p.areaPick!=null){const[,as]=JMA_PREFS[st.wxp|0]||JMA_PREFS[0];return as.map(([k,n])=>({label:n,action:'reg'+p.areaPick+':'+k,mark:st.reg.ja[p.areaPick]===k}))}
+  if(p.regionPick!=null)return regKeys().map(k=>({label:REGIONS[k].name,action:'reg'+p.regionPick+':'+k,mark:st.reg[st.lang][p.regionPick]===k}));
+  if(p.staPick)return STA[st.lang].stations.map((n,i)=>({label:n,action:'sta:'+i,mark:st.sta[st.lang]===i}));
+  if(p.music)return SONGS.map((s,i)=>({label:(MUS.now&&MUS.now.i===i?'♪':'　')+L(s.title),right:songLen(s),rcol:s.loop?'C':'Y',action:'song:'+i}));
+  if(p.alarmEdit){const a=st.alarmSet,oo=v=>v?'ON':'OFF';return[{label:J('アラーム','알람'),right:oo(a.on),k:'on'},{label:J('時刻','시각'),right:two(a.h)+':'+two(a.m),k:'tm'},{label:J('時報','시보'),right:oo(a.jiho),k:'jiho'},{label:J('音','소리'),right:a.snd?L(SONGS[a.snd-1].title):L(J('チャイム','차임')),k:'snd'},{label:J('テスト','테스트'),action:'alarmTest'}]}
+  if(p.boardAct)return[{label:J('消す','지우기'),action:'del'},{label:J('もどる','돌아가기'),action:'back'}];
+  if(p.boardWrite)return[{label:J('差出人','보낸 사람'),right:SENDERS[st.lang][st.sender|0],k:'sender'},...PRESETS[st.lang].map((t,i)=>({label:t,action:'post:'+i}))];
+  if(p.opPick)return[{label:J('最寄り駅','가까운 역'),to:312,right:STA[st.lang].stations[st.sta[st.lang]]},...OPS[st.lang].map(([k,n])=>{const c=st.lines[st.lang].filter(x=>LINES[x]&&LINES[x].op===k).length;return{label:n,to:311,op:k,right:c?String(c):''}})];
+  if(p.linePick)return lineKeys().filter(k=>LINES[k].op===st.op).map(k=>({label:LINES[k].name,action:'line:'+k,mark:st.lines[st.lang].includes(k),markOff:true}));
+  if(p.garbageEdit){const wk=L(SYS.wk),now=new Date();/* 오늘부터 7일, 날짜 순서. 설정은 요일별로 남아서 다음 주에도 이어짐(바뀌는 날만 고치면 됨) */
+    return [0,1,2,3,4,5,6].map(k=>(now.getDay()+k)%7).flatMap(i=>{const dd=new Date(now.getTime()+((i-now.getDay()+7)%7)*864e5),dn=dd.getDate(),lb=st.lang==='ja'?`${dn}日（${wk[i]}）`:`${dn}일(${wk[i]})`;
+      return[0,1].map(j=>({label:(j?' '.repeat(colsOf(lb)):lb)+' '+(j+1),right:GBT[st.lang][st.gb[st.lang][i][j]],k:'gb',i,j,today:i===now.getDay()}))})}
+  return p.list;
+}
+
+/* ===== 音楽室: 예시 곡 + 간이 칩 음원 (2A03 4채널 + VRC6 3채널) =====
+   실기에서는 FamiStudio 엔진이 재생한다. 목업은 같은 편성을 WebAudio로 흉내 낸다. */
+const MCH=[['P1','2A03'],['P2','2A03'],['TR','2A03'],['NO','2A03'],['V1','VRC6'],['V2','VRC6'],['SW','VRC6']];
+const CHORD={C:[0,4,7],Am:[9,0,4],F:[5,9,0],G:[7,11,2],Em:[4,7,11],Dm:[2,5,9]};
+const SONGS=[
+ {id:'teleko',title:J('テレ子のテーマ','테레코의 테마'),bpm:132,loop:true,vrc6:true,
+  chords:'C Am F G C Am F G F G Em Am Dm G C G'.split(' '),
+  mel:['E5 . G5 . C6 - B5 G5','A5 - - . E5 . A5 C6','C6 - A5 . F5 . A5 C6','D6 - - - B5 . G5 .',
+       'E5 . G5 . C6 - D6 E6','C6 - A5 . E5 . A5 B5','C6 . A5 . D6 - C6 A5','G5 - - - - - . .',
+       'A5 - C6 - F6 - E6 D6','D6 - B5 - G5 - A5 B5','G5 - E5 - B5 - G5 E5','A5 - - - C6 - E6 .',
+       'F6 - E6 D6 C6 - D6 .','D6 - - B5 G5 - B5 D6','C6 - - - G5 . E5 .','G5 - A5 - B5 - D6 .'],bSec:8},
+ {id:'yuyake',title:J('夕焼け小道','노을 골목'),bpm:96,loop:true,vrc6:false,
+  chords:'Am F C G Am F C G'.split(' '),
+  mel:['E5 - - - A5 - C6 -','A5 - G5 - F5 - - -','G5 - - - E5 - G5 -','D5 - - - - - - -',
+       'E5 - A5 - B5 - C6 -','D6 - C6 - A5 - F5 -','G5 - E5 - C5 - E5 -','D5 - - - B4 - D5 -'],bSec:99},
+ {id:'asa',title:J('朝のチャイム','아침 차임'),bpm:120,loop:false,vrc6:false,
+  chords:'C C'.split(' '),mel:['C6 - G5 - E5 - G5 -','C6 - - - - - - -'],bSec:99}];
+const NOTE=n=>{const m=/^([A-G])(\d)$/.exec(n);return 12*(+m[2]+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]};
+const HZ=m=>440*Math.pow(2,(m-69)/12);
+/* 곡 → 채널별 음표 [시작행, 길이(행), 음높이 또는 노이즈 종류, 음량 0~15, 감쇠, 듀티] */
+function arrange(s){const ev=MCH.map(()=>[]),R=8,nb=s.chords.length;
+  s.mel.forEach((bar,b)=>{const tk=bar.split(' ');tk.forEach((t,i)=>{if(t==='-'||t==='.')return;let l=1;while(tk[i+l]==='-')l++;const r=b*R+i,m=NOTE(t),B=b>=s.bSec;
+    ev[0].push([r,l,m,12,1.2,B?.25:.5]);ev[1].push([r+1,l,m,5,1.5,.25]);if(s.vrc6&&B)ev[6].push([r,l,m-12,9,.6,0])})});
+  s.chords.forEach((c,b)=>{const ct=CHORD[c],root=ct[0],r=b*R,B=b>=s.bSec;
+    [0,2,3,5,6].forEach(i=>ev[2].push([r+i,1,36+root+(i===3||i===6?12:0),15,0,0]));
+    for(let i=0;i<R;i++){if(i%4===0)ev[3].push([r+i,1,'k',14,12,0]);else if(i%4===2)ev[3].push([r+i,1,'s',11,7,0]);else if(B||i%2)ev[3].push([r+i,1,'h',5,25,0])}
+    if(!s.vrc6)return;
+    for(let i=0;i<R;i++)ev[4].push([r+i,1,60+ct[[0,1,2,1][i%4]]+(ct[[0,1,2,1][i%4]]<root?12:0),7,2,4/16]);
+    ev[5].push([r,4,60+ct[1]+(ct[1]<root?12:0),6,.3,8/16],[r+4,4,60+ct[2]+(ct[2]<root?12:0),6,.3,8/16]);
+    if(!B)ev[6].push([r,R,48+root+7,8,.15,0])});
+  return{ev,rows:nb*R}}
+/* 샘플 계산 (한 번만 하고 저장). 미터용 60Hz 음량표도 같이 만든다 */
+const MUS={cache:{}};
+function renderSong(s){if(MUS.cache[s.id])return MUS.cache[s.id];const{ev,rows}=arrange(s),SR=44100,rd=60/s.bpm/2,len=Math.ceil(rows*rd*SR)+(s.loop?0:SR),out=new Float32Array(len),
+  frames=Math.ceil(len/SR*60),met=new Uint8Array(frames*7);
+  ev.forEach((list,ch)=>list.forEach(([r,l,m,v,dk,du])=>{const t0=r*rd,t1=(r+l)*rd*(ch===2?.85:1),i0=Math.floor(t0*SR),i1=Math.min(len,Math.floor(t1*SR)+(s.loop?0:0));
+    const f=typeof m==='number'?HZ(m):0,nz={k:1200,s:5000,h:28000}[m]||0;let ph=0,lf=1,acc=0;
+    let e=v;for(let i=i0;i<i1;i++){if((i-i0)%735===0)e=Math.round(v*Math.exp(-dk*(i-i0)/SR));const fade=i1-i<176?(i1-i)/176:1;let y=0;
+      if(ch===3){acc+=nz/SR;while(acc>=1){acc--;const bit=(lf^(lf>>1))&1;lf=(lf>>1)|(bit<<14)}y=(lf&1?1:-1)*.10*e/15}
+      else{ph=(ph+f/SR)%1;
+        if(ch===2){const st=Math.floor(ph*32);y=((st<16?st:31-st)/7.5-1)*.16}
+        else if(ch===6){y=(Math.floor(ph*7)/6*2-1)*.13*e/15}
+        else y=(ph<du?1:-1)*.11*e/15}
+      out[i]+=y*fade}
+    for(let fr=Math.floor(t0*60);fr<Math.min(frames,Math.ceil(t1*60));fr++){const e=ch===2?15:Math.round(v*Math.exp(-dk*(fr/60-t0)));if(e>met[fr*7+ch])met[fr*7+ch]=e}}));
+  for(let i=0;i<len;i++)out[i]=Math.tanh(out[i]*1.2)*.8;
+  return MUS.cache[s.id]={out,met,frames,sec:len/SR}}
+const songLen=s=>{const sec=Math.round(s.chords.length*8*60/s.bpm/2);return Math.floor(sec/60)+':'+two(sec%60)};
+function playSong(i,opt){stopSong();const s=SONGS[i];if(!s)return;const off=(opt&&opt.off)||0;if(!(opt&&opt.from==='alarm'))MUS.last=i;try{const ac=MUS.ac||(MUS.ac=new(window.AudioContext||window.webkitAudioContext)());ac.resume&&ac.resume();
+  const r=renderSong(s),buf=ac.createBuffer(1,r.out.length,44100);buf.copyToChannel?buf.copyToChannel(r.out,0):buf.getChannelData(0).set(r.out);
+  const src=ac.createBufferSource(),g=ac.createGain();g.gain.value=.55;src.buffer=buf;src.loop=s.loop;src.connect(g).connect(ac.destination);src.start(0,off);
+  MUS.now={i,src,t0:ac.currentTime-off,from:opt&&opt.from};src.onended=()=>{if(MUS.now&&MUS.now.src===src){MUS.now=null;rebuild()}}}catch(e){MUS.now={i,t0:performance.now()/1000-off,fake:true,from:opt&&opt.from}}}
+function stopSong(){if(MUS.now&&MUS.now.src)try{MUS.now.src.onended=null;MUS.now.src.stop()}catch(e){}MUS.now=null}
+/* 지금 재생 위치의 채널 음량 7개 (0~15) */
+function songMeters(){const n=MUS.now;if(!n)return null;const s=SONGS[n.i],r=renderSong(s),t=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;
+  let fr=Math.floor(t*60);if(s.loop)fr%=r.frames;else if(fr>=r.frames)return null;return Array.from(r.met.subarray(fr*7,fr*7+7))}
+
+/* 인쇄 창 (QR 견본) */
+const QR=(()=>{const N=25,m=[...Array(N)].map(()=>Array(N).fill(0));let r=12345;const rnd=()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)m[y][x]=rnd()<.48?1:0;
+  const fin=(ox,oy)=>{for(let y=-1;y<8;y++)for(let x=-1;x<8;x++){const X=ox+x,Y=oy+y;if(X<0||Y<0||X>=N||Y>=N)continue;const e=Math.max(Math.abs(x-3),Math.abs(y-3));m[Y][X]=(e===3||e<=1)&&x>=0&&y>=0&&x<7&&y<7?1:0}};
+  fin(0,0);fin(N-7,0);fin(0,N-7);for(let i=8;i<N-8;i++){m[6][i]=i&1?0:1;m[i][6]=i&1?0:1}
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)m[18+y][18+x]=Math.max(Math.abs(x),Math.abs(y))!==1?1:0;return m})();
+function printOverlay(){if(!st.print)return[];const M=6,Q=3,N=QR.length,qs=(N+Q*2)*M,qx=128-(qs>>1),qy=34,els=[];
+  /* 인쇄 화면: 화면 전체를 써서 QR을 크게 (브라운관·작은 모니터를 폰으로 찍어도 읽히게). 모듈 6px, 여백 3모듈 */
+  els.push({type:'rect',x:0,y:0,w:32,h:30,color:'K'});
+  els.push({type:'text',x:0,dx:16,y:2,text:L(J('印刷','인쇄'))+' P'+st.print.page,color:'Y'});
+  {const t=L(J('B：とじる','B: 닫기'));els.push({type:'text',x:0,dx:240-colsOf(t)*8,y:2,text:t,color:'G'})}
+  els.push({type:'pixels',x:qx,y:qy,rows:Array(qs).fill('W'.repeat(qs))});
+  els.push({type:'pixels',x:qx+Q*M,y:qy+Q*M,rows:QR.flatMap(r=>{const row=r.map(v=>(v?'K':'W').repeat(M)).join('');return Array(M).fill(row)})});
+  return els}
+
+/* ===== 放送局だより (P680~683): Da.D가 보내는 한 방향 방송. 내용은 호마다 통째로 바뀜 =====
+   실기에서는 PC 도구가 글자·그림을 미리 타일 데이터로 바꿔 올리고, 카트는 받아서 얹기만 한다. */
+const BC={issue:3,month:12,pub:'12/20',
+  hito:[J('今年もあと10日。','올해도 앞으로 10일.'),J('よいお年をお迎えください。','새해 복 많이 받으세요.')],hitoUpd:'12/21',
+  /* 681 お知らせ: 방송국 운영 소식. status는 GitHub Actions가 자동으로(수동 덮어쓰기 가능), items·next·ver.latest는 Da.D가 작성 도구로 */
+  news:{status:[{k:'clock',n:J('時計','시계'),s:'ok'},{k:'cloud',n:J('天気','날씨'),s:'ok'},{k:'train',n:J('交通','교통'),s:'late'},
+      {k:'quake',n:J('地震','지진'),s:'ok'},{k:'tower',n:J('放送','방송'),s:'ok'},{k:'note',n:J('音楽','음악'),s:'prep'}],
+    reason:J('交通の情報が一部遅れています','교통 정보 일부 지연 중'),
+    items:[{d:'12/22',tag:'change',t:J('ニュースと順位表終了','뉴스와 순위표 종료')},{d:'12/21',tag:'check',t:J('25日夜に点検します','25일 밤에 점검해요')},{d:'12/20',tag:'new',t:J('音楽室を開きました','음악실을 열었어요')}],
+    ver:{mine:'0.1.0',latest:'0.1.0'},next:J('1月頃','1월쯤')},
+  chat:{title:J('ゆず湯の話','유자탕 이야기'),body:[J('明日は冬至。','내일은 동지.'),J('うちでは毎年','우리 집은 매년'),J('ゆず湯に入り','유자탕에 들어'),J('ます。皆さん','가요. 여러분'),J('も温まって','도 따뜻하게'),J('くださいね。','지내세요.')],date:'12/21'},
+  pic:{title:J('「冬の電波塔」','「겨울 전파탑」'),no:3,rows:["................................................................................................................................................................", "...................................................................................................W.......................................................W....", "........................................................W.......W...............................................................................................", "...............................................................WWW...........W.......................C......W........................................W..........", "............W...........W.......................................W........................................................................W......................", ".........W....................W...............................W.W......................................................................................W........", "..............................................C.................W........................................................................W......................", "................................................................W.........................................................................W.....C...............", "................................................................W.......................W...........................................................W...........", ".W..............................................................W.................C........................C....................................................", "................................................................W...............................................................................................", "................................................................W..........................................................W....................................", "................................................................W...............................................................................................", "................................................................W...........................................................YYY..W.............W................", "...............................................................RRR........................................................YYYY..................................", ".................W.............................................R.R......W...W............................................YYYY...................................", "...............................................................R.R......................................................YYYYY..............W....................", "...............................................................R.R......................................................YYYYY...................................", "..................................W............................R.R.....................................................YYYYYY...................................", "...............................................................R.R.W.....................................W.............YYYYY......................WW............", "................W..............................................RRR.....................................................YYYYYY...................................", "...............................................................R.R.....................................................YYYYYY...................................", "...............................................................W.W....................................................YYYYYYY...................................", "................................................W..............W.W..................................................W..YYYYYY...................................", "B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...BYYYYYYYB...B...B...B...B...B...B...B...B...B...B...B...B..YYYYYYY..B...B...B...B...B...B...B...B...", "...............................................................W.W.....................................................YYYYYYYY.................................", "..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...BWWWB...B...B...B...B...B...B...B...B...B...B...BC..B...BYYYYYYYYY..B...B...B...B...B...B...B...B.", "...............................................................W.W......................................................YYYYYYYYY.......W.......................", "B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B.W.B.W.B...B...B...B...B...B...B...B...B...B...B...B...B...YYYYYYYYYYYYY.YYY...B...B...B...B...B...", "......................................W.......................W...W.............C........................................YYYYYYYYYYYYYYY.....W..................", "..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...YYYYYYYWYYYYY...B...B...B...B...B...B.", "....................................................W.........B...B.........................................................YYYYYYYYY.W.........................", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.RRRRR.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.Y.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".......................................................W......R...R.....................................................W.......................................", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.R.B.R.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.B.B.", ".......W...............WW....................................R..R..R.........................................................................W..................", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BRBRBRBRB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".....W.......................................................RR...RR.........................C.....................................................W............", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.WWWWWWWWB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".........W.....W.............................................WW...WW............................................................................................", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWYYYYYYYYYYYYY.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".B...B...B...B...B...B...B...B...B...B...B...B...B...B...BWWWWWWWWWWWWW..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B..", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.BWBWB.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.", "...B...B..WB...B...B...B...B...B...B...B...B...B...B...B...WW.WB..WBW..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.WWWWWWWWW.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.B.B.", ".B...B...B...B...B...B...B...B...B...B...B...B...B...B...B..WW...B.WWB...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B..", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.BWB.W.B.W.BWB.B.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", "...B...B...B...B...B...B...B...B...B...B...B...B...B...B...W...BW..B.W.B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B", "B.B.B.B.B.BWB.B.B.B.B.B.B.B.B.B.B.BWB.B.B.B.B.B.B.B.B.B.B.BRB.BRBRB.BRB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.R.R.B.B.R.R.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.W.B.B.B.B.B.B.B.B.BWB.B.B.B", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BRRRRRRRRRRRB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.B.B.B.B.BWB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BRBRB.B.B.BRBRB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.R.B.R.B.R.B.R.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.B.B.B.B.B.B.B.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BRB.B.BRB.B.BRB.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.W.B.W.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWBWB.B.B.BWWWB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BWWWWWWWWWWWWWWWBBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBBWBBB.BBB.BBB.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.W.B.B.B.B.W.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.BWB.B.BWB.BWB.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.BWB.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BWB.BBB.WBB.BBW.BBW.WBB.WBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.", ".B.B.B.B.B.B.B.BWB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.W.B.B.B.B.W.BWB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "B.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBRRRRRRRRRRRRRRRRR.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.B.B.B.B.B.B.B.B.B.BRBRB.B.B.B.B.BRBRB.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBRBBBBBRBBBBBRBBBBBRBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.R.B.B.B.BRB.B.B.B.R.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "B.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.WBB.BBB.BBB.BBB.BRB.BBBRBBB.BRB.BBBRBBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.R.BRB.B.B.B.B.BRB.R.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBRRRRRRRRRRRRRRRRRRRRRBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BRB.R.B.B.B.B.B.B.R.BRB.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBWBBBBBBBWBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.W.B.B.B.B.BWB.B.B.B.B.W.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBWBBBBBWBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBB", "BB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBW.BBW.BBB.BBB.BBB.WBB.WBB.BBB.BBB.BBB.BBB.BBB.BBB.BB..BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.B", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWWWWWWWWWBBBBBBBBBBBBBBBBBBBBBBBBBBBBW...BBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBB", ".B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.BWB.BWB.BWB.B.B.B.B.BWB.BWB.B.B.B.B.B.B.B.B.B.B.B.B.......B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B.B", "BBBBBBBBBBBB..BBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBWBBBBBBBWBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBB........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BB.BBB.BBB.....BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BWB.BBB.BBB.BWB.BBB.BBB.BWB.BBB.BBB.BBB.BBBWBBB.BB..........BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.B", "BBBBBBBBBB......BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBRBBBBBBBBRBBBBBBBRBBBBBWBBRBBBBBBBBBBBBBBBBBBBBBB............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBB", ".BBB.BBB.........BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBR.BBBRBBB.BBB.BBB.BBBRBBB.RBB.BBB.BBB.BBB.BBB.BB..............BBB.BBB.BBB.BB..BBB.BBB.BBB.BBB.BBB..BB.BBB.BBB", "BBBBBBBB..........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBRRRRRRRRRRRRRRRRRRRRRRRRRRRBBBBBBBBBBBBBBBBBBBB.............W..BBBBBBBWBBBB....BBBBBBBBBBBBBBBBB....BBBBBBBBB", "BB.BBB.............BBB.BBB.BBB.BBB.BBB.BBB.BBB.BBBRBBBWBBB.BBB.BBB.BBB.BBBRBBBRBBB.BBB.BBB.BBB.BB..................BBB.BBB.BB......BBB.BBB.BBB.BBB......BB.BBB.B", "BBBBBB..............BBBBBBBBBBBB..BBBBBBBBBBBBBBBBRBBBBBBBBRBBBBBBBBBRBBBBBBBBRBBBBBBBBBBBBBBBBBWWWWWWWWWWWWWWWWWWWWBBBBBBBB........BBBBBBBBBBBBB........BBBBBBB", ".BBB.................BBB.BWB.BB....B.BBB.BBB.BBB.BRB.BBB.BBB.BBBRBBB.BBB.BBB.BRB.BBB.BBB.BBB.BBWWWWWWWWWWWWWWWWWWWWWWBBB.BB..........BBB.BBB.BBB..........BB.BBB", "BBBBWWWWWWWWWWWWWWWWWWBBBBBBBB......BBBBBBBBBBBBBRBBBBBBBBBRBBBBBBBBBRBBBBBBBBBRBBBBBBBBBBBBBBBB....................BBBBBB............BBBBBBBBB............BBBBB", "BBBWWWWWWWWWWWWWWWWWWWWBBBBBB........BBBBBBBBBBBBRBBBBRBBBBBBBBBBBBBBBBBBBRBBBBRBBBBBBBBBBBBBBBB....................BBBBB..............BBBBBBB.............WBBBB", "BBBB..................BBBBBB..........BBBBBBBBBBBWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWBBBBBBBBBBBBBBBB....................BBBBWWWWWWWWWWWWWWWWBBBBB................BBB", "BBBB..................BBBBB............BBBBBBBBBWBBBBWBBBBBBBBBBBBBBBBBBBBBWBBBBWBBBBBBBBBBBBBBB..YY...YY...YY......BBBWWWWWWWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWBB", "BBBB..................BBBBWWWWWWWWWWWWWWBBBBBBBBWBBBBBBBBBWBBBBBBBBBBBWBBBBBBBBBWBBBWBBBBBBBBBBB..YY...YW...WW..W...BBBB................BBBWWWWWWWWWWWWWWWWWWWWB", "BBBB..YY...YY...YY....BBBWWWWWWWWWWWWWWWWWBBBBBBGBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBWBBBGBBBBBBBBBBB..YY...YW...WW..G...BBBB................BBBB..................BB", "BBBB..YY...YY...YY....BBBB..............WWWWWWWGGGWWBBBBBBBWBBBBBBBBBWBBBBBBBBBBBWBGGGBBBBWWWWWW...............GGG..BBBB................BBBB..................WW", "BBBB..YY...YY...YY....BBBB..............WWWWWWWWWWWWWWWWWBBBBBBBBBBBBBBBBBBBBBBBBBBWWWWWWWWWWWWW...............WWW..BBBB..YY...YY...YY..BBBB..................WW", "WWWW..................WWWW..............WWWWWWGGGGGWWWWWWWWWWWWWWWWWWWWWCWWWWWWWWWGGGGGWWWWWWWWW..............GGGGG.WWWW..YY...YY...YY..WWWW..YY...YY...YY....WW", "WWWW..................WWWW..YY...YY.....WWWWWWGGGGGWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGWWWWWWWWW..............GGGGG.WWWW..YY...YY...YY..WWWW..YY...YY...YY....WW", "WWWW..................WWWW..YY...YY.....WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW.............WWWWWWWWWWW................WWWW..YY...YY...YY....WW", "WWWW..................WWWW..YY...YY.....WWWWWGGGGGGGWWWWWWWWCWWWWWWWWWWCWWWWWWWWWGGGGGGGWWWWWCWW.............GGGGGGGWWWW................WWWW..................WW", "WWWW..................WWWW..............WWWWGGGGGGGGGWWWWWWWWWWWWWWWWWWWWWWWWWWWGGGGGGGGGWWWWWWW............GGGGGGGGGWWW................WWWW..................WW", "WWWW..................WWWW..............WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW............WWWWWWWWWWWW................WWWW..................WW", "WWWW..................WWWW..............WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW....................WWWW................WWWW..................WW", "WWWW..................WWWW..............WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW....................WWWW................WWWW..................WW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"]}};
+/* 작은 글자(3×5) — 계기판 눈금·라벨용 */
+const MINI={'0':'111101101101111','1':'010110010010111','5':'111100111001111','6':'111100111101111','C':'111100100100111','E':'111100110100111','I':'111010010010111',
+  '2':'111001111100111','3':'111001111001111','4':'101101111001001','7':'111001001001001','8':'111101111101111','9':'111101111001111','N':'101111111111101','A':'010101111101101','D':'110101101101110','L':'100100100100111','P':'110101110100100','O':'111101101101111','R':'110101110101101','S':'111100111001111','T':'111010010010010','U':'101101101101111','V':'101101101101010','X':'101101010101101',' ':'000000000000000','.':'000000000000010'};
+function mini(x,y,s,c){const rows=Array.from({length:5},()=>'');for(const ch of s){const g=MINI[ch]||MINI[' '];for(let r=0;r<5;r++)rows[r]+=g.slice(r*3,r*3+3).replace(/1/g,c).replace(/0/g,'.')+'.'}return{type:'pixels',x,y,rows}}
+const PX=(x,y,w,h,c)=>({type:'pixels',x,y,rows:Array(h).fill(c.repeat(w))});
+const FRAME=(x,y,w,h,c)=>[PX(x,y,w,1,c),PX(x,y+h-1,w,1,c),PX(x,y,1,h,c),PX(x+w-1,y,1,h,c)];
+const PT=(x,y,t,c,o={})=>Object.assign({type:'text',x:0,dx:x,y:0,py:y,text:t,color:c},o);
+function line(x0,y0,x1,y1,c){const out=[];const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx-dy,x=x0,y=y0;
+  for(;;){out.push(PX(x,y,1,1,c));if(x===x1&&y===y1)break;const e2=2*e;if(e2>-dy){e-=dy;x+=sx}if(e2<dx){e+=dx;y+=sy}}return out}
+const SEG7={'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg'};
+function seven(x,y,d,c,w=9,h=18,t=2){const hh=h>>1,P={a:[x,y,w,t],b:[x+w-t,y,t,hh],c:[x+w-t,y+hh,t,hh],d:[x,y+h-t,w,t],e:[x,y+hh,t,hh],f:[x,y,t,hh],g:[x,y+hh-1,w,t]};
+  return[...SEG7[d]].map(k=>PX(...P[k],c))}
+const BCI={clock:["..####..",".#....#.","#...#..#","#...#..#","#..##..#","#......#",".#....#.","..####.."],cloud:["........","...##...","..####..",".######.","########","########","........","........"],
+  train:[".######.","#.#..#.#","#.#..#.#","########","#......#","########",".#....#.","#......#"],quake:["........","#.......","##...#..","#.#.#.#.","#..#...#","........","........","........"],
+  trash:["..####..","########",".#.#.#..",".#.#.#..",".#.#.#..",".#.#.#..",".######.","........"],star:["...#....","...#....",".#####..","#######.","..###...",".##.##..","#.....#.","........"],
+  board:["########","#......#","#.##.#.#","#......#","#.###..#","#......#","########",".#....#."],bell:["...##...","..####..",".######.",".######.",".######.","########","........","...##..."],
+  note:["...####.","...#..#.","...#..#.","...#..#.",".###.###","####.###",".##..##.","........"],tower:["#..#..#.",".#.#.#..","..###...","...#....","..#.#...","..#.#...",".#...#..",".#...#.."],yuzu:["....##..","...##...","..####..",".######.","########","########",".######.","..####.."]};
+const icon=(n,x,y,c,s=1)=>({type:'pixels',x,y,rows:BCI[n].flatMap(r=>{const row=[...r].map(v=>(v==='#'?c:'.').repeat(s)).join('');return Array(s).fill(row)})});
+/* 기념일 그림: 실기에서는 dist/special/upcoming.json(앞으로 7일)을 미리 받아 두고, 그날 683을 「今日の絵」로 바꿔 크게 보여 준다.
+   다음 날에는 이달의 그림으로 돌아감. 그림·날짜는 작성 도구 「기념일」 탭에서 정한다(만월·절기·음력은 계산). 아래는 미리보기용 샘플 */
+const SPECIAL_DEMO={name:J('満月','보름달'),say:J('今夜は満月です','오늘 밤은 보름달'),rows:["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWBWBWBWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWYYYYYYYYYYBWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBWBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYWYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYWYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYWYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYWYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYWYWYWYWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBBBBBBBBBBWBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWYWYWYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYWYWYWYWYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYWYWYWYWYWYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYWYWYWYWYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYWYWYWYWYWYWYWYWYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYWYWYYYWYWYWYWYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYWYWYWYWYWYWYWYWYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYWYWYYYWYWYWYWYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYWYWYWYYYWYWYWYYYYYYYYYYYYYYBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBWBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWYYYYYYYYYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBWBYYYYYYYYYYYYYYYYYYYYYYWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWYYYYYYYYYYYYYYYYYYBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWBYYYYYYYYYYWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBWBWBWBWBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGB", "BBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", "GGBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", "GGGGBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGBBBBBBBBBBBBBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", "GGGGGGBBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKBBBBBBBBBGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKK", "GGGGGGGGGGGGGGGGGWGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKBBBGGGGGGGGGGGGGGGGGGGWGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGWGGGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKK", "GGGGGGGGGGGGGGGGGWGGGGGGGGGGWKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGGGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGWGGGGGGGGGGWGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGWGGGGGGGGGGWGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGWGGGGGGGGGGWGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGWGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGWGGGGGGGGGGWGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGWGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGGGGGGGGGWGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "GGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKGGGGGGGGGGGGGGGGGGGGKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK"]};
+const special=()=>$('oSpecial')&&$('oSpecial').checked?SPECIAL_DEMO:null;
+function bcElements(p){const e=[],P=BC.pic.rows;
+  if(p.bc==='top'){
+    e.push(T(1,4,L(J(BC.month+'月号',BC.month+'월호')),'W'),T(25,4,L(J('第'+BC.issue+'号','제'+BC.issue+'호')),'C'),PX(0,52,256,1,'C'));
+    ['681','682','683'].forEach((n,i)=>{e.push(T(2,7+i*2,n,'C'));if((BC.newp||{681:true})[n])e.push(T(17,7+i*2,'NEW','R'))});
+    e.push(...FRAME(183,55,66,50,'W'),{type:'pixels',x:184,y:56,rows:P.slice(48,96).map(r=>r.slice(32,96).replace(/G/g,'W'))});
+    e.push(...FRAME(8,112,240,60,'M'),PX(12,104,colsOf(L(J('ひとこと','한마디')))*8+8,16,'K'),PT(16,104,L(J('ひとこと','한마디')),'M'));
+    BC.hito.forEach((t,i)=>e.push(PT(16,120+i*16,L(t),'W')));e.push(PT(168,152,BC.hitoUpd+L(J('更新','갱신')),'C'));
+    e.push(T(1,24,L(J('発行 ','발행 '))+BC.pub+L(J('  文・絵 Da.D','  글/그림 Da.D')),'C'))}
+  else if(p.bc==='news'){const N=BC.news,SC={ok:'G',late:'Y',stop:'R',prep:'W'};
+    /* ① 운행 상황: 수신 계통 6개의 램프(초록 정상·노랑 지연·빨강 정지·흰색 준비 중) */
+    const worst=N.status.some(s=>s.s==='stop')?'stop':N.status.some(s=>s.s==='late')?'late':'ok';
+    const sum=L({ok:J('すべて正常','모두 정상'),late:J('一部遅れ','일부 지연'),stop:J('一部停止','일부 정지')}[worst]);
+    e.push(PT(8,32,L(J('■運行状況','■운행 상황')),'W'),PT(248-colsOf(sum)*8,32,sum,SC[worst]));
+    e.push(...FRAME(8,46,240,40,'W'));
+    N.status.forEach((st2,i)=>{const x=8+i*40,n=L(st2.n);e.push(icon(st2.k,x+12,50,SC[st2.s],2),PT(x+((40-colsOf(n)*8)>>1),68,n,'W'))});
+    e.push(PT(8,90,worst==='ok'?L(J('受信に問題はありません','수신에 문제가 없어요')):'▲'+L(N.reason),SC[worst]));
+    /* ② 공지 글: 최대 3건. 날짜 · 종류(색 칸 한 글자) · 제목(전각 10자) */
+    const TG={new:['G',J('新','신')],check:['Y',J('点','점')],change:['C',J('変','변')],sorry:['R',J('詫','사')]};
+    e.push(PT(8,108,L(J('■お知らせ','■공지')),'W'));
+    N.items.slice(0,3).forEach((it,i)=>{const y=124+i*16,[c,ch]=TG[it.tag];e.push(PT(8,y,it.d,'C'),PX(52,y,16,16,c),PT(52,y,L(ch),'K'),PT(72,y,L(it.t),'W'))});
+    /* ④ 다음 호 · ③ 소프트 버전(카트 버전, 최신과 다르면 UPDATE) */
+    e.push(PT(8,176,L(J('■次号　','■다음 호  '))+L(N.next),'W'));
+    const up=N.ver.mine!==N.ver.latest;
+    e.push(...FRAME(176,172,72,36,'C'),mini(180,175,'VERSION','C'));
+    /* 변환기로 내보낼 때(BC.overlay)는 숫자·LATEST 자리를 비운다 → 카트가 자기 버전을 써 넣음(format.md 3-5) */
+    if(!BC.overlay){let x=181;for(const ch of N.ver.mine){if(ch==='.'){e.push(PX(x,194,2,2,'C'));x+=4}else{e.push(...seven(x,182,ch,'C',9,14,2));x+=11}}
+    e.push(mini(182,200,up?'UPDATE '+N.ver.latest:'LATEST',up?'Y':'G'))}
+    e.push(T(1,24,(N.date||BC.pub)+L(J(' 更新  文 Da.D',' 갱신  글 Da.D')),'C'))}
+  else if(p.bc==='chat'){const D=BC.chat;
+    e.push(PT(8,32,L(D.title),'Y',{sc:2}),T(27,4,'682','C'),T(27,6,'1/1','W'),PX(0,67,256,2,'R'));
+    e.push(...FRAME(7,71,98,98,'W'),...(D.rows?[{type:'pixels',x:8,y:72,rows:D.rows}]:[PX(8,72,96,96,'B'),icon('yuzu',12,76,'Y',9),PX(48,76,18,9,'G')]));
+    D.body.forEach((t,i)=>e.push(T(14,9+i*2,L(t),'W')));
+    e.push(T(1,24,L(J('文 Da.D  ','글 Da.D  '))+D.date,'C'))}
+  else if(p.bc==='pic'&&special()){const sp=special(),d=new Date();
+    e.push(...FRAME(46,38,164,116,'Y'),{type:'pixels',x:48,y:40,rows:sp.rows});
+    e.push(T(6,20,L(sp.name),'Y'),T(1,22,L(sp.say),'W'),T(1,24,L(J('今日の絵　','오늘의 그림  '))+(d.getMonth()+1)+'/'+d.getDate(),'C'))}
+  else if(p.bc==='pic'){
+    e.push(...FRAME(46,38,164,116,'C'),{type:'pixels',x:48,y:40,rows:P});
+    e.push(T(6,20,L(BC.pic.title),'Y'),T(21,20,L(J('絵 ','그림 '))+(BC.pic.artist||'Da.D'),'C'));
+    e.push(T(1,24,L(J(BC.month+'月の絵  No.',BC.month+'월의 그림  No.'))+two(BC.pic.no),'C'))}
+  return e}
+
+/* ===== 6. 화면 부품 (헤더·메뉴·리스트·서브페이지·키보드·시계·부팅·푸터) ===== */
+const two=n=>String(n).padStart(2,'0');
+const BOX=['R','B'];
+/* 2열 메뉴: 오른쪽 열은 왼쪽 열의 가장 긴 이름이 끝난 뒤 1칸 띄워 시작 (최소 15칸, 오른쪽 이름이 화면 안에 들어가는 한도까지) */
+function menuRightX(p){const w=f=>Math.max(0,...(p.menu||[]).filter((m,i)=>f(i)).map(m=>strCols(L(m.label))));return Math.max(15,Math.min(5+w(i=>!(i&1)),27-w(i=>i&1)))}
+const menuPos=(p,i)=>({bx:(i&1)?menuRightX(p):1,y:(p.menuY||6)+(i>>1)*(p.menuDy||4)});
+const listY=i=>6+i*2;
+const KB=[["1234567890","qwertyuiop","asdfghjkl-","zxcvbnm_.@"],["!#$%&*+=?/","()[]{}<>:;","~^|'\"`,  ","        "]];
+const KBS=[J('Aa','Aa'),J('記号','기호'),J('空白','공백'),J('削除','삭제'),J('接続','연결')];
+const kbKey=(r,c)=>{if(r<4){let ch=KB[st.kb.sym?1:0][r][c]||' ';if(st.kb.shift&&!st.kb.sym)ch=ch.toUpperCase();return{x:1+c*3,y:11+r*3,w:2,ch}}return{x:1+c*6,y:23,w:5,s:c}};
+function bigText(s,x,y,color){const cells=[];let cx=x;for(const ch of s){if(ch===':'){if(st.blink)cells.push([cx,y+1],[cx,y+3]);cx+=2;continue}
+  BIG[ch].forEach((r,yy)=>[...r].forEach((b,xx)=>{if(b==='1')cells.push([cx+xx,y+yy])}));cx+=4}return[{type:'bigO',cells,color}]}
+/* 페이지가 속한 주제 이름 (메뉴 이름). 100은 メニュー */
+function topicOf(p){let q=p,g=0;while(q&&q.parent&&g++<8)q=byNo(q.parent);if(!q)return'';if(q.page===100)return L(SYS.menu);
+  const m=(byNo(100).menu||[]).find(x=>x.to===q.page);return m?L(m.label):L(q.title)}
+const colsOf=s=>[...s].reduce((a,ch)=>a+glyph(ch).w/8,0);
+function header(p){
+  const d=new Date();
+  const num=st.entry?('P'+st.entry.d.map((v,i)=>v!=null?v:(i===st.entry.i&&!st.blink?' ':'-')).join('')):st.miss?'P'+String(st.miss).padStart(3,'0'):'P'+p.page;
+  const nt=st.note&&Date.now()<st.note.until?st.note.text:null;
+  const sig=st.wifi.ok?["......W.","......W.","....W.W.","....W.W.","..W.W.W.","..W.W.W.","W.W.W.W.","W.W.W.W."]:["W.....W.",".W...W..","..W.W...","...W....","..W.W...",".W...W..","W.....W.","........"];
+  return[{type:'rect',x:0,y:2,w:32,h:2,color:'B'},{type:'text',x:0,dx:4,y:2,text:num,color:'Y'},st.miss?T(5,2,L(J('ページなし','페이지 없음')),'Y'):nt?T(5,2,nt,'Y'):T(5,2,topicOf(p),'W'),
+    T(18,2,`${d.getMonth()+1}/${two(d.getDate())}`,'Y'),T(24,2,`${two(d.getHours())}:${two(d.getMinutes())}`,'W'),{type:'pixels',x:233,y:20,rows:sig},
+    ...(MUS.now?[{type:'pixels',x:243,y:20,rows:['....YYY.','....Y.YY','....Y...','....Y...','..YYY...','.YYYY...','.YYY....','........']}]:[])];
+}
+function footer(p,els){
+  if(p.page===100)return;
+  if(p.parent){els.push(T(1,26,L(J('B 戻る','B 뒤로')),'W'),T(15,26,L(SYS.menu),'Y'));return}
+  const s=sorted(),i=s.indexOf(p.page);if(i<0)return;const nm=n=>topicOf(byNo(n)),pv='←'+nm(s[(i-1+s.length)%s.length]),nx=nm(s[(i+1)%s.length])+'→';
+  els.push(T(1,26,pv,'R'),T(31-colsOf(nx),26,nx,'Y'));
+  /* A:번호는 이전·다음 주제 이름 사이 빈칸 가운데에. 1칸씩 띄울 자리가 없으면 생략(본문 안내 문구가 대신함) */
+  /* 「A:번호」 = 지금 A를 누르면 열리는 페이지. 목록에 커서가 있으면 그 줄이 여는 페이지, 아니면 화면의 link. 페이지가 아닌 동작(곡 재생 등)이면 표시 안 함 */
+  const sel=st.sel[p.page]|0;let tgt=null;
+  if(p.menu){if(st.act[p.page]){const m=p.menu[sel];tgt=m?(m.to||(m.fortune!=null?651:null)):null}}
+  else{const lst=getList(p);if(lst&&(!p.gated||st.act[p.page])){const m=lst[sel];tgt=m&&m.to||null}else tgt=p.link||null}
+  if(tgt&&byNo(tgt)){const lb='A:'+tgt,g0=2+colsOf(pv),g1=30-colsOf(nx),w=colsOf(lb);if(g1-g0>=w)els.push(T(g0+((g1-g0-w)>>1),26,lb,'W'))}
+}
+function bootPage(){
+  const t=Math.min(1,(Date.now()-st.boot)/2600),els=[];
+  els.push({type:'pixels',x:116,y:48,rows:tv});
+  const t1=L(SYS.boot1);els.push(T(16-strCols(t1)/2|0,10,t1,'Y'),T(10,13,'FC TELETEXT','W'));
+  els.push({type:'rect',x:6,y:18,w:20,h:1,color:'K'},{type:'rect',x:6,y:18,w:Math.max(1,Math.round(20*t)),h:1,color:'G'});
+  els.push({type:'pixels',x:47,y:143,rows:[ 'W'.repeat(162) ]},{type:'pixels',x:47,y:152,rows:['W'.repeat(162)]});
+  const s=L(t<1?SYS.boot2:SYS.boot3);els.push(T(16-strCols(s)/2|0,21,s,t<1?'C':'G'));
+  return{page:0,title:'boot',elements:els,_boot:true};
+}
+function boardEntries(){const e=[{write:true,y:4}];st.board[st.lang].slice(0,8).forEach((m,i)=>e.push({m,y:7+i*2}));return e}
+function alarmPage(){const a=st.alarm,d=new Date(),els=[],R=reg(0),key=st.reg[st.lang][0],w=wx(key,0);
+  els.push({type:'rect',x:0,y:2,w:32,h:2,color:'R'},T(1,2,L(a.mode==='jiho'?J('時報','시보'):J('アラーム','알람')),'W'),T(25,2,two(d.getHours())+':'+two(d.getMinutes()),'W'));
+  els.push(T(1,17,L(J('テレ子','텔레코')),'Y'));
+  const jh=a.mode==='jiho',bb=jh?103:175;
+  els.push({type:'pixels',x:60,y:40,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:bb,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:40,rows:Array(bb-39).fill('W')},{type:'pixels',x:249,y:40,rows:Array(bb-39).fill('W')},
+    {type:'pixels',x:52,y:60,rows:['.......W','.....WW.','...WW...','.WW.....','...WW...','.....WW.','.......W']});
+  const lines=[];
+  if(a.mode==='jiho')lines.push([L(J(`${d.getHours()}時をお知らせします`,`${d.getHours()}시를 알려 드립니다`)),'Y'],['',''],[L(R.short)+'　'+L(WXN[w.k])+' '+w.t+'℃','W']);
+  else{lines.push([L(J(`${d.getHours()}時${two(d.getMinutes())}分です！`,`${d.getHours()}시 ${two(d.getMinutes())}분이에요!`)),'Y'],[L(J('おはようございます','좋은 아침이에요')),'W'],['','']);
+    if(gbDay(d.getDay()).length)lines.push([L(J('きょうは','오늘은 '))+gbDay(d.getDay()).map(t=>GBS[st.lang][t]).join('・')+L(J('の日','의 날')),'G']);
+    lines.push([L(R.short)+'　'+L(WXN[w.k])+' '+w.t+'℃','W']);if(w.pop>=50)lines.push([L(J('傘を忘れずにね','우산 챙기세요')),'C']);
+    const l0=LINES[st.lines[st.lang][0]];if(l0&&l0.c==='ja')lines.push([l0.name+(l0.late?' 遅れ'+l0.late+'分':' 平常運転'),l0.late?'R':'G']);}
+  lines.slice(0,6).forEach(([t,c],i)=>{if(t)els.push(T(9,6+i*(jh?1.5:2)|0,t.slice(0,11),c))});
+  /* 시보: 말풍선 아래에 화면 조정 그림 (문자방송 8색, 8px 칸 단위) */
+  if(jh){const X=8,W=23,bars='WYCGMRB',low='BKMKCKW';
+    els.push({type:'rect',x:X,y:14,w:W,h:1,color:'K'},{type:'rect',x:X,y:20,w:W,h:1,color:'K'});
+    for(let i=0;i<W;i++)if(!(i&1))els.push({type:'rect',x:X+i,y:14,w:1,h:1,color:'W'},{type:'rect',x:X+i+((i>>1)&1?0:0),y:20,w:1,h:1,color:'W'});
+    [...bars].forEach((c,i)=>els.push({type:'rect',x:X+1+i*3,y:15,w:3,h:4,color:c}));
+    [...low].forEach((c,i)=>els.push({type:'rect',x:X+1+i*3,y:19,w:3,h:1,color:c}));
+    els.push({type:'rect',x:X,y:15,w:1,h:5,color:'W'},{type:'rect',x:X+W-1,y:15,w:1,h:5,color:'W'});
+    els.push({type:'rect',x:X+8,y:16,w:7,h:2,color:'K'},T(X+9,16,two(d.getHours())+':00','W'))}
+  els.push(T(1,24,L(a.mode==='jiho'?J('ボタンで閉じる','버튼을 누르면 닫힘'):J('Aで止める　Bで5分後','A로 끄기  B로 5분 뒤')),'G'));
+  return{page:0,title:'alarm',elements:els,_alarm:true}}
+function systemElements(p){
+  if(p._boot||p._alarm)return[];
+  const els=header(p),d=new Date(),c16=t=>16-(strCols(t)>>1);
+  const list=getList(p);
+  if(p.menu){
+    if(!p.noTitle&&L(p.title)!==topicOf(p))els.push(T(1,4,L(p.title),'Y'));
+    p.menu.slice(0,14).forEach((m,i)=>{const{bx,y}=menuPos(p,i);
+      els.push({type:'rect',x:bx+1,y,w:2,h:2,color:BOX[((i>>1)+i)&1]},{type:'text',x:bx+1,dx:i<9?4:0,y,text:String(i+1),color:'W'},T(bx+4,y,L(m.label),'W'))});
+    if(p.page!==100)els.push(T(1,24,L(st.act[p.page]?J('Bで選択をやめる','B로 선택 해제'):J('Aで選ぶ','A로 선택')),'G'));
+    else if(p.menu.length<=8){els.push(T(1,22,L(SYS.hint),'G'));const m=p.menu[st.sel[p.page]|0];if(m&&m.to)els.push(T(2,24,'P'+m.to,'C'),T(8,24,L((byNo(m.to)||{}).title),'C'))}
+    footer(p,els);
+  }else if(list){
+    const win=st.top[p.page]|0,ttl=p.areaPick!=null?L(p.title)+'　'+(JMA_PREFS[st.wxp|0]||JMA_PREFS[0])[0]:p.linePick?(OPS[st.lang].find(o=>o[0]===st.op)||['',''])[1]:p.newsList?L(p.title)+'　'+NEWS[st.lang][st.ncat|0][0]:L(p.title);
+    if(!p.noTitle&&ttl!==topicOf(p))els.push(T(1,4,ttl,'Y'));if(win>0)els.push(T(30,4,'▲','C'));if(win+8<list.length)els.push(T(30,22,'▼','C'));
+    const lx=p.listX||4,ly=i=>(p.listY0||6)+i*2;
+    list.slice(win,win+8).forEach((m,i)=>{els.push(T(lx,ly(i),L(m.label),'W'));
+      let r=m.right==='$wifi'?(st.wifi.ok?st.wifi.ssid:L(SYS.off)):m.right==='$r1'?reg(0).short:m.right==='$r2'?reg(1).short:m.right==='$lang'?(st.lang==='ja'?'日本語':'한국어'):m.right==='$idle'?(st.idleMin?st.idleMin+L(J('分','분')):'OFF'):m.right==='$alarm'?(st.alarmSet.on?two(st.alarmSet.h)+':'+two(st.alarmSet.m):'OFF'):L(m.right);
+      if(m.mark!=null)r=m.mark?'●':(m.markOff?'○':'');if(r)els.push(T(30-strCols(r),ly(i),r,m.rcol||(m.mark===false?'W':'C')))});
+    if(p.alarmEdit){const a=st.alarmSet;els.push(...bigText(two(a.h)+':'+two(a.m),11,6,a.on?'C':'B'),
+      {type:'pixels',x:60,y:92,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:115,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:92,rows:Array(24).fill('W')},{type:'pixels',x:249,y:92,rows:Array(24).fill('W')},
+      {type:'pixels',x:52,y:100,rows:['.......W','.....WW.','...WW...','.WW.....','...WW...','.....WW.','.......W']},
+      T(9,12,L(!st.act[p.page]?J('Aボタンで設定してね','A 버튼으로 설정해 줘'):a.on?J(`${a.h}時${a.m?two(a.m)+'分':''}に起こすね！`,`${a.h}시${a.m?' '+two(a.m)+'분':''}에 깨워 줄게!`):J('アラームはお休み中だよ','알람은 쉬는 중이야')),'Y'))}
+    const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで再生／停止','↑↓ 선택  A 재생/정지'):p.boardWrite?J('←→で差出人　Aで書く','←→ 보낸 사람  A 쓰기'):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):SYS.lhint;
+    if(p.music){const n=MUS.now,mt=songMeters()||Array(7).fill(0),s=n&&SONGS[n.i];
+      els.push(T(1,4,n?'♪ '+L(s.title):L(J('停止中','정지')),n?'Y':'B'));
+      const X=i=>44+i*24+(i>=4?8:0);els.push(T(X(0)/8|0,6,'2A03','G'),T(X(4)/8|0,6,'VRC6','M'));
+      MCH.forEach(([nm],i)=>{const on=i<4||!s||s.vrc6,col=i<4?'G':'M',v=on?mt[i]:0,rows=[];
+        for(let y=0;y<47;y++){const k=Math.floor((46-y)/3),seg=(46-y)%3<2;rows.push(seg&&k<v?col.repeat(12):(seg&&on?'.'.repeat(12):'.'.repeat(12)))}
+        els.push({type:'pixels',x:X(i)+2,y:66,rows},{type:'text',x:0,dx:X(i)+0,y:14,text:nm,color:on?col:'B'})})}
+    if(!p.alarmEdit)els.push(T(1,22,L(hint),'G'));if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));footer(p,els);
+  }else if(p.keyboard){
+    els.push(T(1,4,L(SYS.kbTitle),'Y'),T(1,6,'SSID','C'),T(7,6,st.wifi.ssid||'-','W'),T(1,8,L(SYS.pw),'C'));
+    const tx=st.kb.text,shown=tx.length?'*'.repeat(Math.max(0,tx.length-1))+tx.slice(-1):'';
+    els.push(T(12,8,(shown+(st.blink?'_':' ')).slice(-19),'W'));
+    for(let r=0;r<4;r++)for(let c=0;c<10;c++){const k=kbKey(r,c);if(k.ch.trim())els.push({type:'text',x:k.x,dx:4,y:k.y,text:k.ch,color:'W'})}
+    KBS.forEach((s,i)=>{const k=kbKey(4,i),t=L(s);els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:i===4?'G':'Y'})});
+    els.push(T(1,26,L(SYS.kbHint),'G'));
+  }else if(p.clock){
+    els.length=0;const R=reg(0),loc=R.name,V=[[2,12,20,7],[10,2,20,4],[6,16,2,10],[14,6,2,7]][st.shiftOn?Math.floor(st.shift/4)%4:0],[yc,yw,yi,xc]=V;
+    els.push(T(c16(loc),yc,loc,'Y'),...bigText(`${two(d.getHours())}:${two(d.getMinutes())}`,xc,yc+2,'C'));
+    const ds=st.lang==='ko'?`${d.getMonth()+1}월 ${d.getDate()}일 (${L(SYS.wk)[d.getDay()]})`:`${d.getMonth()+1}月${d.getDate()}日（${L(SYS.wk)[d.getDay()]}）`;
+    const gl=gbDay(d.getDay()),gw=gl.reduce((a,t)=>a+strCols(GBS[st.lang][t])+1,0),tw=strCols(ds)+(gl.length?1+gw:0),x0=16-(tw>>1);
+    els.push(T(x0,yc+8,ds,'W'));{let gx=x0+strCols(ds)+2;gl.forEach(t=>{els.push(T(gx,yc+8,GBS[st.lang][t],GBC[t]));gx+=strCols(GBS[st.lang][t])+1})}
+    const late=d.getHours()>=18,key=st.reg[st.lang][0];
+    const WP=[[SYS.now,wx(key,0)],[late?SYS.night:SYS.eve,wx(key,late?2:1)],[SYS.tom,wx(key,3)]];
+    /* 패널 폭: 칸마다 자기 내용에 맞춰 정하고(최소 77px), 막대 양옆 1px 여유. 3칸 전체를 화면 가운데에 */
+    const pwOf=w=>19+strCols(L(WXN[w.k]))*8,WD=WP.map(([,w])=>Math.max(77,pwOf(w))),tot=WD.reduce((a,b)=>a+b,0)+6,s0=(256-tot)>>1;
+    WP.forEach(([lbx,w],i)=>{const Wd=WD[i],sx=s0+WD.slice(0,i).reduce((a,b)=>a+b,0)+i*3,tx=(t,y,c)=>({type:'text',x:0,dx:sx+((Wd-strCols(t)*8)>>1),y,text:t,color:c});
+      const lb=L(lbx),cond=L(WXN[w.k]),pw=pwOf(w),px0=sx+((Wd-pw)>>1);
+      els.push(tx(lb,yw,'C'),{type:'pixels',x:px0,y:(yw+2)*8,rows:ICON[w.k]},{type:'text',x:0,dx:px0+19,y:yw+2,text:cond,color:'W'});
+      if(i===2){const a=w.t+'℃',b=w.lo+'℃',ww=(strCols(a)+1+strCols(b))*8,q=sx+((Wd-ww)>>1);els.push({type:'text',x:0,dx:q,y:yw+4,text:a,color:'R'},{type:'text',x:0,dx:q+strCols(a)*8,y:yw+4,text:'/',color:'W'},{type:'text',x:0,dx:q+(strCols(a)+1)*8,y:yw+4,text:b,color:'C'})}
+      else els.push(tx(w.t+'℃',yw+4,'Y'));
+      const rp=L(SYS.rainp)+w.pop+'%';els.push(tx(rp,yw+6,'G'));
+      if(i)els.push({type:'pixels',x:sx-2,y:yw*8,rows:Array(56).fill('B')})});
+    {const S=STA[st.lang],sta=S.stations[st.sta[st.lang]],dp=S.dirs[0][1][0],t=st.lang==='ja'?`${sta}→${dp[2]} ${dp[0]}分後`:`${sta} → ${dp[2]} ${dp[0]}분 후`;
+     els.push({type:'rect',x:1,y:yi,w:1,h:2,color:LINES[S.line].col},T(3,yi,t,'W'))}
+    {const m=st.board[st.lang][0];if(m)els.push({type:'pixels',x:8,y:(yi+2)*8+4,rows:ENV.map(r=>r.replace(/W/g,'M'))},T(3,yi+2,m.text+' - '+m.from,'W'))}
+  }else if(p.weather){
+    const k1=st.reg[st.lang][0],wk=L(SYS.wk);
+    els.push(T(1,4,L(SYS.week)+'　'+reg(0).short,'Y'));
+    const days=[...Array(7).keys()].map(i=>{const dd=new Date(d.getTime()+i*864e5),w=wx(k1,3+i);return[String(dd.getDate()),'日月火水木金土'[dd.getDay()],w.k,w.t,w.lo,w.pop]});
+    els.push({type:'week',x:2,y:6,days});
+    /* 표 읽는 법: 숫자 색 = 줄의 뜻 (빨강 최고기온, 하늘 최저기온, 초록 강수확률) */
+    els.push(T(2,19,L(J('最高気温','최고기온')),'R'),T(12,19,L(J('最低気温','최저기온')),'C'),T(22,19,L(J('降水確率','강수확률')),'G'));
+    /* 아래 띠: 같은 지역의 지금 (실기: 아메다스 기온 + 지금 시간대 강수확률) */
+    const w2=wx(k1,0);
+    els.push({type:'rect',x:0,y:21,w:32,h:2,color:'B'},T(1,21,L(J('いまの天気','지금 날씨')),'W'),{type:'pixels',x:104,y:168,rows:ICON[w2.k]},T(16,21,w2.t+'℃','Y'),T(22,21,L(SYS.rainp)+w2.pop+'%','C'));
+    els.push(T(1,24,L(SRC.wx),'G'));footer(p,els);
+  }else if(p.traffic){
+    if((st.tsub|0)===0){
+      els.push(T(1,4,L(p.title),'Y'),T(27,4,'1/2','Y'));
+      st.lines[st.lang].slice(0,6).forEach((k,i)=>{const ln=LINES[k],y=7+i*2;if(!ln)return;
+        els.push({type:'rect',x:1,y,w:1,h:2,color:ln.col},T(3,y,ln.name,'W'));
+        if(ln.c==='ja'){if(!ln.late)els.push(T(22,y,'平常運転','G'));else els.push(T(22,y,'遅れ','R'),T(26,y,ln.late+'分','R'))}
+        else els.push(T(10,y,ln.sta,'C'),T(22,y,ln.min?ln.min+'분 후':'곧 도착',ln.min?'W':'Y'))});
+    }else{
+      const S=STA[st.lang],ln=LINES[S.line],sta=S.stations[st.sta[st.lang]];
+      els.push(T(1,4,L(J('次の電車','다음 열차'))+'　'+sta,'Y'),T(27,4,'2/2','Y'),{type:'rect',x:1,y:6,w:1,h:2,color:ln.col},T(3,6,ln.name,'W'));
+      S.dirs.forEach(([dn,deps],di)=>{const y0=9+di*6;els.push(T(1,y0,dn,'C'));
+        deps.forEach(([off,kind,dest],j)=>{const y=y0+2+j*2,t=new Date(d.getTime()+off*6e4);
+          els.push(T(2,y,two(t.getHours())+':'+two(t.getMinutes()),'W'));if(kind)els.push(T(8,y,kind,kind==='急行'?'R':'G'));
+          els.push(T(kind?13:8,y,dest+(st.lang==='ja'?'行':'행'),'W'),T(off<10?25:24,y,st.lang==='ja'?off+'分後':off+'분 후','Y'))})});
+    }
+    els.push(T(1,22,L(J('↑↓で切替　Aで設定','↑↓로 전환  A로 설정')),'G'),T(1,24,L(SRC.jt),'G'));footer(p,els);
+  }else if(p.board){
+    els.push(T(25,4,L(p.title),'Y'));
+    els.push({type:'pixels',x:6,y:46,rows:Array(2).fill('Y'.repeat(244))},{type:'pixels',x:6,y:186,rows:Array(2).fill('Y'.repeat(244))},
+      {type:'pixels',x:6,y:46,rows:Array(142).fill('YY')},{type:'pixels',x:248,y:46,rows:Array(142).fill('YY')});
+    boardEntries().forEach(e=>{if(e.write)els.push(T(2,e.y,L(J('＋ 新しく書く','＋ 새로 쓰기')),'C'));
+      else els.push(T(2,e.y,e.m.text,'W'),T(2+strCols(e.m.text),e.y,' - '+e.m.from,'Y'))});
+    els.push(T(1,24,L(J('↑↓で選び　Aで決定','↑↓ 선택  A로 결정')),'G'));footer(p,els);
+  }else if(p.status){
+    els.push(T(1,4,L(p.title),'Y'),T(1,6,'Wi-Fi','C'),T(8,6,st.wifi.ok?st.wifi.ssid:L(SYS.off),'W'),
+      T(1,8,L(J('電波','신호')),'C'),{type:'pixels',x:64,y:68,rows:["......WW","......WW","...WW.WW","...WW.WW","WW.WW.WW","WW.WW.WW"]},T(12,8,'-58dBm','W'),
+      T(1,11,L(J('最終受信','마지막 수신')),'C'));
+    [[J('天気','날씨'),12],[J('交通','교통'),2],[J('地震','지진'),35],[J('放送局','방송국'),95]].forEach(([lb,ago],i)=>{const t=new Date(d.getTime()-ago*6e4),y=13+i*2;
+      els.push(T(2,y,L(lb),'W'),T(14,y,two(t.getHours())+':'+two(t.getMinutes()),'C'),T(22,y,'OK','G'))});
+    els.push(T(1,24,L(J('保存領域　132KB／1024KB','저장 공간  132KB/1024KB')),'G'));footer(p,els);
+  }else if(p.garbage){
+    const wd=d.getDay(),S2=GBS[st.lang],T2=GBT[st.lang],wk=L(SYS.wk);
+    els.push(T(1,4,L(p.title)+'　'+reg(0).short,'Y'));
+    /* 요일표: 두 줄(월화수 / 목금토일), 칸마다 요일과 그 아래 최대 2종류. 오늘 요일 위에 깜빡이는 ▼ */
+    GB_WEEK.forEach((row,ri)=>row.forEach((i,ci)=>{const{x,y}=gbCell(ri,ci);
+      if(i===wd){const X0=x*8+1,X1=(x+7)*8-2,Y0=y*8-3,Y1=(y+6)*8+2;
+        els.push({type:'pixels',x:X0,y:Y0,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y1,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y0,rows:Array(Y1-Y0+1).fill('W')},{type:'pixels',x:X1,y:Y0,rows:Array(Y1-Y0+1).fill('W')})}
+      els.push({type:'text',x:0,dx:x*8+20,y,text:wk[i],color:i===0?'R':i===6?'B':'W'});
+      if(!gbDay(i).length)els.push({type:'text',x:0,dx:x*8+20,y:y+2,text:'―',color:'W'});
+      gbDay(i).forEach((t,j)=>{const n=S2[t];els.push({type:'text',x:0,dx:x*8+((56-strCols(n)*8)>>1),y:y+2+j*2,text:n,color:GBC[t]})})}));
+    els.push(T(1,22,L(J('収集日の設定はA','배출 요일 설정은 A')),'G'),T(1,24,L(SRC.gb),'G'));footer(p,els);
+  }else if(p.newsArt){
+    const cat=NEWS[st.lang][st.ncat|0],h=(cat[1][st.nart|0])||['',''];
+    els.push(T(1,4,cat[0],'C'),T(1,6,h[0],'Y'),{type:'para',x:1,y:9,w:30,color:'W',text:h[1]},T(1,24,L(SRC.news),'G'));footer(p,els);
+  }else if(p.standings){
+    const lg=LEAGUES[st.league]||LEAGUES[leagueKeys()[0]],per=7,np=Math.ceil(lg.rows.length/per),pg=Math.min(st.spg|0,np-1);
+    els.push(T(1,4,lg.name,'Y'));if(np>1)els.push(T(27,4,`${pg+1}/${np}`,'Y'));
+    const fx=[16,21,26],ra=(t,x,y,c)=>els.push(T(x+4-strCols(String(t)),y,String(t),c));
+    els.push(T(4,6,L(J('チーム','팀')),'C'));lg.cols.forEach((c,i)=>ra(c,fx[i],6,'C'));
+    lg.rows.slice(pg*per,pg*per+per).forEach((r,i)=>{const y=8+i*2,rk=pg*per+i+1;ra(rk,-2,y,rk===1?'Y':'W');els.push(T(4,y,r[0],'W'));r.slice(1).forEach((v,j)=>ra(v,fx[j],y,'W'))});
+    if(lg.note)els.push(T(1,22,lg.note,'G'));else if(np>1)els.push(T(1,22,L(SYS.sub),'G'));
+    els.push(T(1,24,L(SRC.sp),'G'));footer(p,els);
+  }else if(p.fortune){
+    const f=fortune(st.fsign|0),sg=L(SIGNS[st.fsign|0]);
+    els.push(T(1,4,L(p.title)+'　'+sg,'Y'),T(2,7,st.lang==='ko'?`${f.rank}위`:`第${f.rank}位`,f.rank<=3?'Y':'W'),T(10,7,'/ 12','W'));
+    const star=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+    [[J('総合','종합'),'Y'],[J('恋愛','연애'),'M'],[J('仕事','일'),'G'],[J('金運','금전운'),'Y']].forEach(([lb,c],i)=>els.push(T(2,10+i*2,L(lb),'C'),T(10,10+i*2,star(f.stars[i]),c)));
+    els.push(T(2,19,L(J('ラッキーカラー','행운의 색')),'C'),T(20,19,L(f.color[1]),f.color[0]),T(2,21,L(J('ラッキーアイテム','행운의 물건')),'C'),T(20,21,L(f.item),'W'),
+      T(2,23,L(f.msg),'G'));footer(p,els);
+  }else{
+    const n=p.subs?p.subs.length:0;
+    if(!p.noTitle&&!contentElements(p).some(e=>e.y===4)&&L(p.title)!==topicOf(p))els.push(T(1,4,L(p.title),'Y'));if(n)els.push(T(27,4,`${(st.sub[p.page]|0)+1}/${n}`,'Y'),T(1,22,L(SYS.sub),'G'));
+    if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));
+    footer(p,els);
+  }
+  if(st.msg&&!p.clock){const my=p.keyboard?26:24;els.push({type:'rect',x:0,y:my,w:32,h:2,color:'K'},T(1,my,st.msg,'Y'))}
+  return els;
+}
+function chime(mode){try{const ac=new(window.AudioContext||window.webkitAudioContext)(),seq=mode==='save'?[[1319,0,.06],[1760,.08,.1]]:mode==='jiho'?[[440,0,.12],[440,1,.12],[440,2,.12],[880,3,1.2]]:[[988,0,.1],[784,.15,.1],[988,.3,.1],[784,.45,.1],[1175,.7,.35]];
+  seq.forEach(([f,t,l])=>{const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.05,ac.currentTime+t);g.gain.setValueAtTime(0,ac.currentTime+t+l);o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+l+.02)})}catch(e){}}
+function fireAlarm(mode){st.boot=null;st.alarm={mode,t0:Date.now()};st.last=Date.now();/* 알람·시보가 울리면 듣던 곡을 잠시 멈추고, 끄면 그 자리부터 다시 */
+  if(MUS.now&&MUS.now.from!=='alarm'){const n=MUS.now,s=SONGS[n.i],el=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;MUS.resume={i:n.i,off:s.loop?el%renderSong(s).sec:el};stopSong()}
+  const sn=st.alarmSet.snd|0;if(mode==='alarm'&&sn)playSong(sn-1,{from:'alarm'});else if(st.snd!==1||mode)chime(mode);rebuild();
+  if(mode==='jiho')setTimeout(()=>{if(st.alarm&&st.alarm.mode==='jiho'){st.alarm=null;resumeSong();rebuild()}},6000)}
+function resumeSong(){const r=MUS.resume;MUS.resume=null;if(r&&!MUS.now&&r.off<renderSong(SONGS[r.i]).sec)playSong(r.i,{off:r.off})}
+let msgT=0;function say(t,ms=2500){st.msg=t;rebuild();clearTimeout(msgT);msgT=setTimeout(()=>{st.msg=null;rebuild()},ms)}
+function contentElements(p){if(p.subs)return p.subs[st.sub[p.page]|0]||[];if(p.bc)return bcElements(p);if(p.quake||p.quakeList)return quakeElements(p);return p.elements||[]}
+
+/* ===== 7. 줄바꿈 규칙 (조판기와 같은 규칙) ===== */
+const NOSTART=new Set('、。，．,.）)」』】〕！？!?ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ・：；');
+function wrap(text,w,lang){
+  const lines=[];let line=[],wd=0;const flush=()=>{lines.push(line.join(''));line=[];wd=0};
+  if(lang==='ko'){
+    for(const word of text.split(/(\s+)/)){if(!word)continue;const ww=strCols(word);
+      if(/^\s+$/.test(word)){if(wd&&wd+1<=w){line.push(' ');wd+=1}continue}
+      if(wd+ww>w&&wd){while(line[line.length-1]===' ')line.pop();flush()}
+      if(ww>w){for(const c of word){if(wd+cols(c)>w)flush();line.push(c);wd+=cols(c)}}else{line.push(...word);wd+=ww}}
+  }else{
+    for(const c of text){const cw=cols(c);
+      if(wd+cw>w){if(NOSTART.has(c)&&line.length>1){const last=line.pop();flush();line.push(last);wd=cols(last)}else flush()}
+      line.push(c);wd+=cw}
+  }
+  if(line.length)flush();return lines;
+}
+
+/* ===== 8. 래스터화 (논리 화면, 문자방송 색 번호) ===== */
+const W=256,H=240;
+function drawText(put,x0,y0,dx,s,c,b,dy=0,sc=1){let cx=x0,cy=y0;for(const ch of s){if(ch==='\n'){cx=x0;cy+=2;continue}
+  const g=glyph(ch);for(let y=0;y<16;y++)for(let x=0;x<g.w;x++){const on=gbit(g,x,y);if(!on&&b==null)continue;for(let a=0;a<sc;a++)for(let q=0;q<sc;q++){const px=cx*8*sc+x*sc+a+dx,py=cy*8+y*sc+q+dy;if(on)put(px,py,c);else put(px,py,b)}}cx+=g.w/8}}
+function raster(p){
+  const bg=colorOf(p.bg??'K'),Lb=new Uint8Array(W*H).fill(bg);
+  const put=(x,y,c)=>{if(x>=0&&y>=0&&x<W&&y<H)Lb[y*W+x]=c};
+  for(const e of st.print?printOverlay():[...contentElements(p),...systemElements(p)]){
+    if(e.type==='rect'){const c=colorOf(e.color);for(let y=e.y*8;y<(e.y+e.h)*8;y++)for(let x=e.x*8;x<(e.x+e.w)*8;x++)put(x,y,c)}
+    else if(e.type==='text'){const tx=L(e.text);drawText(put,e.x,e.py!=null?0:e.y,e.dx|0,tx,colorOf(e.color),e.bg!=null?colorOf(e.bg):null,e.py|0,e.sc||1)}
+    else if(e.type==='para')wrap(L(e.text),e.w||30,st.lang).forEach((ln,i)=>drawText(put,e.x,e.y+i*2,0,ln,colorOf(e.color),null));
+    else if(e.type==='bigO'){const c=colorOf(e.color),has=new Set(e.cells.map(([a,b])=>a+','+b)),h=(a,b)=>has.has(a+','+b);
+      for(const[cx,cy]of e.cells){const x0=cx*8,y0=cy*8;for(let i=0;i<8;i++)for(let j=0;j<2;j++){
+        if(!h(cx,cy-1))put(x0+i,y0+j,c);if(!h(cx,cy+1))put(x0+i,y0+7-j,c);if(!h(cx-1,cy))put(x0+j,y0+i,c);if(!h(cx+1,cy))put(x0+7-j,y0+i,c)}
+        for(const[dx,dy]of[[-1,-1],[1,-1],[-1,1],[1,1]])if(h(cx+dx,cy)&&h(cx,cy+dy)&&!h(cx+dx,cy+dy))for(let i=0;i<2;i++)for(let j=0;j<2;j++)put(x0+(dx<0?i:7-i),y0+(dy<0?j:7-j),c)}}
+    else if(e.type==='pixels')e.rows.forEach((r,y)=>{for(let x=0;x<r.length;x++){const k=r[x];if(CI[k]!=null)put(e.x+x,e.y+y,CI[k])}});
+    else if(e.type==='paint')for(const y in e.rows){const r=e.rows[y];for(let x=0;x<r.length;x++){const k=r[x];if(CI[k]!=null)put(x,+y,CI[k])}}
+    else if(e.type==='week'){const wk=L(SYS.wk);e.days.forEach((d,i)=>{const x=e.x+i*4;
+      drawText(put,x+1,e.y,0,d[0],7,null);const wd=st.lang==='ko'?wk['日月火水木金土'.indexOf(d[1])]:d[1];
+      drawText(put,x+1,e.y+2,0,wd,d[1]==='土'?1:d[1]==='日'?2:7,null);
+      ICON[d[2]].forEach((r,y)=>{for(let xx=0;xx<16;xx++){const k=r[xx];if(CI[k]!=null)put(x*8+8+xx,(e.y+4)*8+y,CI[k])}});
+      drawText(put,x+1,e.y+7,0,String(d[3]).padStart(2),2,null);drawText(put,x+1,e.y+9,0,String(d[4]).padStart(2),5,null);drawText(put,x,e.y+11,4,(d[5]+'%').padStart(3),4,null)})}
+    else if(e.type==='bars'){const mn=Math.min(...e.data),mx=Math.max(...e.data),H2=e.h*8,bw=Math.floor(e.w*8/e.data.length);
+      for(let x=e.x*8;x<(e.x+e.w)*8;x++)put(x,(e.y+e.h)*8,7);
+      e.data.forEach((v,i)=>{const hh=Math.max(2,Math.round((v-mn)/(mx-mn||1)*(H2-4))+2),c=colorOf(i&&v<e.data[i-1]?e.down:e.color);
+        for(let y=0;y<hh;y++)for(let x=1;x<bw-1;x++)put(e.x*8+i*bw+x,(e.y+e.h)*8-1-y,c)})}
+  }
+  return{L:Lb,bg};
+}
+function rasterTicker(segs){const gap=4,tw=segs.reduce((n,s)=>n+strCols(s.t)+gap,0)*8,w=Math.ceil((256+tw)/16)*16,Lb=new Uint8Array(w*16);
+  const put=(x,y,c)=>{if(x>=0&&x<w&&y>=0&&y<16)Lb[y*w+x]=c};let cx=32;for(const sg of segs){drawText(put,cx,0,0,sg.t,sg.c,null);cx+=strCols(sg.t)+gap}return{L:Lb,w}}
+
+/* ===== 9. 컴파일러: 논리 화면 → PPU 데이터 ===== */
+const pc=m=>{let n=0;while(m){n+=m&1;m>>=1}return n};
+const LIM={std:256,rainbow:2048};
+function compile(p,mode){
+  const r=raster(p),bg=r.bg,A=mode==='std'?16:8,planes=[{L:r.L,w:W,h:H}];
+  const tl=(st.lines[st.lang]||[]).map(k=>LINES[k]).filter(l=>l&&l.late).map(l=>({t:L(J('◆【交通】','◆[교통] '))+l.name+L(J(' 遅れ',' 지연 '))+l.late+L(J('分','분')),c:6}));const stp=BC.news.status.filter(x=>x.s==='stop').map(x=>({t:L(J('◆【お知らせ】','◆[공지] '))+L(x.n)+L(J(' 停止中',' 정지 중')),c:2}));const segs=p.ticker==='$mix'?[{t:L(J('◆【地震】','◆[지진] '))+L(QUAKE),c:2},...stp,...tl,...(special()&&!st.spRead?[{t:L(J('◆【今日の絵】','◆[오늘의 그림] '))+L(special().name)+'　'+L(special().say)+'　P683',c:5}]:[]),...(st.bcRead?[]:[{t:L(J('◆【放送局だより】第'+BC.issue+'号が届きました　P680','◆[방송국 소식] 제'+BC.issue+'호가 도착했어요  P680')),c:5}]),{t:L(J('◆【ひとこと】','◆[한마디] '))+BC.hito.map(h=>L(h)).join(' '),c:5}]:[{t:L(p.ticker),c:6}];const tk=p.ticker?rasterTicker(segs):null;if(tk)planes.push({L:tk.L,w:tk.w,h:16});
+  planes.forEach(pl=>{pl.aw=pl.w/A;pl.ah=Math.ceil(pl.h/A);pl.masks=new Uint16Array(pl.aw*pl.ah);pl.cnt=[];pl.bad=new Set();
+    for(let y=0;y<pl.h;y++)for(let x=0;x<pl.w;x++){const c=pl.L[y*pl.w+x];if(c!==bg){const a=((y/A)|0)*pl.aw+((x/A)|0);pl.masks[a]|=1<<c;(pl.cnt[a]||(pl.cnt[a]=new Uint32Array(8)))[c]++}}
+    for(let a=0;a<pl.masks.length;a++)if(pc(pl.masks[a])>3){pl.bad.add(a);const o=[...Array(8).keys()].filter(c=>pl.masks[a]>>c&1).sort((i,j)=>pl.cnt[a][j]-pl.cnt[a][i]);pl.masks[a]=o.slice(0,3).reduce((m,c)=>m|1<<c,0)}});
+  const all=planes.flatMap(pl=>[...pl.masks]);
+  const uniq=[...new Set(all)].filter(m=>m).sort((a,b)=>pc(b)-pc(a)),pals=[],mp=new Map();
+  for(const m of uniq){
+    let i=pals.findIndex(q=>(q|m)===q);
+    if(i<0){let best=-1,bc=9;pals.forEach((q,j)=>{const u=pc(q|m);if(u<=3&&u<bc){bc=u;best=j}});i=best;if(i>=0)pals[i]|=m}
+    if(i<0&&pals.length<4){pals.push(m);i=pals.length-1}
+    if(i<0){let bo=-1;pals.forEach((q,j)=>{if(pc(q&m)>bo){bo=pc(q&m);i=j}});mp.set(m,-1-i)}else mp.set(m,i)
+  }
+  const palBad=new Set();
+  planes.forEach((pl,pi)=>{pl.ap=new Uint8Array(pl.masks.length);for(let a=0;a<pl.masks.length;a++){const v=pl.masks[a]?mp.get(pl.masks[a]):0;if(v<0){if(!pi)palBad.add(a);pl.ap[a]=-1-v}else pl.ap[a]=v}});
+  const slots=pals.map(q=>[...Array(8).keys()].filter(c=>q>>c&1));while(slots.length<4)slots.push([]);
+  const palRAM=new Uint8Array(32).fill(TT[bg].nes);
+  slots.forEach((s,i)=>s.forEach((c,j)=>palRAM[i*4+1+j]=TT[c].nes));
+  for(let i=0;i<4;i++)for(let j=slots[i].length;j<3;j++)palRAM[i*4+1+j]=0x0F;
+  palRAM.set([TT[bg].nes,0x28,0x30,0x16, TT[bg].nes,0x30,0x16,0x28],16);
+  if(p._alarm||p.alarmEdit)CHARA_PAL.forEach((pl,i)=>{palRAM[16+i*4]=TT[bg].nes;pl.forEach((c,j)=>palRAM[16+i*4+1+j]=CHARA_NES[c])}); // 스프라이트 팔레트 0: 커서, 1: 속보 라벨
+  const dict=new Map([['0'.repeat(32),0]]),tiles=[new Uint8Array(16)];
+  planes.forEach(pl=>{const tw=pl.w/8,th=pl.h/8;pl.nt=new Uint16Array(tw*th);pl.tp=new Uint8Array(tw*th);
+    for(let ty=0;ty<th;ty++)for(let tx=0;tx<tw;tx++){
+      const a=((ty*8/A)|0)*pl.aw+((tx*8/A)|0),pal=pl.ap[a],s=slots[pal],t=new Uint8Array(16);
+      for(let y=0;y<8;y++)for(let x=0;x<8;x++){const c=pl.L[(ty*8+y)*pl.w+tx*8+x];const v=c===bg?0:s.indexOf(c)+1;if(v&1)t[y]|=0x80>>x;if(v&2)t[y+8]|=0x80>>x}
+      const key=Array.from(t,b=>b.toString(16).padStart(2,'0')).join('');
+      let id=dict.get(key);if(id==null){id=tiles.length;dict.set(key,id);tiles.push(t)}
+      pl.nt[ty*tw+tx]=id;pl.tp[ty*tw+tx]=pal}});
+  const n=tiles.length,lim=LIM[mode],over=new Set(),M=planes[0];
+  const chr=new Uint8Array(Math.min(n,lim)*16);tiles.slice(0,lim).forEach((t,i)=>chr.set(t,i*16));
+  const ntb=new Uint8Array(1024),ext=new Uint8Array(1024);
+  for(let i=0;i<960;i++){const id=M.nt[i];if(id>=lim)over.add(i);ntb[i]=id&255;ext[i]=((id>>8)&63)|(M.tp[i]<<6)}
+  if(mode==='std')for(let ay=0;ay<8;ay++)for(let ax=0;ax<8;ax++){let v=0;
+    for(let q=0;q<4;q++){const qx=ax*2+(q&1),qy=ay*2+(q>>1);if(qy<15)v|=M.ap[qy*16+qx]<<(q*2)}ntb[960+ay*8+ax]=v}
+  const strip=tk?{w:tk.w,nt:planes[1].nt,tp:planes[1].tp,row:26,bad:planes[1].bad.size}:null;
+  return{mode,chr,nt:ntb,ext,palRAM,tiles:n,pals:pals.length,attrBad:M.bad,palBad,over,A,bg,strip,lim};
+}
+
+/* ===== 변환기 연결 (GitHub Actions의 scripts/build/broadcast.mjs가 이 파일을 브라우저로 열어 씀) =====
+   apply: content/broadcast/issue.json + 그림(색 글자 줄) → BC.  raster: 페이지의 논리 화면(색 번호 0~7, 256×240) + 링크 */
+window.FC_EXPORT={
+  apply(ij,picRows,illRows){const I=ij.issue,N=ij.notice,C=ij.chat,P=ij.picture,jk=o=>J(o.ja||'',o.ko||'');
+    BC.issue=I.no;BC.month=I.month;BC.pub=I.issued;BC.hitoUpd=I.updated;BC.hito=[0,1].map(i=>J(I.hitokoto.ja[i]||'',(I.hitokoto.ko||[])[i]||''));
+    BC.newp={681:!!I.new681,682:!!I.new682,683:!!I.new683};
+    const nm=Object.fromEntries(BC.news.status.map(x=>[x.k,x.n]));
+    BC.news.status=N.status.map(x=>({k:x.k,n:nm[x.k]||J(x.k,x.k),s:x.s==='auto'?'ok':x.s}));
+    BC.news.reason=jk(N.reason);BC.news.items=N.items.filter(it=>it.t&&it.t.ja).map(it=>({d:it.d,tag:it.tag,t:jk(it.t)}));
+    BC.news.ver={mine:N.mine||N.latest,latest:N.latest};BC.news.next=jk(N.next);BC.news.date=N.date;
+    BC.chat={title:jk(C.title),date:C.date,body:[0,1,2,3,4,5].map(i=>J(C.body.ja[i]||'',(C.body.ko||[])[i]||'')),rows:illRows||null};
+    BC.pic={title:jk(P.title),no:P.no,artist:P.artist,rows:picRows||BC.pic.rows};BC.overlay=true},
+  raster(no,lang){st.lang=lang;const p=byNo(no),r=raster(p);const list=getList(p)||[];
+    return{W,H,bg:r.bg,L:Array.from(r.L),links:list.filter(m=>m.to).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to}))}},
+  ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
+  colors:()=>TT.map(t=>t.nes)};
+
+/* ===== 10. 스프라이트 (OAM 64개, 패턴 $1000) ===== */
+function tileFrom(rows){const t=new Uint8Array(16);rows.forEach((r,y)=>{for(let x=0;x<8;x++){const v=+r[x]||0;if(v&1)t[y]|=0x80>>x;if(v&2)t[y+8]|=0x80>>x}});return t}
+const SPR_BASE=[tileFrom(["1.......","11......","111.....","1111....","111.....","11......","1.......","........"]),
+  tileFrom(["111111..","1.......","1.......","1.......","1.......","1.......","........","........"])];
+function sprites(p,c){
+  const tiles=SPR_BASE.slice(),oam=new Uint8Array(256).fill(0xFF);let n=0;
+  const add=(x,y,t,at)=>{if(n<64){oam.set([y-1,t,at,x],n*4);n++}};
+  const frame=(x0,y0,x1,y1)=>{add(x0,y0,1,0);add(x1-8,y0,1,0x40);add(x0,y1-8,1,0x80);add(x1-8,y1-8,1,0xC0)};
+  const chara=(cx,cy)=>{const th=CHARA.length/8,tw=CHARA[0].length/8;
+    for(let ty=0;ty<th;ty++)for(let tx=0;tx<tw;tx++){const cs=new Set();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const c=CHARA[ty*8+y][tx*8+x];if(c!=='.')cs.add(c)}
+      if(!cs.size)continue;const pi=CHARA_PAL.findIndex(pl=>[...cs].every(c=>pl.includes(c)));const rows=[];
+      for(let y=0;y<8;y++){let r='';for(let x=0;x<8;x++){const c=CHARA[ty*8+y][tx*8+x];r+=c==='.'?'.':String(CHARA_PAL[pi].indexOf(c)+1)}rows.push(r)}
+      tiles.push(tileFrom(rows));add(cx+tx*8,cy+ty*8,tiles.length-1,pi)}};
+  if(p.quake){const Q=QUAKES[st.lang];if(!tiles.qr){tiles.push(tileFrom(["..333...",".3...3..","3.....3.","3..3..3.","3.....3.",".3...3..","..333...","........"]),tileFrom(["........","........","..111...","..111...","..111...","........","........","........"]))}
+    const tr=tiles.length-2,td=tiles.length-1;
+    if(st.blink){const c=qProj(Q[0].lat,Q[0].lon);add(c.x-3,c.y-3,tr,0)}
+    Q.slice(1,5).forEach(e=>{const c=qProj(e.lat,e.lon);add(c.x-3,c.y-3,td,0)})}
+  if(p._alarm)chara(8,40);
+  if(p.alarmEdit)chara(8,80);
+  if(p.garbage&&st.blink){const wd=new Date().getDay(),ri=GB_WEEK.findIndex(r=>r.includes(wd)),{x,y}=gbCell(ri,GB_WEEK[ri].indexOf(wd));add(x*8+10,y*8+4,0,0);add(x*8+38,y*8+4,0,0x40)}
+  if(!st.entry&&!p._boot&&!p._alarm){
+    if(p.menu&&st.blink&&(p.page===100||st.act[p.page])){const{bx,y}=menuPos(p,st.sel[p.page]|0);add(bx*8,y*8+4,0,0)}
+    if(getList(p)&&!p.menu&&!p.board&&st.blink&&(!p.gated||st.act[p.page]))add(((p.listX||4)-2)*8,((p.listY0||6)+2*((st.sel[p.page]|0)-(st.top[p.page]|0)))*8+4,0,p.alarmEdit?2:0);
+    if(p.board&&st.blink){const e=boardEntries(),i=Math.min(st.sel[700]|0,e.length-1);add(0,e[i].y*8+4,0,0)}
+    if(p.keyboard){const k=kbKey(st.kb.r,st.kb.c);frame(k.x*8-3,k.y*8-2,(k.x+k.w)*8+3,k.y*8+18)}
+  }
+  return{tiles,oam,count:n};
+}
+
+/* ===== 11. PPU 렌더러: 바이너리 데이터만 읽어서 그림 ===== */
+function ppu(c,spr,scroll){
+  const out=new Uint8Array(W*H),tiles=c.chr.length/16;
+  const px=(id,x,y)=>{if(c.mode==='std')id&=255;if(id>=tiles)return 0;const b=7-x;return((c.chr[id*16+y]>>b)&1)|(((c.chr[id*16+8+y]>>b)&1)<<1)};
+  for(let ty=0;ty<30;ty++)for(let tx=0;tx<32;tx++){
+    const i=ty*32+tx;let tile=c.nt[i],pal;
+    if(c.mode!=='std'){tile+=(c.ext[i]&63)*256;pal=c.ext[i]>>6}else{const a=c.nt[960+(ty>>2)*8+(tx>>2)];pal=(a>>(((ty&2)<<1)|(tx&2)))&3}
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){const v=px(tile,x,y);out[(ty*8+y)*W+tx*8+x]=v?c.palRAM[pal*4+v]:c.palRAM[0]}
+  }
+  if(c.strip){const S=c.strip,tw=S.w/8;   // 스크롤 분할: 이 줄부터 가로 스크롤 값을 바꿈
+    for(let y=0;y<16;y++)for(let x=0;x<W;x++){const sx=(x+scroll)%S.w,ti=(y>>3)*tw+(sx>>3),v=px(S.nt[ti],sx&7,y&7);out[(S.row*8+y)*W+x]=v?c.palRAM[S.tp[ti]*4+v]:c.palRAM[0]}}
+  const per=new Uint8Array(H);
+  for(let s=63;s>=0;s--){if(spr.oam[s*4]>=0xEF)continue;const sy=spr.oam[s*4]+1,t=spr.tiles[spr.oam[s*4+1]],at=spr.oam[s*4+2],sx=spr.oam[s*4+3],pal=at&3,hf=at&0x40,vf=at&0x80;
+    for(let y=0;y<8;y++){const yy=sy+y;if(yy>=H)continue;per[yy]++;const ry=vf?7-y:y;
+      for(let x=0;x<8;x++){const b=hf?x:7-x,v=((t[ry]>>b)&1)|(((t[8+ry]>>b)&1)<<1);if(v&&sx+x<W)out[yy*W+sx+x]=c.palRAM[16+pal*4+v]}}}
+  const[dx,dy]=ORBIT[st.shift%ORBIT.length];
+  if(st.shiftOn&&st.shiftActive&&(dx||dy)){const o2=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++)o2[y*W+x]=out[((y-dy+H)%H)*W+((x-dx+W)%W)];return{out:o2,lineMax:Math.max(...per)}}
+  return{out,lineMax:Math.max(...per)};
+}
+const ORBIT=[[0,0],[2,0],[3,2],[3,3],[1,3],[0,2]];
+
+/* ===== 12. 화면 출력 ===== */
+const $=id=>document.getElementById(id);
+const scr=$('scr'),ctx=scr.getContext('2d'),ov=$('ov'),octx=ov.getContext('2d');
+let C=null,SP=null,FB=null,lineMax=0;
+const opts=()=>({crop:$('oCrop').checked,par:$('oPar').checked,scale:+$('oScale').value,tile:$('oTile').checked,attr:$('oAttr').checked,safe:$('oSafe').checked,viol:$('oViol').checked,scan:$('oScan').checked});
+const view=()=>st.boot?bootPage():st.alarm?alarmPage():(byNo(st.cur)||pages[0]);
+const cur=()=>byNo(st.cur)||pages[0];
+function rebuild(){const p=view();C=compile(p,st.mode);lineMax=0;refresh();overlay();stats();chrView();$('pgLabel').textContent=`P${cur().page} ${L(cur().title)}`;gallery()}
+function refresh(){st.shiftActive=!st.boot&&!!view().clock;SP=sprites(view(),C);const r=ppu(C,SP,st.tick);FB=r.out;lineMax=Math.max(lineMax,r.lineMax);paint()}
+function paint(){
+  const o=opts(),y0=o.crop?8:0,h=o.crop?224:240;if(scr.height!==h)scr.height=h;
+  const img=ctx.createImageData(256,h);
+  for(let y=0;y<h;y++)for(let x=0;x<256;x++){const c=NES[FB[(y+y0)*W+x]],k=(y*256+x)*4;img.data[k]=c[0];img.data[k+1]=c[1];img.data[k+2]=c[2];img.data[k+3]=255}
+  ctx.putImageData(img,0,0);
+}
+function overlay(){
+  const o=opts(),y0=o.crop?8:0,h=o.crop?224:240,avail=$('screenBox').parentElement.clientWidth-44;
+  let cw=256*o.scale*(o.par?8/7:1),ch=h*o.scale;if(cw>avail){const f=avail/cw;cw*=f;ch*=f}
+  for(const cv of[scr,ov]){cv.style.width=cw+'px';cv.style.height=ch+'px'}
+  if(ov.height!==h*4)ov.height=h*4;octx.clearRect(0,0,ov.width,ov.height);
+  const S=4,line=(x1,y1,x2,y2)=>{octx.beginPath();octx.moveTo(x1*S,(y1-y0)*S);octx.lineTo(x2*S,(y2-y0)*S);octx.stroke()};
+  {const sc=$('scan');sc.style.display=o.scan?'block':'none';sc.style.backgroundSize='100% calc(100% / '+h+')'}
+  if(o.viol){octx.fillStyle='rgba(248,56,56,.45)';const aw=256/C.A,fa=a=>octx.fillRect((a%aw)*C.A*S,(((a/aw)|0)*C.A-y0)*S,C.A*S,C.A*S);
+    C.attrBad.forEach(fa);C.palBad.forEach(fa);octx.fillStyle='rgba(252,160,68,.5)';C.over.forEach(i=>octx.fillRect((i%32)*8*S,(((i/32)|0)*8-y0)*S,8*S,8*S))}
+  if(o.tile){octx.strokeStyle='rgba(255,255,255,.18)';octx.lineWidth=1;for(let x=0;x<=256;x+=8)line(x,0,x,240);for(let y=0;y<=240;y+=8)line(0,y,256,y)}
+  if(o.attr){octx.strokeStyle='rgba(60,188,252,.7)';octx.lineWidth=2;for(let x=0;x<=256;x+=C.A)line(x,0,x,240);for(let y=0;y<=240;y+=C.A)line(0,y,256,y)}
+  if(o.safe){octx.strokeStyle='rgba(248,184,0,.95)';octx.lineWidth=3;octx.setLineDash([12,8]);octx.strokeRect(4*S,(18-y0)*S,248*S,204*S);octx.setLineDash([])}
+  if(C.strip){octx.strokeStyle='rgba(255,92,138,.8)';octx.lineWidth=2;octx.setLineDash([6,6]);line(0,C.strip.row*8,256,C.strip.row*8);octx.setLineDash([])}
+}
+function stats(){
+  const lim=C.lim,m=[],std=st.mode==='std';
+  $('mTiles').textContent=`${C.tiles} / ${lim.toLocaleString()}`;
+  const tb=$('bTiles');tb.style.width=Math.min(100,C.tiles/(std?256:960)*100)+'%';tb.style.background=C.tiles>lim?'var(--bad)':C.tiles>lim*.9?'var(--warn)':'var(--ok)';
+  $('mPals').textContent=`${C.pals} / 4`;const pb=$('bPals');pb.style.width=Math.min(100,C.pals/4*100)+'%';pb.style.background=C.palBad.size?'var(--bad)':'var(--ok)';
+  $('pals').innerHTML=[0,1,2,3].map(i=>`<div class="pal"><span>${[0,1,2,3].map(j=>`<i style="background:rgb(${NES[C.palRAM[i*4+j]]})"></i>`).join('')}</span>BG${i} ${[1,2,3].map(j=>C.palRAM[i*4+j].toString(16).padStart(2,'0').toUpperCase()).join(' ')}</div>`).join('');
+  if(C.tiles>lim)m.push(['bad',`타일 ${C.tiles-lim}개 초과 — 주황 칸은 실제 기기에서 다른 글자 조각으로 깨져 보입니다.`]);
+  else if(std&&C.tiles>lim*.9)m.push(['warn',`타일 여유 ${lim-C.tiles}개. 새 전각 글자 하나는 4타일을 씁니다.`]);
+  if(C.attrBad.size)m.push(['bad',`색 충돌 ${C.attrBad.size}곳 — ${C.A}×${C.A} 영역 하나에 배경색 외 3색까지만 됩니다.`]);
+  if(C.palBad.size)m.push(['bad',`팔레트 부족 ${C.palBad.size}곳 — 색 조합이 배경 팔레트 4개에 들어가지 않습니다.`]);
+  if(lineMax>8)m.push(['bad',`한 줄 스프라이트 ${lineMax}개 — 9번째부터 사라집니다.`]);
+  if(!m.length)m.push(['ok',`실기 표시 조건을 모두 만족합니다. 스프라이트 ${SP.count}개 · 한 줄 최대 ${lineMax}개`]);
+  if(C.strip)m.push(['',`전광판: ${C.strip.row*8}번 줄에서 가로 스크롤을 바꿉니다 (${std?'스프라이트 0 히트':'Rainbow 스캔라인 IRQ'}, 분할 1회). 재난정보는 빨강, 교통 지연은 노랑, 방송국 한마디는 하늘색.`]);
+  if(st.shiftOn&&st.shiftActive){const[dx,dy]=ORBIT[st.shift%ORBIT.length];m.push(['',`대기화면 번인 방지: 작은 이동 (${dx}, ${dy})px(8초마다) + 배치 ${Math.floor(st.shift/4)%4+1}/4(32초마다 시계·날씨·정보 위치 교대). 실기에서는 몇 분 간격.`])}
+  const bytes=C.tiles*16+(std?1024:2048)+32,f=Math.ceil(bytes/160);
+  m.push(['',`페이지 전송량 약 ${bytes.toLocaleString()}바이트 · 화면 켠 채 전송 시 약 ${f}프레임(${(f/60).toFixed(1)}초), 화면 끄고 전송 시 약 ${Math.max(1,Math.ceil(bytes/3000))}프레임 (추정)`]);
+  $('msgs').innerHTML=m.map(([c,t])=>`<li class="${c}">${t}</li>`).join('');
+  $('modeLabel').textContent=std?'NROM/UxROM + CHR-RAM 8KB 기준':'BG·속성 확장 모드 단순화 모델';
+}
+function budget(){
+  const keep=st.lang,rows=[];
+  for(const p of pages.slice().sort((a,b)=>a.page-b.page)){const r=[];let bad=false;
+    for(const l of['ja','ko']){st.lang=l;const c=compile(p,st.mode);r.push(c.tiles);if(c.tiles>c.lim||c.attrBad.size||c.palBad.size)bad=true}
+    rows.push(`<li class="${bad?'bad':''}">P${p.page} ${L(p.title)} — ${r[0]} / ${r[1]} 타일${bad?' · 위반':''}</li>`)}
+  st.lang=keep;$('budget').innerHTML=rows.join('');$('budgetLabel').textContent=(st.mode==='std'?'표준 PPU':'Rainbow')+' 기준 · 日本語 / 한국어';
+}
+function gallery(){$('gallery').innerHTML=pages.slice().sort((a,b)=>a.page-b.page).map(p=>`<button data-go="${p.page}" class="${p.page===st.cur&&!st.boot?'on':''}">${p.page} ${L(p.title).replace(/[&<>"']/g,'')}</button>`).join('')}
+function chrView(){
+  const g=$('chrv').getContext('2d'),img=g.createImageData(128,128),nb=Math.max(1,Math.ceil(C.chr.length/4096));
+  st.bank=Math.min(st.bank,nb-1);const grey=[[0,0,0],[90,90,90],[170,170,170],[250,250,250]];
+  for(let t=0;t<256;t++){const base=(st.bank*256+t)*16;
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){let v=0;if(base<C.chr.length){const b=7-x;v=((C.chr[base+y]>>b)&1)|(((C.chr[base+8+y]>>b)&1)<<1)}
+      const k=(((t>>4)*8+y)*128+(t&15)*8+x)*4,c=grey[v];img.data[k]=c[0];img.data[k+1]=c[1];img.data[k+2]=c[2];img.data[k+3]=255}}
+  g.putImageData(img,0,0);$('bankNo').textContent=`${st.bank+1} / ${nb}`;
+  $('chrLabel').textContent=st.mode==='std'?'$0000–$0FFF':`4KB 뱅크 ${st.bank}`;
+  $('bankPrev').disabled=$('bankNext').disabled=nb<2;
+}
+
+/* ===== 13. 조작 ===== */
+function go(n,push=true){
+  if(!byNo(n)){st.miss=n;rebuild();setTimeout(()=>{st.miss=null;rebuild()},1500);return}
+  if(push&&n!==st.cur){st.hist.push(st.cur);const q=byNo(n);if(q.gated||(q.menu&&n!==100))st.act[n]=false}if(n>=680&&n<=683)st.bcRead=true;if(n===683)st.spRead=true;st.cur=n;st.miss=null;st.tick=0;st.blink=true;loadJson();rebuild();
+}
+function setLang(l){st.lang=l;$('oLang').value=l;rebuild();budget();loadJson()}
+function step(d){const s=sorted(),i=s.indexOf(st.cur);if(i<0)return go(100);go(s[(i+d+s.length)%s.length])}
+function openItem(p,m){if(!m)return;const ac=m.action||'';if(m.action==='langToggle')return setLang(st.lang==='ja'?'ko':'ja');if(m.action&&m.action.startsWith('lang:'))return setLang(m.action.slice(5));
+  if(ac.startsWith('sta:')){st.sta[st.lang]=+ac.slice(4);return rebuild()}
+  if(ac==='alarmTest')return fireAlarm('alarm');
+  if(ac.startsWith('song:')){const i=+ac.slice(5);if(MUS.now&&MUS.now.i===i)stopSong();else playSong(i);return rebuild()}
+  if(['del','back'].includes(ac)){const b=st.board[st.lang],e=boardEntries()[st.sel[700]|0];if(ac==='del'&&e&&e.m){st.board[st.lang]=b.filter(x=>x!==e.m);say(L(J('消しました','지웠습니다')))}
+    st.sel[700]=0;return go(700,false)}
+  if(ac.startsWith('post:')){const b=st.board[st.lang],msg={from:SENDERS[st.lang][st.sender|0],text:PRESETS[st.lang][+ac.slice(5)]};b.unshift(msg);st.board[st.lang]=b.slice(0,8);go(700);return say(L(J('伝言を書きました','전언을 썼습니다')))}
+  if(m.op){st.op=m.op;st.sel[311]=0;st.top[311]=0}
+  if(m.wxp!=null){st.wxp=m.wxp;const pg=m.to,ks=JMA_PREFS[m.wxp][1].map(a=>a[0]),ci=Math.max(0,ks.indexOf(st.reg.ja[pg-823]));st.sel[pg]=ci;st.top[pg]=Math.max(0,ci-7)}
+  if(m.ncat!=null){st.ncat=m.ncat;st.sel[105]=0;st.top[105]=0}
+  if(m.nart!=null)st.nart=m.nart;
+  if(m.league){st.league=m.league;st.spg=0}
+  if(m.action==='scan'){say(L(J('検索中…','검색 중…')),900);setTimeout(()=>say(L(J('3件見つかりました','3개를 찾았습니다'))),950);return}
+  if(/^reg[01]:/.test(ac)){st.reg[st.lang][+ac[3]]=ac.slice(5);rebuild();budget();return}
+  if(ac.startsWith('line:')){const k=ac.slice(5),a=st.lines[st.lang];const i=a.indexOf(k);if(i>=0)a.splice(i,1);else if(a.length<6)a.push(k);else say(L(J('表示できるのは6路線までです','최대 6개까지 표시됩니다')));rebuild();return}
+  if(m.fortune!=null){st.fsign=m.fortune;st.fsalt=(Math.random()*1e9)|0;return go(651)}
+  if(m.ssid){st.wifi.ssid=m.ssid;st.kb.text='';st.kb.r=0;st.kb.c=0}
+  if(m.to)go(m.to)}
+function entryKey(k){const e=st.entry;
+  if(k==='up'||k==='down'){const v=e.d[e.i]??(k==='up'?-1:10);e.d[e.i]=(v+(k==='up'?1:-1)+10)%10}
+  else if(k==='left')e.i=Math.max(0,e.i-1);else if(k==='right')e.i=Math.min(2,e.i+1);
+  else if(k==='b')st.entry=null;
+  else if(k==='a'||k==='start'){if(e.d.every(v=>v!=null)){const n=+e.d.join('');st.entry=null;go(n);return}}
+  rebuild();
+}
+function kbPress(k){const K=st.kb;
+  if(k==='up')K.r=(K.r+4)%5;else if(k==='down')K.r=(K.r+1)%5;
+  else if(k==='left')K.c=(K.c+(K.r===4?4:9))%(K.r===4?5:10);else if(k==='right')K.c=(K.c+1)%(K.r===4?5:10);
+  else if(k==='b')K.text=K.text.slice(0,-1);
+  else if(k==='a'){if(K.r<4){const ch=kbKey(K.r,K.c).ch;if(ch.trim()&&K.text.length<63)K.text+=ch}
+    else[()=>K.shift=!K.shift,()=>K.sym=!K.sym,()=>K.text+=' ',()=>K.text=K.text.slice(0,-1),()=>connect()][K.c]()}
+  else if(k==='start')return connect();
+  else if(k==='select')return go(900);
+  if(K.r===4)K.c=Math.min(K.c,4);
+  rebuild();
+}
+function connect(){if(!st.kb.text)return say(L(J('パスワードを入力してください','비밀번호를 입력하세요')));st.wifi.ok=true;go(800,false);say(L(SYS.conn)+' '+st.wifi.ssid)}
+/* 값 줄: ←→로 바꾸고, A는 다음 값. 들어가는 줄은 A만 */
+function valueStep(p,it,d){if(!it)return false;const cyc=(v,n)=>(v+(d<0?n-1:1))%n,a=st.alarmSet;
+  if(it.k==='idle'){const o=[0,1,2,3,5,10,30],i=Math.max(0,o.indexOf(st.idleMin));st.idleMin=o[cyc(i,o.length)]}
+  else if(it.k==='on')a.on=!a.on;else if(it.k==='jiho')a.jiho=!a.jiho;
+  else if(it.k==='tm'){const t=((a.h*60+a.m+d*10)%1440+1440)%1440;a.h=t/60|0;a.m=t%60}
+  else if(it.k==='snd')a.snd=cyc(a.snd|0,SONGS.length+1);
+  else if(it.k==='sender')st.sender=cyc(st.sender|0,SENDERS[st.lang].length);
+  else if(it.k==='gb'){const g=st.gb[st.lang][it.i];g[it.j]=cyc(g[it.j],GBT[st.lang].length)}
+  else if(it.k==='lang'||(it.action&&it.action.startsWith('line:'))){openItem(p,it);return true}
+  else return false;
+  rebuild();return true}
+function press(k){
+  st.last=Date.now();
+  if(st.boot){st.boot=null;return go(900,false)}
+  if(st.print){if(k==='b'||k==='2b')closePrint();return}
+  if(st.alarm){const a=st.alarm;st.alarm=null;if(MUS.now&&MUS.now.from==='alarm')stopSong();resumeSong();if(a.mode==='alarm'&&k==='b'){st.snooze=Date.now()+5*6e4;say(L(J('5分後にもう一度お知らせします','5분 뒤 다시 알려 드립니다')))}return rebuild()}
+  const p=cur();
+  if(p.clock)return go(100);
+  if(k[0]==='2'){k=k.slice(1);
+    if(p.keyboard&&!st.entry)return kbPress(k);
+    if(!st.entry&&['up','down','left','right'].includes(k))st.entry={d:[null,null,null],i:0};
+    if(st.entry)return entryKey(k);
+    if(k==='a'){say(L(SYS.recv))}else if(k==='b'){if(MUS.now){stopSong();say(L(J('音楽を止めました','음악을 멈췄습니다')))}else{playSong(MUS.last|0);say('♪ '+L(SONGS[MUS.last|0].title))}rebuild()}return}
+  if(st.entry)return entryKey(k);
+  if(k==='select')return go(900);
+  if(k==='start'){st.entry={d:[null,null,null],i:0};return rebuild()}
+  const sub=!!p.parent,back=()=>go(sub?p.parent:(p.page===100?900:100),false),lr=k==='left'||k==='right',ud=k==='up'||k==='down';
+  const nav=()=>{if(!sub)step(k==='left'?-1:1)};
+  if(p.keyboard){if(k==='b'&&!st.kb.text)return back();return kbPress(k)}
+  if(p.board){const e=boardEntries(),n=e.length;let i=Math.min(st.sel[700]|0,n-1);
+    if(ud){st.sel[700]=(i+(k==='up'?n-1:1))%n;st.blink=true;return rebuild()}
+    if(k==='a'){if(e[i].write)return go(701);st.sel[702]=0;return go(702)}
+    if(lr)return nav();if(k==='b')return back();return}
+  if(p.menu){const gated=p.page!==100;
+    if(gated&&!st.act[p.page]){if(k==='a'){st.act[p.page]=true;st.blink=true;return rebuild()}if(lr)return nav();if(k==='b')return back();return}
+    if(k==='b'){if(gated){st.act[p.page]=false;return rebuild()}return back()}
+    const n=Math.min(12,p.menu.length),rows=Math.ceil(n/2);let s=st.sel[p.page]|0,r=s>>1,c=s&1;
+    if(k==='up')r=(r+rows-1)%rows;else if(k==='down')r=(r+1)%rows;else if(lr)c^=1;
+    if(ud||lr){st.sel[p.page]=Math.min(n-1,r*2+c);st.blink=true;return rebuild()}
+    if(k==='a')return openItem(p,p.menu[st.sel[p.page]|0]);
+    return}
+  const lst=getList(p);
+  if(lst&&p.gated&&!st.act[p.page]){if(k==='a'){st.act[p.page]=true;st.blink=true;return rebuild()}if(lr)return nav();if(k==='b')return back();return}
+  if(lst&&p.gated&&k==='b'){st.act[p.page]=false;return rebuild()}
+  if(lst){const n=lst.length;let s=st.sel[p.page]|0;
+    if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[p.page]=s;let w=st.top[p.page]|0;if(s<w)w=s;if(s>=w+8)w=s-7;st.top[p.page]=w;st.blink=true;return rebuild()}
+    const it=lst[s];
+    if(lr||k==='a'){const d=k==='left'?-1:1;if(valueStep(p,it,d))return;if(k==='a')return openItem(p,it)}
+    if(lr){if(!sub&&!p.gated)return nav();return}
+    if(k==='b')return back();return}
+  if(lr)return nav();
+  if(ud&&p.traffic){st.tsub=(st.tsub|0)^1;return rebuild()}
+  if(ud&&p.standings){const lg=LEAGUES[st.league],np=Math.ceil(lg.rows.length/7);st.spg=((st.spg|0)+(k==='up'?np-1:1))%np;return rebuild()}
+  if(ud&&p.subs){const n=p.subs.length,s=st.sub[p.page]|0;st.sub[p.page]=(s+(k==='up'?n-1:1))%n;return rebuild()}
+  if(k==='a'){if(p.link)go(p.link);return}
+  if(k==='b')return back();
+}
+/* 인쇄: 2P A 길게 → 지금 화면 원본(배치표·타일·팔레트)을 1장만 임시 보관하고 QR 창을 띄움.
+   스마트폰이 QR로 카트의 로컬 페이지를 열어 인쇄(PDF 저장 포함). 가져가거나 B로 닫으면 임시본은 지움 */
+function noteMsg(t){st.note={text:t,until:Date.now()+1500};rebuild();setTimeout(()=>{if(st.note&&Date.now()>=st.note.until){st.note=null;rebuild()}},1600)}
+function saveSnap(){const p=cur();if(!C||st.print)return;
+  /* 부팅 중·알람/시보 중에는 인쇄하지 않음(부팅 중엔 Wi-Fi도 아직 연결 전). Wi-Fi가 없으면 안내만 */
+  if(st.boot||st.alarm)return;if(!st.wifi.ok)return noteMsg(L(J('Wi-Fi未接続','Wi-Fi 연결 안 됨')));st.print={page:p.page,t:Date.now(),c:C};try{chime('save')}catch(e){}rebuild()}
+function closePrint(){st.print=null;rebuild()}
+const HOLD={t:0,timer:null,done:false};
+function holdStart(){if(HOLD.t)return;HOLD.t=Date.now();HOLD.done=false;HOLD.timer=setTimeout(()=>{HOLD.done=true;saveSnap()},600)}
+function holdEnd(){if(!HOLD.t)return;clearTimeout(HOLD.timer);const done=HOLD.done;HOLD.t=0;if(!done)press('2a')}
+function digit(n){st.last=Date.now();const p=cur();if(st.boot||p.clock)return press('a');
+  if(!st.entry&&p.menu&&n>=1&&n<=Math.min(9,p.menu.length)){st.sel[p.page]=n-1;return openItem(p,p.menu[n-1])}
+  if(!st.entry)st.entry={d:[null,null,null],i:0};const e=st.entry;e.d[e.i]=n;if(e.i<2){e.i++;rebuild()}else{const v=+e.d.join('');st.entry=null;go(v)}}
+document.querySelectorAll('[data-k]').forEach(b=>{if(b.dataset.k==='2a'){b.addEventListener('pointerdown',e=>{e.preventDefault();holdStart()});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,holdEnd))}else b.addEventListener('click',()=>press(b.dataset.k))});
+addEventListener('keydown',e=>{
+  if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;
+  const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',x:'a',X:'a',z:'b',Z:'b',Enter:'start',Shift:'select',
+    w:'2up',W:'2up',s:'2down',S:'2down',a:'2left',A:'2left',d:'2right',D:'2right',e:'2a',E:'2a',q:'2b',Q:'2b'}[e.key];
+  if(m==='2a'){e.preventDefault();if(!e.repeat)holdStart();return}
+  if(m){e.preventDefault();press(m)}else if(/^[0-9]$/.test(e.key))digit(+e.key);
+});
+addEventListener('keyup',e=>{if(e.key==='e'||e.key==='E')holdEnd()});
+$('gallery').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){st.boot=null;st.last=Date.now();go(+b.dataset.go)}});
+$('oSpecial').addEventListener('change',()=>{st.spRead=false;rebuild()});
+['oCrop','oPar','oScale','oTile','oAttr','oSafe','oViol','oScan'].forEach(id=>$(id).addEventListener('change',()=>{refresh();overlay()}));
+$('oLang').addEventListener('change',e=>setLang(e.target.value));
+$('oMode').addEventListener('change',e=>{st.mode=e.target.value;st.bank=0;rebuild();budget()});
+$('bankPrev').onclick=()=>{st.bank=Math.max(0,st.bank-1);chrView()};
+$('bankNext').onclick=()=>{st.bank++;chrView()};
+$('oShift').addEventListener('change',e=>{st.shiftOn=e.target.checked;refresh();stats()});
+$('alarmBtn').onclick=()=>fireAlarm('alarm');
+$('jihoBtn').onclick=()=>fireAlarm('jiho');
+$('bootBtn').onclick=()=>{st.boot=Date.now();st.last=Date.now();rebuild()};
+addEventListener('resize',()=>C&&overlay());
+
+/* 시간 흐름: 커서 깜빡임 · 자막 스크롤 · 부팅 · 대기 시계 */
+let lastSec=-1,lastBlink=0;
+function loop(t){
+  if(st.boot){if(Date.now()-st.boot>3200){st.boot=null;go(900,false)}else if(((t/120)|0)!==((lastBlink/120)|0))rebuild()}
+  else{
+    if(t-lastBlink>1200){st.blink=!st.blink;lastBlink=t;const p=cur();if(p.keyboard||p.clock||st.entry)rebuild();else if(p.menu||p.board||p.garbage||getList(p))refresh()}
+    const now=new Date(),sec=now.getSeconds();if(sec!==lastSec&&sec===0&&!st.alarm){const a=st.alarmSet;
+      if(a.on&&now.getHours()===a.h&&now.getMinutes()===a.m)fireAlarm('alarm');else if(st.snooze&&Date.now()>=st.snooze){st.snooze=0;fireAlarm('alarm')}
+      else if(a.jiho&&now.getMinutes()===0&&cur().clock)fireAlarm('jiho')}
+    if(sec!==lastSec){if(sec===0)rebuild();if(sec%8===0&&st.shiftOn){st.shift++;refresh();stats()}lastSec=sec}
+    if(C&&C.strip){st.tick=(st.tick+1)%C.strip.w;refresh()}
+    if(MUS.now&&cur().music&&((t/50)|0)!==((MUS.lt||0)/50|0)){MUS.lt=t;rebuild()}else if(MUS.wasOn&&!MUS.now&&cur().music)rebuild();MUS.wasOn=!!MUS.now;
+    const p=cur();if(!p.clock&&!p.keyboard&&st.idleMin&&Date.now()-st.last>st.idleMin*60000){st.last=Date.now();go(900)}
+  }
+  requestAnimationFrame(loop);
+}
+
+/* 그리기 */
+$('cols').innerHTML=TT.map((t,i)=>`<button data-c="${i}" title="${t.n}" aria-label="${t.n}" style="background:rgb(${NES[t.nes]})"></button>`).join('');
+const selCol=i=>{st.col=i;document.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',+b.dataset.c===i))};selCol(7);
+$('cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)selCol(+b.dataset.c)});
+$('paintBtn').onclick=()=>{st.paint=!st.paint;$('paintBtn').classList.toggle('on',st.paint);scr.classList.toggle('paint',st.paint)};
+function paintLayer(p){const els=p.subs?(p.subs[st.sub[p.page]|0]):(p.elements||(p.elements=[]));let e=els.find(x=>x.type==='paint');if(!e){e={type:'paint',rows:{}};els.push(e)}return e}
+let painting=false,raf=0;
+function paintAt(ev){
+  const r=scr.getBoundingClientRect(),x=Math.floor((ev.clientX-r.left)/r.width*256),y=Math.floor((ev.clientY-r.top)/r.height*scr.height)+(opts().crop?8:0);
+  if(x<0||x>255||y<0||y>239)return;const e=paintLayer(cur()),row=(e.rows[y]||'.'.repeat(256)).split('');row[x]=TT[st.col].k;e.rows[y]=row.join('');
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;rebuild()});
+}
+scr.addEventListener('pointerdown',e=>{if(!st.paint||st.boot)return;painting=true;scr.setPointerCapture(e.pointerId);paintAt(e)});
+scr.addEventListener('pointermove',e=>{if(painting)paintAt(e)});
+scr.addEventListener('pointerup',()=>{if(painting){painting=false;save();loadJson();budget()}});
+$('clearPaint').onclick=()=>{const p=cur(),strip=a=>a.filter(e=>e.type!=='paint');if(p.subs)p.subs=p.subs.map(strip);else p.elements=strip(p.elements||[]);save();loadJson();rebuild();budget()};
+
+/* JSON 편집 */
+function loadJson(){$('json').value=JSON.stringify(cur(),null,1).replace(/\n {2,}/g,' ').replace(/\[ /g,'[').replace(/ \]/g,']').replace(/\{ /g,'{').replace(/ \}/g,'}')}
+$('applyJson').onclick=()=>{try{const p=JSON.parse($('json').value);if(!Number.isInteger(p.page)||p.page<100||p.page>899)throw Error('page는 100–899 정수여야 합니다');
+  const i=pages.findIndex(q=>q.page===st.cur);if(p.page!==st.cur&&byNo(p.page))throw Error(`P${p.page}가 이미 있습니다`);
+  pages[i]=p;st.cur=p.page;save();rebuild();budget();toast('적용했습니다')}catch(e){toast('JSON 오류: '+e.message)}};
+$('newPage').onclick=()=>{let n=st.cur+1;while(byNo(n)&&n<899)n++;if(byNo(n))return toast('빈 번호가 없습니다');
+  pages.push({page:n,title:J('新しいページ','새 페이지'),elements:[T(1,8,J('本文','본문'),'W')]});save();budget();go(n)};
+function armed(btn,label,fn){if(btn.dataset.arm!=='1'){btn.dataset.arm='1';btn.textContent='한 번 더 누르면 실행';setTimeout(()=>{btn.dataset.arm='';btn.textContent=label},2500);return}btn.dataset.arm='';btn.textContent=label;fn()}
+$('delPage').onclick=e=>{if(pages.length<2)return toast('마지막 페이지는 지울 수 없습니다');armed(e.target,'페이지 삭제',()=>{pages=pages.filter(p=>p.page!==st.cur);save();st.cur=100;loadJson();rebuild();budget()})};
+$('resetAll').onclick=e=>armed(e.target,'샘플로 되돌리기',()=>{pages=JSON.parse(JSON.stringify(DEFAULT_PAGES));save();st.cur=100;st.hist=[];loadJson();rebuild();budget()});
+
+/* 내보내기 */
+const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
+function chr4k(){const u=new Uint8Array(st.mode==='std'?4096:Math.max(4096,Math.ceil(C.chr.length/4096)*4096));u.set(C.chr.slice(0,u.length));return u}
+const bins=()=>({chr:chr4k(),nam:C.nt,pal:C.palRAM});
+function ca65(){const b=bins(),f=(n,u)=>`; ${n}\n`+Array.from({length:Math.ceil(u.length/16)},(_,i)=>'.byte '+Array.from(u.slice(i*16,i*16+16),x=>'$'+x.toString(16).padStart(2,'0')).join(',')).join('\n');
+  return[`; P${cur().page} ${L(cur().title)} — ${st.mode} / ${st.lang}`,f('palette bg+spr (32)',b.pal),f('nametable+attr (1024)',b.nam),st.mode!=='std'?f('ext: bank(6)+palette(2) per tile (1024)',C.ext):'',f('oam (256)',SP.oam),f('chr',b.chr)].join('\n\n')}
+function text(k){const b=bins();return k==='chr'?hex(b.chr):k==='nam'?hex(b.nam):k==='pal'?hex(b.pal):k==='ca65'?ca65():k==='page'?JSON.stringify(cur(),null,1):JSON.stringify({pages},null,1)}
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(text(b.dataset.copy));toast('복사했습니다')}catch(e){toast('복사가 막혔습니다')}});
+const framed=(()=>{try{return window.top!==window}catch(e){return true}})();
+if(framed)document.querySelector('.dl').style.display='none';
+document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{const k=b.dataset.dl,bb=bins();
+  const blob=k==='all'?new Blob([text('all')],{type:'application/json'}):new Blob([k==='pal'?bb.pal.slice(0,16):bb[k]]),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=k==='all'?'pages.json':`p${cur().page}.${k}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+let tt=0;function toast(s){const t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,1800)}
+
+$('oMode').value=st.mode;st.boot=Date.now();
+loadJson();rebuild();budget();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

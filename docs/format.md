@@ -191,5 +191,13 @@ NES 2비트 평면 형식(앞 8바이트 낮은 비트, 뒤 8바이트 높은 �
 - FILE_DOWNLOAD의 HTTPS 지원 여부 → 배포 주소.
 - 카트 ROM 고정 타일 목록(머리줄·바닥줄 글자, 숫자, 아이콘)과 그 번호.
 
+## 9. 변환기 (구현됨, 12/23)
+- `scripts/build/broadcast.mjs` + 워크플로 `build-broadcast` (`content/broadcast`, `content/music`, `renderer`, `scripts/build`가 바뀌면 실행).
+- `renderer/index.html` = 목업 사본. 헤드리스 Chrome으로 열어 `window.FC_EXPORT`(apply / raster / ticker)로 논리 화면을 받는다. **목업을 고치면 renderer에도 복사**해야 카트 파일에 반영된다.
+- 페이지: 4~25행을 잘라 팔레트 0 = 青黄白 고정, 1~3은 자동 배분, 주제 페이지(680)는 赤 보장. 만든 `.pg`를 다시 풀어 원래 화면과 한 점씩 비교하고, 하나라도 다르면 실패.
+- 지금 만드는 것: `p680~683ja.pg`, 전광판 조각(새 호 도착·한마디·정지 공지), `manifest.bin` + 사람이 읽는 `manifest.json`. rev는 crc가 바뀔 때 +1. 항목이 그대로면 manifest를 다시 쓰지 않음.
+- 아직: 곡(.sg/.tl, ca65 필요 — 곡이 생기면), 기념일 683 페이지, 한국어판(보류).
+
 ## 변경 기록
 - 2026-12-22: 초안 v1.
+- 2026-12-23: 변환기 구현(9장). 형식 자체는 v1 그대로.
