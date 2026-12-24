@@ -54,18 +54,19 @@ mix = np.zeros(total, np.float32)
 
 for ctype, c in chans.items():
     if ctype not in GAIN or not c['inst']: continue
-    phase = 0.0; cur = None; noise_pos = 0.0
+    phase = 0.0; cur = None; noise_pos = 0.0; chvol = 15
     for f in range(nframes):
         pi, t = order[f // PL], f % PL
         pn = c['inst'].get(pi)
         if pn and t in c['pats'][pn]:
             a = c['pats'][pn][t]
+            if 'Volume' in a: chvol = int(a['Volume'])
             cur = {'v': nv(a['Value']), 'start': f, 'dur': int(a.get('Duration', PL)), 'ins': insts.get(a.get('Instrument')),
                    'arp': arps.get(a.get('Arpeggio')), 'slide': nv(a['SlideTarget']) if 'SlideTarget' in a else None}
         s0 = int(f * spf); s1 = int((f + 1) * spf); n = s1 - s0
         if cur is None or f - cur['start'] >= cur['dur'] or cur['ins'] is None: continue
         i = f - cur['start']; E = cur['ins']['env']
-        vol = env_at(E.get('Volume'), i, 15)
+        vol = env_at(E.get('Volume'), i, 15) * chvol / 15
         if vol <= 0: continue
         duty = env_at(E.get('DutyCycle'), i, 0)
         arp = env_at(cur['arp'], i, 0) if cur['arp'] else env_at(E.get('Arpeggio'), i, 0)
@@ -99,7 +100,7 @@ for ctype, c in chans.items():
 
 # 아주 약한 저역·고역 정리 (DC 제거)
 mix -= np.convolve(mix, np.ones(400) / 400, 'same')
-mix = np.clip(mix / max(1e-6, np.abs(mix).max()) * 0.85, -1, 1)
+mix = np.clip(mix * 1.05, -1, 1)          # 고정 배율(판끼리 음량 비교 가능하게)
 with wave.open(sys.argv[2], 'wb') as wf:
     wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(SR)
     wf.writeframes((mix * 32767).astype(np.int16).tobytes())

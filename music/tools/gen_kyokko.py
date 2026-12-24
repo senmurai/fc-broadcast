@@ -1,5 +1,6 @@
 # 「極光の階段」 — 빠른 아르페지오·흐르는 리드의 프로그레시브풍(80~90년대 해외 패미컴 음악 느낌) 오리지널 곡
 # D단조, 150 BPM(한 칸 6프레임), 인트로 4 + A 8 + B 8 + C(잔잔한 쉼) 8 + A'(클라이맥스) 8마디, A부터 반복. 2A03 + VRC6
+# 앞 20마디(인트로·A·B)는 처음 판(12/24 13:20)과 같은 데이터. C·A' 도 같은 악기만 씀
 # 출력: FamiStudio Text (.txt). 같은 데이터로 미리듣기는 render_preview.py
 import sys
 
@@ -65,10 +66,10 @@ MC = [   # 잔잔하게: 긴 음
     [(0, 'A#5', 6), (6, 'A5', 2), (8, 'G5', 4), (12, 'F5', 4)],
     [(0, 'E5', 8)],
 ]
-MX = [b[:] for b in MA]             # 클라이맥스: A 멜로디 + 마지막 마디는 높이 미끄러져 올라감
-MX[7] = [(0, 'G6', 4, 'A6'), (4, 'A6', 4), (8, 'E6', 2), (10, 'C#6', 2), (12, 'E6', 2), (14, 'G5', 2, 'A5')]
+MX = [b[:] for b in MA]             # 클라이맥스: A 멜로디 그대로 (편성만 두껍게)
+MC = [[(r, tr(v, -12), d, *x) for r, v, d, *x in b] for b in MC]   # 낮게
 MEL = [[] for _ in INTRO] + MA + MB + MC + MX
-LEAD_INS = ['Lead'] * (nI + nA + nB) + ['Soft'] * nC + ['Lead'] * len(SEC_X)
+LEAD_INS = ['Lead'] * len(BARS)
 ECHO = 3
 
 # ---------------------------------------------------------------- 프로젝트·악기
@@ -78,8 +79,6 @@ for qn, steps in ARP.items():
     dn = ','.join(str(s) for s in [steps[0]] + steps[:0:-1] for _ in range(2))
     line(1, 'Arpeggio', Name=f'{qn}', Length=len(steps) * 2, Loop=0, Values=up)
     line(1, 'Arpeggio', Name=f'{qn}_dn', Length=len(steps) * 2, Loop=0, Values=dn)
-    sl = ','.join(str(s) for s in steps for _ in range(5))
-    line(1, 'Arpeggio', Name=f'{qn}_slow', Length=len(steps) * 5, Loop=0, Values=sl)
 
 VIB = ','.join(['0'] * 14 + ['0', '1', '2', '3', '2', '1', '0', '-1', '-2', '-3', '-2', '-1'])
 def inst(name, envs, exp=None, **kw):
@@ -87,10 +86,6 @@ def inst(name, envs, exp=None, **kw):
     for t, vals, *loop in envs:
         line(2, 'Envelope', Type=t, Length=len(vals.split(',')), Loop=(loop[0] if loop else None), Values=vals)
 inst('Lead', [('Volume', '11,12,11,10,10,9,9,9,8'), ('DutyCycle', '2'), ('Pitch', VIB, 14)])
-inst('Soft', [('Volume', '6,8,9,9,8,8,8,7,7,7,6'), ('DutyCycle', '1'), ('Pitch', VIB, 14)])
-inst('Dbl',  [('Volume', '6,6,6,5,5,5,5,4'), ('DutyCycle', '5')], exp='VRC6')
-inst('ArpS', [('Volume', '4,5,6,6,6,5,5,5,5,4,4,4,4,4,3'), ('DutyCycle', '2')], exp='VRC6')
-inst('BassS', [('Volume', '9,9,8,8,7,7,7,6,6,6,5')], exp='VRC6', Vrc6SawMasterVolume='Full')
 inst('Echo', [('Volume', '5,5,4,4,4,3'), ('DutyCycle', '1'), ('Pitch', VIB, 14)])
 inst('Kick', [('Volume', '15'), ('Arpeggio', '0,-5,-10,-15,-20,-24')])
 inst('Tom',  [('Volume', '15'), ('Arpeggio', '0,-1,-2,-3,-4,-5,-6')])
@@ -120,6 +115,8 @@ lead = {}
 for b, ns in enumerate(MEL):
     if ns:
         lead[f'L{b}'] = [(r, v, d, LEAD_INS[b], {'SlideTarget': s[0]} if s else {}) for r, v, d, *s in ns]
+        if b == iC: lead[f'L{b}'][0][4]['Volume'] = 9        # C: 같은 음색, 작게 (음량 효과는 바뀔 때까지 유지)
+        if b == iX: lead[f'L{b}'][0][4]['Volume'] = 15       # A': 원래 크기로
 channel('Square1', lead, [f'L{b}' if MEL[b] else None for b in range(NB)])
 
 # Square2 메아리 (3칸 늦게, 넘치면 다음 마디로. 마지막 마디는 반복 지점으로)
@@ -129,7 +126,10 @@ for b, ns in enumerate(MEL):
         t = b * ROWS + r + ECHO
         bb = t // ROWS
         if bb >= NB: bb = LOOP + (bb - NB)
-        echo.setdefault(f'E{bb}', []).append((t % ROWS, v, min(d, 4), 'Echo'))
+        ex = {}
+        if (b, r) == (iC, 0): ex = {'Volume': 9}
+        if (b, r) == (iX, 0): ex = {'Volume': 15}
+        echo.setdefault(f'E{bb}', []).append((t % ROWS, v, min(d, 4), 'Echo', ex))
 channel('Square2', echo, [f'E{b}' if f'E{b}' in echo else None for b in range(NB)])
 
 # Triangle 킥 + 마디 끝 탐 필인
@@ -160,22 +160,19 @@ def beat16():                     # 클라이맥스: 16분 햇
 # C 끝 마디: 뒷박 스네어 롤, 점점 크게
 roll = [(r, SN, 1, 'Snare', {'Volume': min(15, 4 + (r - 8) * 2 + (r - 8) // 2)}) for r in range(8, 16)] + [(r, SN, 1, 'Snare', {'Volume': 3}) for r in (0, 4)]
 cbreath = [(r, HAT, 1, 'Hat', {'Volume': 6}) for r in (0, 8)]     # C 부분: 숨소리 정도의 햇
-noi = {'H': beat(hats_only=True), 'N': beat(), 'NF': beat(fill=True), 'N16': beat16(), 'CB': cbreath, 'ROLL': roll}
-noi_order = [None, None, 'H', 'NF'] + ['N'] * 7 + ['NF'] + ['N'] * 7 + ['NF'] + [None, None] + ['CB'] * 5 + ['ROLL'] + ['N16'] * 7 + ['NF']
+noi = {'H': beat(hats_only=True), 'N': beat(), 'NF': beat(fill=True), 'CB': cbreath, 'ROLL': roll}
+noi_order = [None, None, 'H', 'NF'] + ['N'] * 7 + ['NF'] + ['N'] * 7 + ['NF'] + [None, None] + ['CB'] * 5 + ['ROLL'] + ['N'] * 7 + ['NF']
 channel('Noise', noi, noi_order)
 line(2, 'Channel', Type='DPCM')
 
 # VRC6 펄스1: 오르는 아르페지오 화음 (반 마디마다 다시 침)
 arpA = {c: [(0, CH[c][0], 8, 'ArpA', {'Arpeggio': CH[c][1]}), (8, CH[c][0], 8, 'ArpA', {'Arpeggio': CH[c][1]})] for c in set(BARS)}
-arpA.update({c + 's': [(0, CH[c][0], 16, 'ArpS', {'Arpeggio': CH[c][1] + '_slow'})] for c in set(SEC_C)})
+arpA.update({c + 's': [(0, CH[c][0], 16, 'ArpA', {'Arpeggio': CH[c][1]})] for c in set(SEC_C)})
 channel('VRC6Square1', arpA, BARS[:iC] + [c + 's' for c in SEC_C] + BARS[iX:])
 # VRC6 펄스2: B 부분에서만 한 옥타브 위 내리는 아르페지오 (엇박)
 arpB = {c + 'h': [(4, tr(CH[c][0], 12), 4, 'ArpB', {'Arpeggio': CH[c][1] + '_dn'}), (12, tr(CH[c][0], 12), 4, 'ArpB', {'Arpeggio': CH[c][1] + '_dn'})] for c in set(SEC_B)}
 arpB.update({c + 'h': [(4, tr(CH[c][0], 12), 4, 'ArpB', {'Arpeggio': CH[c][1] + '_dn'}), (12, tr(CH[c][0], 12), 4, 'ArpB', {'Arpeggio': CH[c][1] + '_dn'})] for c in set(SEC_X)})
-# 클라이맥스: 리드를 한 옥타브 아래로 겹침(두껍게) + C 마지막 두 마디는 비움
-for b in range(len(SEC_X)):
-    arpB[f'D{b}'] = [(r, tr(v, -12), d, 'Dbl') for r, v, d, *s in MX[b]]
-channel('VRC6Square2', arpB, [None] * (nI + nA) + [c + 'h' for c in SEC_B] + [None] * nC + [f'D{b}' for b in range(len(SEC_X))])
+channel('VRC6Square2', arpB, [None] * (nI + nA) + [c + 'h' for c in SEC_B] + [None] * nC + [c + 'h' for c in SEC_X])
 
 # VRC6 톱니파 베이스: 16분 구동 (근음·옥타브·5도). 인트로 앞 2마디는 길게
 def bass_pat(c, long=False):
@@ -189,8 +186,8 @@ for i, c in enumerate(BARS):
     if iC <= i < iX:              # C: 반 마디 긴 음, 작게. 마지막 마디는 8분 다시 시작(밀어 올림)
         k = c + 'S'
         R = tr(CH[c][0], -24)
-        bass[k] = [(0, R, 8, 'BassS'), (8, tr(R, 7) if i < iX - 1 else R, 8, 'BassS')] if i < iX - 1 else \
-                  [(0, R, 8, 'BassS')] + [(r, R, 1, 'Bass') for r in range(8, 16, 2)]
+        bass[k] = [(0, R, 8, 'Bass'), (8, tr(R, 7), 8, 'Bass')] if i < iX - 1 else \
+                  [(0, R, 8, 'Bass')] + [(r, R, 1, 'Bass') for r in range(8, 16, 2)]
     else:
         k = c + ('L' if i < 2 else '')
         bass[k] = bass_pat(c, i < 2)
