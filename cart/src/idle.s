@@ -72,6 +72,7 @@ st_name_buf: .res 1
 .segment "MODP"
 lay_tab:  ; yc, yw, xc  (목업 V 표의 yc, yw, xc)
   .byte 2,12,7,  10,2,4,  6,16,10,  14,6,7
+lay_bd:   .byte 22,22,4,4                 ; 伝言板 한 줄(목업 yi+2)
 pal900:   .byte $0F,$12,$28,$30, $0F,$16,$2A,$30, $0F,$28,$24,$30, $0F,$2C,$28,$30
 .segment "CODE"
 big_pat:  ; 숫자 0~9, 5줄 × 3비트(왼쪽 = bit2)
@@ -518,6 +519,11 @@ draw_idle:
   adc #8
   sta trow
   jsr gb_date_line         ; 날짜 + 오늘 ごみ 종류
+  ; --- 伝言板 최신 글
+  ldx lay
+  lda lay_bd,x
+  sta trow
+  FAR bd_line_900
   ; --- 날씨 3칸
   lda wx_ok
   bne :+

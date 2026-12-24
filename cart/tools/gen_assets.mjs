@@ -11,7 +11,7 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
-const EXTRA = [401, 510, 651, 681, 682, 683, 821, 823, 830, 850, 759];   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
+const EXTRA = [401, 510, 651, 701, 702, 681, 682, 683, 821, 823, 830, 850, 759];   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -170,6 +170,13 @@ async function main() {
           extraAsm = lines;
         }
       }
+    } else if (no === 700 || no === 701) {
+      // 伝言板: 700 은 글 자리(노란 테두리 안), 701 은 差出人 값만 비움
+      const T = { ...R0, L: R0.L.slice() };
+      const px = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) T.L[y * 256 + x] = R0.bg; };
+      if (no === 700) { px(16, 32, 247, 45); px(16, 48, 247, 185); }
+      else px(18 * 8, 6 * 8, 30 * 8 - 1, 8 * 8 - 1);
+      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5]);
     } else if (no === 401) {
       // これまでの地震: 목록 자리를 비운 템플릿
       const T = { ...R0, L: R0.L.slice() };
@@ -269,8 +276,20 @@ async function main() {
     for (let i = 0; i < GB.short.length; i++) { asm.push(`gbs_${i}: .byte ${hex(await phraseBytes(GB.short[i] || ' '))}`); lo.push(`<gbs_${i}`); hi.push(`>gbs_${i}`); }
     asm.push(`gbs_lo: .byte ${lo.join(',')}`, `gbs_hi: .byte ${hi.join(',')}`, `gbs_col: .byte ${GB.col.map(c => 'KBRMGCYW'.indexOf(c)).join(',')}`, `gb_dash: .byte ${hex(await phraseBytes('―'))}`);
   }
+  // 伝言板 문구(정해진 글 + 기본 글, 보낸 사람) → 예비 모듈(MODX)
+  { const B = await pg.evaluate(() => FC_EXPORT.board());
+    const texts = [...B.presets]; for (const m of B.def) if (!texts.includes(m.text)) texts.push(m.text);
+    asm.push('.segment "MODX"');
+    const tl = [], th = [], sl = [], sh = [];
+    for (let i = 0; i < texts.length; i++) { asm.push(`bdt_${i}: .byte ${hex(await phraseBytes(texts[i]))}`); tl.push(`<bdt_${i}`); th.push(`>bdt_${i}`); }
+    for (let i = 0; i < B.senders.length; i++) { asm.push(`bds_${i}: .byte ${hex(await phraseBytes(B.senders[i]))}`); sl.push(`<bds_${i}`); sh.push(`>bds_${i}`); }
+    asm.push(`bdt_lo: .byte ${tl.join(',')}`, `bdt_hi: .byte ${th.join(',')}`, `bds_lo: .byte ${sl.join(',')}`, `bds_hi: .byte ${sh.join(',')}`,
+      `bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
+    asm.push('.segment "RODATA"', `bd_def_p: .byte ${B.def.map(m => texts.indexOf(m.text)).join(',')}`, `bd_def_s: .byte ${B.def.map(m => Math.max(0, B.senders.indexOf(m.from))).join(',')}`,
+      `BD_DEF_N = ${Math.min(8, B.def.length)}`, `BD_NPRE = ${B.presets.length}`, `BD_NSND = ${B.senders.length}`);
+  }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:';
   const fnl = [], fnh = [];

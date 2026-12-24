@@ -58,6 +58,7 @@ rg_defaults:
   sta al_jiho
   lda #7
   sta al_h
+  FAR bd_defaults          ; 伝言板 기본 글
   ldx #13                  ; ごみ: 목업 기본값
 : lda gb_def,x
   sta gb,x
@@ -245,11 +246,28 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #23
+  lda #40
   jsr file_read
   bcs :+
   cmp #4
   bcc @ack
+  pha
+  cmp #40
+  bcc @nobd
+  lda RXBUF+3+23
+  cmp #9
+  bcs @nobd
+  sta bd_n
+  ldx #7
+@bdcp:
+  lda RXBUF+3+24,x
+  sta bd_p,x
+  lda RXBUF+3+32,x
+  sta bd_s,x
+  dex
+  bpl @bdcp
+@nobd:
+  pla
   pha
   cmp #23
   bcc :+
@@ -990,6 +1008,15 @@ rg_save:
   sta TXBUF+11,x
   dex
   bpl :-
-  ldx #25
+  lda bd_n
+  sta TXBUF+25
+  ldx #7
+: lda bd_p,x
+  sta TXBUF+26,x
+  lda bd_s,x
+  sta TXBUF+34,x
+  dex
+  bpl :-
+  ldx #42
   jsr tx_send
   jmp file_close

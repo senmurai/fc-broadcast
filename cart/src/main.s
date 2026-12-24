@@ -148,6 +148,9 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "garbage.s"
 .segment "CODE"
+.include "board.s"
+.segment "CODE"
+.segment "CODE"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -644,6 +647,14 @@ load_page:
   bne :+
   FAR ql_overlay
 : lda pidx
+  cmp #BD_IDX
+  bne :+
+  FAR bd_overlay
+: lda pidx
+  cmp #BW_IDX
+  bne :+
+  FAR bw_overlay
+: lda pidx
   cmp #GB_IDX
   bne :+
   FAR gb_overlay
@@ -1020,7 +1031,14 @@ read_pad:
   rts
 
 handle_input:
-  lda pidx                 ; 510 ごみ 설정
+  lda pidx                 ; 701·702 伝言板
+  cmp #BW_IDX
+  beq :+
+  cmp #BA_IDX
+  bne :++
+: FAR bd_input
+  rts
+: lda pidx                 ; 510 ごみ 설정
   cmp #GE_IDX
   bne :+
   FAR ge_input
@@ -1190,7 +1208,11 @@ handle_input:
   asl
   asl
   tax
-  lda pidx                 ; 750 「テスト」
+  lda pidx                 ; 700 伝言板: 고른 글
+  cmp #BD_IDX
+  bne :+
+  FAR bd_on_a
+: lda pidx                 ; 750 「テスト」
   cmp #ALM_IDX
   bne :+
   lda sel

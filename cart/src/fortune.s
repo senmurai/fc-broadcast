@@ -156,36 +156,6 @@ fortune_roll:
   sta fmsg
   rts
 
-; 문구 조각(1비트, [열][열마다 16바이트]) 쓰기: A/X = 주소
-put_phrase:
-  sta gp
-  stx gp+1
-  ldy #0
-  lda (gp),y
-  beq @end
-  sta ttmp
-  inc gp
-  bne :+
-  inc gp+1
-: lda gp
-  clc
-  adc #8
-  sta gq
-  lda gp+1
-  adc #0
-  sta gq+1
-  jsr put_col
-  clc
-  lda gp
-  adc #16
-  sta gp
-  bcc :+
-  inc gp+1
-: dec ttmp
-  bne :--
-@end:
-  rts
-
 ; load_page 안(651 의 ROM 뱅크가 $8000)
 ft_overlay:
   ; 별자리 (노랑) 「今日の運勢　」 뒤
