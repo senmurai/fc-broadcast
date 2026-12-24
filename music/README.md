@@ -1,0 +1,12 @@
+# music/ — 곡 뼈대 (FamiStudio Text)
+
+- `tools/gen_*.py` 가 FamiStudio Text(.txt)를 만든다. `skeleton/*.txt` 가 결과.
+- FamiStudio: 파일 → 가져오기(Import) → .txt. Version 을 비워 두어 어느 버전에서도 읽힌다.
+- 가져온 뒤 고쳐서 `.fms` 로 저장하는 것이 원본. 카트에는 FamiStudio Music Code(ca65)로 내보낸다(`음악_제작_규격.md`).
+
+## oudou_skeleton.txt — 王道進行 Fmaj7 → G7 → Em7 → Am7
+
+- C장조, 112.5 BPM(한 칸 8프레임), 한 패턴 = 한 마디, 8마디 루프(약 17초), 2A03 + VRC6.
+- Square1 멜로디(Lead, 25%) / Square2 메아리(3칸 늦게, 작게) / Triangle 킥(아르페지오로 음높이 내림)
+- Noise 하이햇 8분·스네어 2·4박, 8마디째 필인 / DPCM 비움
+- VRC6 펄스 1·2 패드(3도·7도, 윗소리 E→F→D→C), VRC6 톱니파 베이스(8분 옥타브 + 5도)
