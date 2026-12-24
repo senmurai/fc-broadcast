@@ -1,5 +1,9 @@
 # music/ — 곡 뼈대 (FamiStudio Text)
 
+> **음 이름 주의 (12/24)**: FamiStudio 는 음 값 1("C0")을 실제 C1 로 울린다. 그래서 펄스·VRC6 는 이름보다 한 옥타브 높게 들린다
+> (삼각파는 칩이 한 옥타브 낮게 내므로 이름 = 실제 음). 생성기는 실제 음으로 곡을 쓰고 `tools/fsfix.py` 가 파일에 쓸 때
+> 펄스·VRC6 채널만 한 옥타브 내려 적는다. 미리듣기·MIDI 는 같은 규칙으로 실제 음을 낸다.
+
 - `tools/gen_*.py` 가 FamiStudio Text(.txt)를 만든다. `skeleton/*.txt` 가 결과.
 - FamiStudio: 파일 → 가져오기(Import) → .txt. Version 을 비워 두어 어느 버전에서도 읽힌다.
 - 가져온 뒤 고쳐서 `.fms` 로 저장하는 것이 원본. 카트에는 FamiStudio Music Code(ca65)로 내보낸다(`음악_제작_규격.md`).
@@ -29,7 +33,7 @@
 - 진행: 인트로 Dm(add9) B♭maj7 C Asus4 / A·A': Dm B♭maj7 Gm7 A7 Dm F C Asus4 / B: B♭maj7 C7 Am7 Dm7 Gm7 C7 Fmaj7 A7 / C: B♭maj7 Am7 Gm7 Fmaj7 B♭maj7 Am7 Gm7 Asus4
 - `tools/render_preview.py` 로 대충 미리듣기 WAV (실제 소리와 다름).
 
-## lounge.txt — 「放送室ラウンジ」(Claude 작곡, 오리지널, 팝 재즈)
+## musamura_swing.txt — 「ムサムラのスイング」(앱 첫 데뷔곡, Claude 작곡, 오리지널, 팝 재즈. 작업명 放送室ラウンジ)
 
 - F장조 120 BPM 스윙. 한 박 = 6칸(앞 8분 4칸 + 뒤 8분 2칸), 한 칸 5프레임, 한 마디 24칸. BeatLength 6.
 - 인트로 4 + A 8 + B(브리지) 8 + A' 8, A부터 반복(첫 바퀴 56초, 반복 48초).

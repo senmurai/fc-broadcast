@@ -1,7 +1,9 @@
 # FamiStudio Text → 대충 미리듣기 WAV (실제 FamiStudio/실기 소리와 다름. 음표·리듬·화음 확인용)
 # 2A03 펄스·삼각·노이즈 + VRC6 펄스·톱니. 엔벨로프(음량·듀티·아르페지오·피치), 음표 아르페지오, 미끄럼(대략)
 # 사용: python3 render_preview.py song.txt out.wav [반복 횟수]
-import sys, re, wave
+import sys, re, wave, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fsfix
 import numpy as np
 
 CPU = 1789773.0
@@ -61,8 +63,8 @@ for ctype, c in chans.items():
         if pn and t in c['pats'][pn]:
             a = c['pats'][pn][t]
             if 'Volume' in a: chvol = int(a['Volume'])
-            cur = {'v': nv(a['Value']), 'start': f, 'dur': int(a.get('Duration', PL)), 'ins': insts.get(a.get('Instrument')),
-                   'arp': arps.get(a.get('Arpeggio')), 'slide': nv(a['SlideTarget']) if 'SlideTarget' in a else None}
+            cur = {'v': fsfix.real(a['Value'], ctype), 'start': f, 'dur': int(a.get('Duration', PL)), 'ins': insts.get(a.get('Instrument')),
+                   'arp': arps.get(a.get('Arpeggio')), 'slide': fsfix.real(a['SlideTarget'], ctype) if 'SlideTarget' in a else None}
         s0 = int(f * spf); s1 = int((f + 1) * spf); n = s1 - s0
         if cur is None or f - cur['start'] >= cur['dur'] or cur['ins'] is None: continue
         i = f - cur['start']; E = cur['ins']['env']

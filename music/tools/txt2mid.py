@@ -1,5 +1,7 @@
 # FamiStudio Text 뼈대 → MIDI (FL Studio 등에서 열기용). 채널마다 트랙 하나, 드럼(Noise·Triangle 킥)은 MIDI 10번 채널
-import sys, re, mido
+import sys, re, os, mido
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fsfix
 NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
 def midi_note(n):          # FamiStudio C4 = MIDI 60
     return (int(n[-1]) + 1) * 12 + NAMES.index(n[:-1])
@@ -30,7 +32,7 @@ for c in chans:
     ev = []
     for i, pn in enumerate(c['order']):
         for t, v, d, ins in c['pats'][pn]:
-            key = DRUM[ins] if drum else midi_note(v)
+            key = DRUM[ins] if drum else fsfix.real(v, c['type']) + 12
             s = round((i * PL + t) * FR); e = round((i * PL + t + d) * FR)
             ev += [(s, 1, key), (e, 0, key)]
     tr = mido.MidiTrack(); mf.tracks.append(tr)

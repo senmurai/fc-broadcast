@@ -127,5 +127,7 @@ bass = {c: [(0, ROOT[c], 3, 'Bass'), (3, ROOT[c], 1, 'Bass'), (4, OCT[c], 2, 'Ba
         for c in CHORDS}
 channel('VRC6Saw', bass, bar_chord)
 
+import fsfix
+out = fsfix.fix(out)    # 펄스·VRC6 는 FamiStudio 이름으로 한 옥타브 내려 적음
 open(sys.argv[1], 'w', encoding='utf-8', newline='\r\n').write('\n'.join(out) + '\n')
 print(len(out), 'lines')

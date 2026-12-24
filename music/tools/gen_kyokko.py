@@ -194,5 +194,7 @@ for i, c in enumerate(BARS):
     order.append(k)
 channel('VRC6Saw', bass, order)
 
+import fsfix
+out = fsfix.fix(out)    # 펄스·VRC6 는 FamiStudio 이름으로 한 옥타브 내려 적음
 open(sys.argv[1], 'w', encoding='utf-8', newline='\r\n').write('\n'.join(out) + '\n')
 print(len(out), 'lines,', NB, 'bars, loop', LOOP)

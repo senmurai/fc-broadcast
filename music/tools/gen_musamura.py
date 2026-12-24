@@ -1,4 +1,4 @@
-# 「放送室ラウンジ」 — 팝 재즈풍 오리지널 곡 (스윙, F장조, 120 BPM)
+# 「ムサムラのスイング」(작업명 放送室ラウンジ) — 앱 첫 데뷔곡. 팝 재즈풍 오리지널 (스윙, F장조, 120 BPM)
 # 스윙: 한 박 = 6칸(셋잇단 8분 = 2칸), 앞 8분 4칸 + 뒤 8분 2칸. 한 칸 5프레임, 한 마디 24칸
 # 인트로 4 + A 8 + B(브리지) 8 + A' 8, A부터 반복. 2A03 + VRC6
 # 편성: Square1 리드 / Square2 메아리 / Triangle 워킹 베이스 / Noise 라이드·하이햇·고스트 스네어
@@ -53,7 +53,7 @@ MEL = [[] for _ in INTRO] + MA + MB + MA2
 ECHO = 4
 
 # ---------------------------------------------------------------- 프로젝트·악기
-line(0, 'Project', TempoMode='FamiStudio', Name='Hoso Lounge', Author='Da.D', Expansions='VRC6')
+line(0, 'Project', TempoMode='FamiStudio', Name='Musamura no Swing', Author='Da.D', Expansions='VRC6')
 VIB = ','.join(['0'] * 16 + ['0', '1', '2', '2', '1', '0', '-1', '-2', '-2', '-1'])
 def inst(name, envs, exp=None, **kw):
     line(1, 'Instrument', Name=name, Expansion=exp, **kw)
@@ -70,7 +70,7 @@ inst('Comp',  [('Volume', '10,9,8,7,6,6,5,5,4,4,3,3,3,2'), ('DutyCycle', '3')], 
 inst('Horn',  [('Volume', '4,6,7,8,8,8,7,7,7,6'), ], exp='VRC6', Vrc6SawMasterVolume='Half')
 inst('Stab',  [('Volume', '10,9,7,5,3,2,0')], exp='VRC6', Vrc6SawMasterVolume='Half')
 
-line(1, 'Song', Name='Lounge', Length=NB, LoopPoint=LOOP, PatternLength=ROWS, BeatLength=BEAT,
+line(1, 'Song', Name='Musamura no Swing', Length=NB, LoopPoint=LOOP, PatternLength=ROWS, BeatLength=BEAT,
      NoteLength=NL, Groove=NL, GroovePaddingMode='Middle')
 
 def channel(ctype, pats, order):
@@ -181,5 +181,7 @@ for b in range(NB):
         horn[f'H{b}'] = [(16, nn(hv), 2, 'Stab'), (22, nn(hv), 2, 'Stab')]
 channel('VRC6Saw', horn, [f'H{b}' if f'H{b}' in horn else None for b in range(NB)])
 
+import fsfix
+out = fsfix.fix(out)    # 펄스·VRC6 는 FamiStudio 이름으로 한 옥타브 내려 적음
 open(sys.argv[1], 'w', encoding='utf-8', newline='\r\n').write('\n'.join(out) + '\n')
 print(len(out), 'lines,', NB, 'bars, loop', LOOP)
