@@ -69,14 +69,18 @@ st_name_buf: .res 1
 
 .segment "CODE"
 
+.segment "MODP"
 lay_tab:  ; yc, yw, xc  (목업 V 표의 yc, yw, xc)
   .byte 2,12,7,  10,2,4,  6,16,10,  14,6,7
 pal900:   .byte $0F,$12,$28,$30, $0F,$16,$2A,$30, $0F,$28,$24,$30, $0F,$2C,$28,$30
+.segment "CODE"
 big_pat:  ; 숫자 0~9, 5줄 × 3비트(왼쪽 = bit2)
   .byte 7,5,5,5,7, 2,6,2,2,7, 7,1,7,4,7, 7,1,7,1,7, 5,5,7,1,1
   .byte 7,4,7,1,7, 7,4,7,5,7, 7,1,2,2,2, 7,5,7,5,7, 7,5,7,1,7
+.segment "MODP"
 sep_tile: .byte $08,$08,$08,$08,$08,$08,$08,$08
 wd_glyph: .byte G_HI,G_TSUKI,27,28,29,30,31     ; 日月火水木金土
+.segment "MODN"
 st_names_lo: .byte <stn0,<stn1,<stn2,<stn3,<stn4
 st_names_hi: .byte >stn0,>stn1,>stn2,>stn3,>stn4
 stn0: .byte "rt/ja/quake.st",0
@@ -87,6 +91,7 @@ stn4: .byte "s002ja.st",0
 
 ; ---------------------------------------------------------------------
 ; $8000 뱅크 바꾸기(그림자 함께)
+.segment "CODE"
 set_prg:                   ; A = 아래, X = 위
   sta prg_lo
   sta PRG8_LO
@@ -138,7 +143,7 @@ idle_set:
   sta idle_lim
   sta idle_lim+1
   ldx tmp
-  beq :++
+  beq :+++
 : clc
   lda idle_lim
   adc #60
@@ -176,11 +181,13 @@ idle_minute:
   adc #1
   and #3
   sta lay
-  jmp idle_redraw
+  FAR idle_redraw
+  rts
 : lda day_d
   cmp idle_drawn_day
   beq :+
-  jmp idle_redraw          ; 날짜가 바뀜
+  FAR idle_redraw
+  rts          ; 날짜가 바뀜
 : rts
 
 ; ---------------------------------------------------------------------
@@ -189,7 +196,7 @@ enter_900:
   sta mode900
   lda #0
   sta lay_min
-  jsr idle_redraw
+  FAR idle_redraw
   rts
 
 ; 900 을 끝내기(화면은 부르는 쪽이 그림)
@@ -214,6 +221,7 @@ exit_900:
   jmp load_page
 
 ; 화면 전부 다시 그리기(화면 끔)
+.segment "MODP"
 idle_redraw:
   sei
   sta IRQ_DIS
@@ -996,6 +1004,7 @@ cur_pop:
 
 ; ---------------------------------------------------------------------
 ; 큰 시계: clkgrid(칸 있음) → clkbuf(타일)
+.segment "CODE"
 build_clock:
   ldx #84
   lda #0
@@ -1220,6 +1229,7 @@ write_clock:
 
 ; ---------------------------------------------------------------------
 ; 전광판
+.segment "MODP"
 tk_init:
   ; 26~27행 64열의 확장 속성: 팔레트 1, 뱅크 1 (열을 쓸 때 팔레트도 다시 씀)
   ldx #0
@@ -1293,6 +1303,7 @@ tk_init:
   rts
 
 ; 다음 열 준비 (main·net_idle 이 부름). 화면에 안 보이는 열만
+.segment "CODE"
 tk_prep:
   lda mode900
   beq @no
@@ -1550,6 +1561,7 @@ irq_900:
 
 ; ---------------------------------------------------------------------
 ; 전광판 조각 받기: 쓰지 않는 쪽 뱅크에 차례로. 없는 파일(404)은 건너뜀
+.segment "MODN"
 fetch_strips:
   lda #TK_RAM0
   sta st_bank
@@ -1671,6 +1683,7 @@ fetch_strips:
 : jmp map_rom_cur
 
 ; main 루프·net_idle: 시계를 다시 만들 때가 되면
+.segment "CODE"
 idle_clock_main:
   lda mode900
   beq :+
@@ -1683,6 +1696,7 @@ idle_clock_main:
 : rts
 
 ; D 항목 중 오늘 날짜 → A = 번호 (없으면 $FF)
+.segment "MODP"
 find_today:
   ldx #20
   ldy #0

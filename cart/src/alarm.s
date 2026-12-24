@@ -182,6 +182,7 @@ ring_input:
   jmp load_page
 
 ; 750 ←→ (sel 0 ON/OFF, 1 시각, 2 시보). A 는 sel 4 테스트
+.segment "MODP"
 alm_lr:
   lda sel
   bne :+
@@ -230,7 +231,7 @@ alm_lr:
   pla
 : sta al_m
 @save:
-  jsr rg_save
+  FAR rg_save
   jmp load_page
 
 ; ---------------------------------------------------------------------

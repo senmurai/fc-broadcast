@@ -1,3 +1,4 @@
+.macpack longbranch
 ; =====================================================================
 ;  FC 文字放送 — 카트 뼈대 (Rainbow mapper 682)
 ;  지금 하는 일:
@@ -28,6 +29,8 @@ PRG8_HI   = $4108
 PRG8_LO   = $4118
 PRGC_HI   = $410C
 PRGC_LO   = $411C
+PRGE_HI   = $410E
+PRGE_LO   = $411E
 FPGA_BANK = $4115
 CHR_CTRL  = $4120
 CHR0_HI   = $4130
@@ -102,18 +105,47 @@ alt_nt:   .res 64          ; 고르기 전·뒤로 바뀌는 본문 두 줄
 alt_ext:  .res 64
 alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 
+.segment "ZEROPAGE"
+far_vec:  .res 2
+.segment "BSS"
+far_a:    .res 1
+far_p:    .res 1
+far_bk:   .res 1
+cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
+
+; 다른 모듈(8K, $C000)의 루틴 부르기. A 는 넘기고 돌려받음, X·Y 그대로, 돌아온 C·Z 도 그대로
+.macro FAR target
+  sta far_a
+  lda #<target
+  sta far_vec
+  lda #>target
+  sta far_vec+1
+  lda #<.bank(target)
+  sta far_bk
+  jsr far_call
+.endmacro
+
 .segment "CODE"
 .include "assets.s"
 .segment "CODE"
 .include "net.s"
+.segment "CODE"
 .include "wx.s"
+.segment "CODE"
 .include "text.s"
+.segment "CODE"
 .include "quake.s"
+.segment "CODE"
 .include "idle.s"
+.segment "CODE"
 .include "region.s"
+.segment "CODE"
 .include "fortune.s"
+.segment "CODE"
 .include "status.s"
+.segment "CODE"
 .include "alarm.s"
+.segment "CODE"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -151,13 +183,18 @@ reset:
 : bit PPUSTATUS
   bpl :-
 
-  ; --- 매퍼: PRG 16K+16K, $C000 = 뱅크 1(코드) 고정
-  ; $C000 뱅크를 먼저 정한 뒤 모드를 바꿔야 함(바꾸는 순간 코드가 사라지지 않게)
+  ; --- 매퍼: PRG 16K($8000 자료) + 8K($C000 모듈, 바꿔 가며) + 8K($E000 코어 고정)
+  ; 창 뱅크를 먼저 정한 뒤 모드를 바꿔야 함(바꾸는 순간 코드가 사라지지 않게)
+  lda #0
+  sta PRGE_HI
+  lda #3                   ; 8K 뱅크 3 = 16K 뱅크 1 의 뒤쪽(코어)
+  sta PRGE_LO
   lda #0
   sta PRGC_HI
-  lda #1
+  lda #<.bank(wx_overlay)  ; 페이지 모듈
   sta PRGC_LO
-  lda #%10000001            ; PRG 16K+16K, PRG-RAM 4K+4K
+  sta cur_c
+  lda #%10000010            ; PRG 16K+8K+8K, PRG-RAM 4K+4K
   sta PRG_MODE
   ; $6000-$6FFF = 자원 뱅크 첫 4K(ROM, 글꼴 등), $7000-$7FFF = PRG-RAM 4K(작업 RAM)
   lda #0
@@ -296,7 +333,7 @@ reset:
   jsr load_page
   ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
   jsr rg_defaults
-  jsr net_init
+  FAR net_init
   lda #0
   jsr do_sync
 
@@ -324,7 +361,7 @@ forever:
   lda nchanged             ; 900 에서 날씨 등이 바뀌면 다시 그림
   and #64
   beq forever
-  jsr idle_redraw
+  FAR idle_redraw
   jmp forever
 
 ; ---------------------------------------------------------------------
@@ -595,41 +632,41 @@ load_page:
   lda pidx
   cmp #WX_IDX
   bne :+
-  jsr wx_overlay
+  FAR wx_overlay
 : lda pidx
   cmp #QK_IDX
   bne :+
-  jsr qk_overlay
+  FAR qk_overlay
 : lda pidx
   cmp #QL_IDX
   bne :+
-  jsr ql_overlay
+  FAR ql_overlay
 : lda pidx
   cmp #ALM_IDX
   bne :+
-  jsr alm_overlay
+  FAR alm_overlay
 : lda pidx
   cmp #RING_IDX
   bne :+
-  jsr ring_overlay
+  FAR ring_overlay
 : lda pidx
   cmp #ST_IDX
   bne :+
-  jsr st_overlay
+  FAR st_overlay
 : lda pidx
   cmp #FT_IDX
   bne :+
-  jsr ft_overlay
+  FAR ft_overlay
 : lda pidx
   cmp #SET_IDX
   bne :+
-  jsr rg_on_800
+  FAR rg_on_800
 : lda pidx
   cmp #RL_IDX
   beq :+
   cmp #AL_IDX
   bne :++
-: jsr dl_overlay
+: FAR dl_overlay
 : jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
@@ -982,7 +1019,8 @@ handle_input:
   beq :+
   cmp #AL_IDX
   bne :++
-: jmp dl_input
+: FAR dl_input
+  rts
 : ldx pidx
   lda t_flags,x
   and #2
@@ -992,9 +1030,9 @@ handle_input:
   ; --- 게이트 페이지, 고르기 전: A = 고르기 시작, B = 위로, ←→ = 주제 이동
   lda padnew
   and #BTN_A
-  beq :+
+  beq @nolinks
   lda nlinks
-  beq :+
+  beq @nolinks
   lda #1
   sta act
   lda #0
@@ -1004,7 +1042,8 @@ handle_input:
   bne :+
   jmp load_page
 : jmp cursor_moved
-: jmp @back_lr
+@nolinks:
+  jmp @back_lr
 
 @active:
   ; --- ↑↓
@@ -1073,11 +1112,12 @@ handle_input:
 @lr:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
-  beq @ab
+  jeq @ab
   lda pidx                 ; 750 알람 설정
   cmp #ALM_IDX
   bne :+
-  jmp alm_lr
+  FAR alm_lr
+  rts
 : lda pidx                 ; 800 「待受までの時間」: ←→ 로 바꾸기
   cmp #SET_IDX
   bne @lr2
@@ -1099,7 +1139,7 @@ handle_input:
   ldx #6
 : stx idle_i
   jsr idle_set
-  jsr rg_save
+  FAR rg_save
   jsr load_page
   rts
 @lr2:
@@ -1147,7 +1187,7 @@ handle_input:
   bne :+
   txa
   pha
-  jsr fortune_roll
+  FAR fortune_roll
   pla
   tax
 : lda links+2,x            ; 이동할 페이지 번호(16비트) → 표에서 찾기
@@ -1175,7 +1215,7 @@ handle_input:
 @b:
   lda padnew
   and #BTN_B
-  beq @n4
+  jeq @n4
   ldx pidx
   lda t_flags,x
   and #2
@@ -1222,8 +1262,8 @@ handle_input:
   lda #0
   sta sel
   jsr reset_act
-  jsr dl_on_go
-  jsr ft_on_go
+  FAR dl_on_go
+  FAR ft_on_go
   jsr load_page
   rts
 @n4:
@@ -1404,6 +1444,29 @@ tick_clock:
   jsr al_minute            ; 알람·시보
 @done:
   rts
+
+far_call:
+  lda cur_c
+  pha
+  lda far_bk
+  sta cur_c
+  sta PRGC_LO
+  lda far_a
+  jsr far_jmp
+  php
+  sta far_a
+  pla
+  sta far_p
+  pla
+  sta cur_c
+  sta PRGC_LO
+  lda far_p
+  pha
+  lda far_a
+  plp
+  rts
+far_jmp:
+  jmp (far_vec)
 
 wait_nmi:
   lda nmi_count

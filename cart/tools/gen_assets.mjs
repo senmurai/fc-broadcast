@@ -195,7 +195,8 @@ async function main() {
   let bi = 0, used = 0;
   for (const p of pages) { if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
-  let nbank = Math.max(2, AB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
+  let nbank = Math.max(2, NB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   for (const p of pages) {
@@ -326,6 +327,16 @@ async function main() {
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
   for (let b = 0; b < nbank; b++) {
+    if (b === 1) {                                  // 16K 뱅크 1 = 8K 뱅크 2(페이지 모듈, $C000) + 3(코어, $E000)
+      mem.push(`  MODP: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = 2;`, `  CORE: start = $E000, size = $2000, type = ro, file = %O, fill = yes, bank = 3;`);
+      seg.push(`  MODP: load = MODP, type = ro;`);
+      continue;
+    }
+    if (b === NB) {
+      mem.push(`  MODN: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2};`, `  MODX: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2 + 1};`);
+      seg.push(`  MODN: load = MODN, type = ro;`, `  MODX: load = MODX, type = ro, optional = yes;`);
+      continue;
+    }
     if (b === AB) {
       mem.push(`  ASSET: start = $6000, size = $1000, type = ro, file = %O, fill = yes;`, `  UIDATA: start = $9000, size = $3000, type = ro, file = %O, fill = yes;`);
       seg.push(`  ASSETS: load = ASSET, type = ro;`, `  UIDATA: load = UIDATA, type = ro;`);
@@ -334,7 +345,7 @@ async function main() {
     mem.push(`  BANK${b}: start = $${b === 1 ? 'C000' : '8000'}, size = $4000, type = ro, file = %O, fill = yes;`);
     if (b !== 1) seg.push(`  BANK${b}: load = BANK${b}, type = ro, optional = yes;`);
   }
-  await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  WRAM: start = $7000, size = $1000, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  WRAM: load = WRAM, type = bss, define = yes;\n  HEADER: load = HDR, type = ro;\n  CODE: load = BANK1, type = ro;\n  RODATA: load = BANK1, type = ro;\n  VECTORS: load = BANK1, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
+  await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  WRAM: start = $7000, size = $1000, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  WRAM: load = WRAM, type = bss, define = yes;\n  HEADER: load = HDR, type = ro;\n  CODE: load = CORE, type = ro;\n  RODATA: load = CORE, type = ro;\n  VECTORS: load = CORE, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
   await writeFile(`${OUT}/prg.inc`, `PRG_16K = ${nbank}\n`);
   console.log(`페이지 ${pages.length}개, PRG ${nbank * 16}KB, UI 타일 ${glyph.length}`);
   await browser.close();

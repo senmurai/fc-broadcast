@@ -1,4 +1,3 @@
-.macpack longbranch
 ; =====================================================================
 ;  통신 (Rainbow Net, ESP8266)  — main.s 에서 .include
 ;   net_init   : ESP 켜기·준비 확인, 저장해 둔 페이지 읽기(전원 켜자마자 지난번 내용으로)
@@ -83,10 +82,12 @@ todo:     .res TODO_MAX*TODOSZ
 
 .segment "CODE"
 
+.segment "MODN"
 base_url: .byte "https://senmurai.github.io/fc-broadcast/"
 BASE_LEN = * - base_url
 ntp_host: .byte "ntp.nict.jp"
 NTP_LEN = * - ntp_host
+.segment "CODE"
 retry_tab_lo: .byte <30, <60, <120, <300
 retry_tab_hi: .byte >30, >60, >120, >300
 mdays:    .byte 31,28,31,30,31,30,31,31,30,31,30,31
@@ -103,6 +104,7 @@ net_idle:
   jmp tk_prep
 
 ; TXBUF 에 만든 메시지 보내기. X = 다음에 쓸 자리(= 길이 + 1). 실패하면 C = 1
+.segment "MODN"
 tx_send:
   dex
   stx TXBUF
@@ -345,6 +347,7 @@ download:
 
 ; ---------------------------------------------------------------------
 ; PRG-RAM 뱅크 A 를 $8000 에
+.segment "CODE"
 map_ram:
   sta PRG8_LO
   sta prg_lo
@@ -376,6 +379,7 @@ idx_of:
   rts
 
 ; ---------------------------------------------------------------------
+.segment "MODN"
 net_init:
   lda #0
   sta esp_ok
@@ -1044,6 +1048,7 @@ consider_item:
   rts
 
 ; 오늘 → tmp(16비트) = 월×100+일
+.segment "CODE"
 today_mmdd:
   lda #0
   sta tmp+1
@@ -1064,6 +1069,7 @@ today_mmdd:
   rts
 
 ; todo 받기
+.segment "MODN"
 fetch_todo:
   lda #0
   sta nleft
@@ -1185,8 +1191,10 @@ fetch_todo:
   jsr save_idx             ; 그때까지 받은 것은 남김
   sec
   rts
+.segment "CODE"
 bit_tab: .byte 1,2,4,8,16,32,64,128
 
+.segment "MODN"
 save_idx:
   lda nchanged
   beq @end
@@ -1216,6 +1224,7 @@ save_idx:
 ; ---------------------------------------------------------------------
 ; 페이지 pidx 의 본문이 받은 것(PRG-RAM)에 있으면 그 뱅크를 $8000 에 놓고 C = 1
 ;  680·683 은 오늘 날짜의 기념일 판이 있으면 그것
+.segment "CODE"
 ram_page:
   ldx pidx
   lda t_no_hi,x
@@ -1314,7 +1323,7 @@ do_sync:
   jsr show_note
   lda #0
   sta note_t
-  jsr net_sync
+  FAR net_sync
   sta ncount
   pla
   sta tmp+1

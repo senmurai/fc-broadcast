@@ -35,6 +35,7 @@ wx_name: .byte "rt/ja/w130010.rt"
 WX_FID = 14
 
 ; 받기. 성공 C = 0, 바뀌면 nchanged 의 bit6
+.segment "MODN"
 fetch_wx:
   lda #<rg_name             ; 고른 구역(region.s)
   sta src
@@ -120,6 +121,7 @@ fetch_wx:
 
 ; ---------------------------------------------------------------------
 ; 조각 하나 놓기: pp = 조각(nt w*h 바이트, 그다음 ext w*h 바이트), pw, ph, pxy
+.segment "MODP"
 put_piece:
   ldx #0                   ; 줄
   ldy #0                   ; pp 안 위치

@@ -28,9 +28,11 @@ rx_st:    .res 3           ; 0 아직, 1 OK, 2 NG
 ssid:     .res 32
 
 .segment "CODE"
+.segment "MODP"
 st_rows:  .byte 13, 17, 19             ; 天気·地震·放送局 줄 (交通 15 은 「-」)
 
 ; 받기 결과 기록: X = 항목, C = 0 성공 / 1 실패
+.segment "MODN"
 rx_mark:
   bcs @ng
   lda hour
@@ -131,6 +133,7 @@ shr2:
 
 ; ---------------------------------------------------------------------
 ; ASCII 한 글자(A) 쓰기
+.segment "MODP"
 put_ascii:                 ; asct = 그 페이지의 ASCII 표(아래 95, 위 95)
   sec
   sbc #32

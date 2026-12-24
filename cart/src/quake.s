@@ -22,6 +22,7 @@ qk_max:   .res 1           ; 쓸 최대 열 수(줄 수 × 15)
 qk_flat:  .res 1           ; 1 = 줄바꿈 없이 한 줄로(앞 줄의 채움 칸은 건너뜀)
 
 .segment "CODE"
+.segment "MODN"
 qk_name: .byte "rt/ja/quake.rt", 0
 
 fetch_quake:
@@ -163,6 +164,7 @@ fetch_quake:
 ; ---------------------------------------------------------------------
 ; 글자 조각 표 위치: QBASE+18+건수*16 → [개수][타일 수] 뒤 조각들, 그 뒤 타일
 ; 조각 A(아래)/X(위) 주소 → gp 를 조각 머리로
+.segment "CODE"
 str_find:
   sta ttmp2
   stx ttmp3
@@ -372,6 +374,7 @@ tile_addr:
 
 ; ---------------------------------------------------------------------
 QE = QBASE+18              ; 첫 건
+.segment "MODP"
 qk_overlay:
   lda qk_ok
   bne :+
@@ -574,6 +577,7 @@ qk_overlay:
   jmp map_rom_cur
 
 ; 고리 깜빡임(매 프레임 부름): 32프레임마다 보였다 숨었다
+.segment "CODE"
 qk_blink:
   lda qk_ring
   beq @no
@@ -593,6 +597,7 @@ qk_blink:
 
 ; ---------------------------------------------------------------------
 ; 401 これまでの地震: 7건까지 「12/19  진앙(18열까지)  진도」
+.segment "MODP"
 ql_overlay:
   lda qk_ok
   bne :+

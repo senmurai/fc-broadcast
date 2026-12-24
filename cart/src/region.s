@@ -30,7 +30,9 @@ pref_hi:  .res 64
 rg_name:  .res 17          ; "rt/ja/w130010.rt" + 0
 
 .segment "CODE"
+.segment "MODN"
 rg_fname: .byte "rt/ja/wregions.rt", 0
+.segment "CODE"
 pow10_0:  .byte <100000, <10000, <1000, <100, <10
 pow10_1:  .byte >100000, >10000, >1000, >100, >10
 pow10_2:  .byte ^100000, ^10000, ^1000, ^100, ^10
@@ -118,6 +120,7 @@ rg_make_name:
 
 ; ---------------------------------------------------------------------
 ; ESP 파일 A 를 PRG-RAM 뱅크 X 의 $8000 부터 끝까지 읽기 → rd_len. 실패 C = 1
+.segment "MODN"
 read_to_bank:
   stx nofs
   jsr file_open
@@ -400,6 +403,7 @@ rg_index:
   rts
 
 ; 그리기 준비: 뱅크 14, 표 위치
+.segment "MODP"
 rg_prep:
   lda #RG_RAM
   jsr map_ram
@@ -878,7 +882,7 @@ dl_input:
   bpl :-
   jsr map_rom_cur
   jsr rg_make_name
-  jsr rg_save
+  FAR rg_save
   lda #0                   ; 날씨 다시 받기
   sta wx_ok
   sta wx_crc
@@ -935,6 +939,7 @@ dl_go:
   jmp load_page
 
 ; 설정 저장(ESP 파일 22)
+.segment "MODN"
 rg_save:
   lda #SET_FID
   jsr file_open
