@@ -65,16 +65,32 @@ def seg7(x, y, d, c, w=10, h=17, off=None):
 # ---------------------------------------------------------------- 바탕: 파랑 패널
 rect(0, 0, W - 1, H - 1, 'B')
 
-# ---------------------------------------------------------------- 머리 (잡지 제호) y 0-23
+# ---------------------------------------------------------------- 머리: 로고 「mm でんぱ帳」 (전대물풍: 기울어진 빨강 mm + 노랑 손글씨) y 0-23
+from PIL import ImageFont, ImageDraw, ImageFilter
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+def _render(text, font, size, shear):
+    S = 8; f = ImageFont.truetype(os.path.join(HERE, font), size * S)
+    g = Image.new('L', (size * S * len(text) * 2, size * S * 2), 0)
+    ImageDraw.Draw(g).text((size * S // 2, size * S // 3), text, font=f, fill=255)
+    w, h = g.size
+    g = g.transform((w + int(h * abs(shear)), h), Image.AFFINE, (1, shear, -h * shear if shear < 0 else 0, 0, 1, 0), Image.BICUBIC)
+    return g.crop(g.getbbox())
+def _put(g, x0, y0, col, thr):
+    for y in range(g.size[1]):
+        for x in range(g.size[0]):
+            if g.getpixel((x, y)) > thr: px(x0 + x, y0 + y, col)
 rect(0, 0, W - 1, 1, 'W')
-text(6, 4, 'FC', 'W', 2)                      # 큰 FC
-text(24, 4, 'BROADCAST', 'W', 1)
-text(24, 10, 'MONTHLY', 'Y', 1)
-text(56, 10, 'MAGAZINE', 'W', 1)
-text(96, 4, 'SPECIAL', 'Y', 1)
-text(96, 10, 'ISSUE', 'Y', 1)
-rect(0, 17, 151, 17, 'W')
-text(6, 19, '2027.01', 'W'); text(40, 19, 'VOL.1', 'W'); text(72, 19, 'NO.01', 'Y'); text(104, 19, 'FIRST', 'W')
+g = _render('mm', 'dela-gothic-one_latin.ttf', 40, -0.5)                # Dela Gothic One (SIL OFL)
+mm = g.resize((round(g.size[0] * 21 / g.size[1] * 0.62), 21), Image.LANCZOS)
+g = _render('でんぱ帳', 'yusei-magic_subset.ttf', 30, -0.12)              # Yusei Magic (SIL OFL)
+den = g.resize((round(g.size[0] * 16 / g.size[1]), 16), Image.LANCZOS)
+_put(mm.filter(ImageFilter.MaxFilter(3)), 4, 2, 'W', 60)                # 흰 테두리
+_put(mm, 5, 3, 'R', 110)
+dx = 5 + mm.size[0] - 4
+_put(den, dx + 1, 9, 'K', 120)                                          # 검은 그림자
+_put(den, dx, 8, 'Y', 120)
+text(dx + den.size[0] + 6, 9, 'FC', 'W'); text(dx + den.size[0] + 6, 16, '2027.01', 'W')
 # 오른쪽: 호수 7세그 (검은 창, 노랑)
 rect(152, 2, 205, 22, 'K'); frame(151, 1, 206, 23, 'W')
 text(155, 4, 'NO', 'Y')
