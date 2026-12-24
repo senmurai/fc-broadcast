@@ -104,7 +104,9 @@ nmi_pad2: .res 1
 nmi_prev2:.res 1
 pad_latch2:.res 1
 padnew2:  .res 1
-ent_vis:  .res 1           ; 머리줄 P 번호 자리(1~3열)를 ent_nt 로 씀           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
+ent_vis:  .res 1
+kq_lim:   .res 1
+kq_t:     .res 2           ; 머리줄 P 번호 자리(1~3열)를 ent_nt 로 씀           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
 
 .segment "BSS"
 oam:      .res 256         ; $0300 (DMA 페이지 3)
@@ -173,6 +175,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .include "nav.s"
 .segment "CODE"
 .include "ent.s"
+.segment "CODE"
+.include "kana.s"
 .segment "CODE"
 .segment "CODE"
 .segment "CODE"
@@ -270,6 +274,7 @@ load_page:
   lda #0
   sta ent_on               ; 페이지 번호 입력은 그만
   sta ent_vis
+  sta kq_n                 ; 키보드 입력 줄 올리기도 그만
   sta nmi_ready
   sta PPUMASK
   lda #%10000000           ; NMI 는 켜 둠(nmi_ready = 0 이면 컨트롤러만 읽음) — 그리는 동안 누른 버튼도 놓치지 않게
@@ -572,6 +577,12 @@ load_page:
   cmp #BW_IDX
   bne :+
   FAR bw_overlay
+: lda pidx
+  cmp #KN_IDX
+  beq :+
+  cmp #KN2_IDX
+  bne :++
+: FAR kn_overlay
 : lda pidx
   cmp #GB_IDX
   bne :+
@@ -916,6 +927,14 @@ place_cursor:              ; 커서(OAM 0번) + 값 줄 ◀▶(OAM 62·63). 다�
   FAR val_marks
   rts
 place_cursor0:
+  lda pidx                 ; 703·704 키보드
+  cmp #KN_IDX
+  beq :+
+  cmp #KN2_IDX
+  bne :++
+: FAR kn_cursor
+  rts
+:
   lda pidx                 ; 811 키보드는 따로
   cmp #KB_IDX
   bne :+
@@ -995,7 +1014,14 @@ read_pad:
 
 .segment "MODX"            ; 코어 공간이 모자라 버튼 처리 전체를 모듈로(FAR handle_input)
 handle_input:
-  lda pidx                 ; 페이지 번호 입력(1P START·2P 십자)·2P 버튼 — 키보드·알람 화면 밖에서
+  lda pidx                 ; 703·704 伝言板 키보드
+  cmp #KN_IDX
+  beq :+
+  cmp #KN2_IDX
+  bne :++
+: FAR bd_input
+  rts
+: lda pidx                 ; 페이지 번호 입력(1P START·2P 십자)·2P 버튼 — 키보드·알람 화면 밖에서
   cmp #KB_IDX
   beq @kb
   cmp #RING_IDX
@@ -1327,6 +1353,80 @@ handle_input:
   rts
 
 .segment "CODE"
+; 伝言 키보드 입력 줄: kchr 의 열 kq_d0 부터 2열(타일 4개)을 CHR 에 올림. NMI(화면 켜짐)·kin_flush(꺼짐)
+kq_cols:
+  lda #2
+  sta kq_lim
+@l:
+  lda kq_n
+  beq @x
+  lda kq_d0                ; 타일 = kq_base + 2*열
+  asl
+  clc
+  adc kq_base
+  sta kq_t
+  lda kq_base+1
+  adc #0
+  sta kq_t+1
+  lda kq_d0                ; 원본 = kchr + 32*열
+  lsr
+  lsr
+  lsr
+  sta cw+1
+  lda kq_d0
+  asl
+  asl
+  asl
+  asl
+  asl
+  clc
+  adc #<kchr
+  sta cw
+  lda cw+1
+  adc #>kchr
+  sta cw+1
+  jsr kq_tile
+  inc kq_t
+  bne :+
+  inc kq_t+1
+: lda cw
+  clc
+  adc #16
+  sta cw
+  bcc :+
+  inc cw+1
+: jsr kq_tile
+  inc kq_d0
+  dec kq_n
+  dec kq_lim
+  bne @l
+@x:
+  rts
+kq_tile:
+  lda kq_t+1
+  clc
+  adc #4
+  sta CHR0_LO
+  lda kq_t
+  lsr
+  lsr
+  lsr
+  lsr
+  sta PPUADDR
+  lda kq_t
+  asl
+  asl
+  asl
+  asl
+  sta PPUADDR
+  ldy #0
+: lda (cw),y
+  sta PPUDATA
+  iny
+  cpy #16
+  bne :-
+  rts
+
 cursor_moved:
   jsr place_cursor
   jsr build_footer
@@ -1549,7 +1649,11 @@ nmi:
   sta OAMADDR
   lda #>oam
   sta OAMDMA
-  lda ent_vis              ; 페이지 번호 입력 중: 머리줄 1~3열
+  lda kq_n                 ; 伝言 키보드 입력 줄(2열씩). 이 프레임은 다른 것을 쓰지 않음
+  beq :+
+  jsr kq_cols
+  jmp @upd_done
+: lda ent_vis              ; 페이지 번호 입력 중: 머리줄 1~3열
   beq :+++
   lda #$20
   sta PPUADDR

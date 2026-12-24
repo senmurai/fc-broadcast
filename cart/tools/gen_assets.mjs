@@ -11,7 +11,7 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
-const EXTRA = [401, 510, 651, 701, 702, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759];   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
+const EXTRA = [401, 510, 651, 701, 702, 703, 704, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759];   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -184,13 +184,15 @@ async function main() {
           extraAsm = lines;
         }
       }
-    } else if (no === 700 || no === 701) {
-      // 伝言板: 700 은 글 자리(노란 테두리 안), 701 은 差出人 값만 비움
+    } else if (no === 700 || no === 701 || no === 703 || no === 704) {
+      // 伝言板: 700 은 글 자리(노란 테두리 안), 701 은 문구 줄(카트가 かな 글꼴로), 703·704 는 입력·키 자리
       const T = { ...R0, L: R0.L.slice() };
       const px = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) T.L[y * 256 + x] = R0.bg; };
+      const fill = (x0, y0, w, h) => px(x0 * 8, y0 * 8, (x0 + w) * 8 - 1, (y0 + h) * 8 - 1);
       if (no === 700) { px(16, 32, 247, 45); px(16, 48, 247, 185); }
-      else px(18 * 8, 6 * 8, 30 * 8 - 1, 8 * 8 - 1);
-      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5]);
+      else if (no === 701) fill(4, 8, 28, 12);
+      else { fill(0, 6, 32, 2); fill(24, 4, 8, 2); fill(0, 9, 32, 14); fill(0, 24, 32, 2); }
+      body = packPage(T, no, 0, no >= 703 ? [1 << 7, 1 << 6, 1 << 5, 1 << 4, 1 << 1] : [1 << 7, 1 << 6, 1 << 5]);
     } else if (no === 810 || no === 811) {
       // Wi-Fi: 810 목록·811 키보드 값 자리를 비운 템플릿 + ASCII 글꼴
       const T = { ...R0, L: R0.L.slice() };
@@ -306,11 +308,9 @@ async function main() {
   { const B = await pg.evaluate(() => FC_EXPORT.board());
     const texts = [...B.presets]; for (const m of B.def) if (!texts.includes(m.text)) texts.push(m.text);
     asm.push('.segment "MODX"');
-    const tl = [], th = [], sl = [], sh = [];
-    for (let i = 0; i < texts.length; i++) { asm.push(`bdt_${i}: .byte ${hex(await phraseBytes(texts[i]))}`); tl.push(`<bdt_${i}`); th.push(`>bdt_${i}`); }
-    for (let i = 0; i < B.senders.length; i++) { asm.push(`bds_${i}: .byte ${hex(await phraseBytes(B.senders[i]))}`); sl.push(`<bds_${i}`); sh.push(`>bds_${i}`); }
-    asm.push(`bdt_lo: .byte ${tl.join(',')}`, `bdt_hi: .byte ${th.join(',')}`, `bds_lo: .byte ${sl.join(',')}`, `bds_hi: .byte ${sh.join(',')}`,
-      `bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
+    asm.push('.segment "MODN"');   // 伝言板 코드(board.s)가 MODN 에
+    asm.push(`bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
+    asm.push('.segment "MODX"');
     // 테레코(스프라이트): 전신(750·알람) + 얼굴 3가지(680 이스터에그, 위 40줄). 같은 타일은 한 번만
     { const tiles = [], dict = new Map();
       const variants = [];
@@ -336,11 +336,43 @@ async function main() {
       asm.push(`ch_pal: .byte ${CP.pal.map(pl => ['$0F', ...pl.map(c => '$' + CP.nes[c].toString(16).padStart(2, '0'))].join(',')).join(',')}`);
       console.log(`테레코 타일 ${tiles.length}, 스프라이트 ${variants.map(v => v.length / 4).join('/')}`);
     }
-    asm.push('.segment "RODATA"', `bd_def_p: .byte ${[...B.def.map(m => texts.indexOf(m.text)), 0].join(',')}`, `bd_def_s: .byte ${[...B.def.map(m => Math.max(0, B.senders.indexOf(m.from))), 0].join(',')}`,
-      `BD_DEF_N = ${Math.min(8, B.def.length)}`, `BD_NPRE = ${B.presets.length}`, `BD_NSND = ${B.senders.length}`);
+  }
+  // 伝言板 かな 글꼴·키보드 표(MODS2, $C000). 글자 번호 1~26 = A~Z(이름에 쓸 수 있는 글자), 0 = 끝
+  { const K = await pg.evaluate(() => FC_EXPORT.kana());
+    const CH = ['', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+    const add = c => { if (!CH.includes(c)) CH.push(c); };
+    for (const t of K.tab) for (const row of t) for (const c of row) add(c);
+    for (const k of Object.keys(K.marks)) for (const str of K.marks[k]) for (const c of str) add(c);
+    for (const t of K.presets) for (const c of t) add(c);
+    add('_');
+    if (CH.length > 250) throw new Error('かな 글자 수가 너무 많음');
+    const code = c => { const i = CH.indexOf(c); if (i < 0) throw new Error('글자 없음 ' + c); return i; };
+    const half = await pg.evaluate(cs => cs.map(c => FONT_HALF_R.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b)), CH.slice(1));
+    // 글자 원점: 「あ」 뒤에 붙여 그려서 17번째 px 부터(왼쪽 여백이 있는 글자도 칸에 맞게)
+    const B0 = await pg.evaluate(() => FC_EXPORT.ticker('あ', 7));
+    let xb = B0.w; for (let y = 0; y < 16; y++) for (let x = 0; x < B0.w; x++) if (B0.L[y * B0.w + x] && x < xb) xb = x;
+    xb &= ~7;
+    const cellBytes = async (t, cols, off = 0) => {
+      const G = await pg.evaluate(([x]) => FC_EXPORT.ticker(x, 7), ['あ' + t]);
+      const xo = xb + 16 - off, b = [];
+      for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let v = 0; for (let x = 0; x < 8; x++) { const sx = xo + c * 8 + x; if (sx >= xb + 16 && sx < G.w && G.L[(r * 8 + y) * G.w + sx]) v |= 0x80 >> x; } b.push(v); }
+      return b;
+    };
+    asm.push('.segment "MODS2"');
+    const lo = [], hi = [], data = [];
+    for (let i = 1; i < CH.length; i++) { const cols = half[i - 1] ? 1 : 2; data.push(`kf_${i}: .byte ${cols},${hex(await cellBytes(CH[i], cols))}`); lo.push(`<kf_${i}`); hi.push(`>kf_${i}`); }
+    asm.push(`kf_lo: .byte 0,${lo.join(',')}`, `kf_hi: .byte 0,${hi.join(',')}`, ...data);
+    asm.push(`kn_tab: .byte ${K.tab.flatMap(t => t.flatMap(row => [...row].map(code))).join(',')}`);
+    for (const [k, nm] of [['゛', 'd'], ['゜', 'h'], ['小', 's']]) { const [f, t] = K.marks[k]; asm.push(`km_${nm}f: .byte ${[...f].map(code).join(',')}`, `km_${nm}t: .byte ${[...t].map(code).join(',')}`, `KM_${nm.toUpperCase()}N = ${[...f].length}`); }
+    asm.push(`kn_pre: .byte ${K.presets.flatMap(t => { const a = [...t].map(code).slice(0, 10); while (a.length < 10) a.push(0); return a; }).join(',')}`, `KN_NPRE = ${K.presets.length}`);
+    asm.push('.segment "MODN"');   // 기능 키 이름은 board.s(MODN)가 그림
+    for (let i = 0; i < K.fkeys.length; i++) { const t = K.fkeys[i]; asm.push(`kn_fk${i}: .byte 5,${hex(await cellBytes(t, 5, 4))}`); }
+    asm.push(`kn_fk_lo: .byte ${K.fkeys.map((_, i) => `<kn_fk${i}`).join(',')}`, `kn_fk_hi: .byte ${K.fkeys.map((_, i) => `>kn_fk${i}`).join(',')}`);
+    asm.push(`K_DAK = ${code('゛')}`, `K_HAN = ${code('゜')}`, `K_SMALL = ${code('小')}`, `K_US = ${code('_')}`, `KN_MAXCOL = ${K.max}`, `KN_NCH = ${CH.length}`);
+    console.log(`かな 글꼴 ${CH.length - 1}자`);
   }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P';
   asm.push(`G_P = ${[...FONT].indexOf('P')}`);

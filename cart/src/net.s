@@ -420,7 +420,8 @@ net_init:
   lda #1
   sta esp_ok
   jsr load_saved
-  jmp rg_load_saved
+  jsr rg_load_saved
+  jmp bd_load              ; 伝言板 글·문구(파일 23)
 @no:
   rts
 

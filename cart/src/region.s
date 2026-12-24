@@ -268,23 +268,7 @@ rg_load_saved:
   lda RXBUF+3+40           ; 알람 소리
   and #1
   sta al_snd
-: pla
-  pha
-  cmp #40
-  bcc @nobd
-  lda RXBUF+3+23
-  cmp #9
-  bcs @nobd
-  sta bd_n
-  ldx #7
-@bdcp:
-  lda RXBUF+3+24,x
-  sta bd_p,x
-  lda RXBUF+3+32,x
-  sta bd_s,x
-  dex
-  bpl @bdcp
-@nobd:
+:                          ; (23~39바이트는 예전 伝言板 자리. 지금은 파일 23 — bd_load)
   pla
   pha
   cmp #23
@@ -1022,13 +1006,9 @@ rg_save:
   sta TXBUF+11,x
   dex
   bpl :-
-  lda bd_n
-  sta TXBUF+25
-  ldx #7
-: lda bd_p,x
-  sta TXBUF+26,x
-  lda bd_s,x
-  sta TXBUF+34,x
+  lda #0                   ; 예전 伝言板 자리(23~39바이트)는 0
+  ldx #16
+: sta TXBUF+25,x
   dex
   bpl :-
   lda al_snd

@@ -669,7 +669,7 @@ function kanaPress(p,k){const K=st.kana,name=p.kana==='name',max=name?2:KANA_MAX
       if(m){const t=[...K.text],last=t.pop();if(last){let i=m[0].indexOf(last);let v=i>=0?m[1][i]:null;if(v==null){i=m[1].indexOf(last);v=i>=0?m[0][i]:last}
         if(v===last&&ch!=='小'){/* ば→ぱ 처럼 다른 점 표시에서 */const o=KMARK[ch==='゛'?'゜':'゛'];const q=o[1].indexOf(last);if(q>=0){const base=o[0][q],ii=m[0].indexOf(base);if(ii>=0)v=m[1][ii]}}
         t.push(v);K.text=t.join('')}}
-      else if(kanaOk(p,ch)&&strCols(K.text+ch)<=max*(name?1:1))K.text+=ch}}
+      else if(kanaOk(p,ch)&&strCols(K.text+ch)<=max&&[...K.text].length<(name?2:10))K.text+=ch}}   /* 문구 10자·20열, 이름 2자 */
   if(K.r===5)K.c=Math.min(K.c,4);rebuild()}
 function kanaDone(p){const t=st.kana.text;if(!t)return say(L(J('文字を入れてください','글자를 넣어 주세요')));
   if(p.kana==='phrase'){const a=bdPre();a.unshift(t);a.length=Math.min(a.length,6);st.sel[701]=1;go(701,false);return say(L(J('文句を作りました','문구를 만들었습니다')))}
@@ -776,7 +776,6 @@ function systemElements(p){
     els.push(T(1,4,L(name?J('なまえ（英字2文字）','이름 (영문 2자)'):J('文句を作る','문구 만들기')),'Y'));
     if(name)els.push(T(1,6,bdPre()[st.bdPick]+' -','W'));
     const tx=K.text,cx=name?2+strCols(bdPre()[st.bdPick])+2:1;els.push(T(cx,name?6:6,(tx+(st.blink?'_':' ')),name?'Y':'W'));
-    if(!name)els.push(T(25,4,strCols(tx)+'/'+KANA_MAX,'C'));
     for(let r=0;r<5;r++)for(let c=0;c<10;c++){const k=kanaKey(r,c);els.push({type:'text',x:k.x,dx:strCols(k.ch)>1?0:4,y:k.y,text:k.ch,color:kanaOk(p,k.ch)?'W':'B'})}
     KANAF.forEach((f,i)=>{const k=kanaKey(5,i),t=L(f),on=i<3&&K.mode===i,dim=name&&i<3;els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:dim?'B':i===4?'G':on?'C':'Y'})});
     els.push(T(1,26,L(J('A 入力　B 消す　START 決定','A 입력  B 지움  START 결정')),'G'));
@@ -1001,6 +1000,7 @@ window.FC_EXPORT={
   song(i,withOut){const s=SONGS[i];if(!s)return null;if(!withOut)return{n:SONGS.length,title:s.title,len:songLen(s)};const r=renderSong(s);let mx=0,sq=0;for(const v of r.out){mx=Math.max(mx,Math.abs(v));sq+=v*v}return{n:SONGS.length,title:s.title,sec:r.sec,len:songLen(s),peak:mx,rms:Math.sqrt(sq/r.out.length),frames:r.frames,met:Array.from(r.met.subarray(600*7,600*7+7)),out:Array.from(r.out.subarray(0,44100*30))}},
   chara(m){return{rows:m?charaFace(m).slice(0,40).map(r=>r.join?r.join(''):r):CHARA,pal:CHARA_PAL,nes:CHARA_NES}},
   board(){return{presets:PRESETS.ja,senders:CART_SENDERS_OLD,def:st.board.ja.map(m=>({from:m.from,text:m.text}))}},
+  kana(){return{tab:KANA,marks:KMARK,fkeys:KANAF.map(f=>f.ja),max:KANA_MAX,presets:PRESETS.ja}},
   gb(){return{short:GBS.ja,long:GBT.ja,col:GBCL.ja,def:st.gb.ja}},
   rasterAlarm(lang){st.lang=lang;st.alarm={mode:'alarm'};const r=raster(alarmPage());st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   luck(){return{signs:SIGNS.map(L),colors:LUCKC.map(([c,n])=>[c,L(n)]),items:LUCKI.map(L),msgs:LUCKM.map(L)}},

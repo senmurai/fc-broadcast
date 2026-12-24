@@ -82,6 +82,7 @@ net_after:
   lda ncount
   pha
   FAR rg_save
+  FAR bd_save
   lda mode900
   bne :+
   jsr load_page

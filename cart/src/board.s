@@ -1,32 +1,119 @@
 ; =====================================================================
-;  700 伝言板 / 701 伝言を書く / 702 この伝言を  (main.s 에서 .include, 예비 모듈 MODX)
-;   글 = (정해진 글 번호, 보낸 사람 번호) 최대 8개, 새 글이 맨 위. 설정 파일(ESP 22)에 함께 저장
-;   문구 조각(bdt_*, bds_*)은 gen_assets 가 MODX 에
+;  700 伝言板 / 701 伝言を書く / 702 この伝言を / 703 文句を作る / 704 なまえ  (MODN)
+;   글 = (문구 10자, 이름 2자) 최대 8개, 새 글이 맨 위. 문구 6개(새 문구가 맨 위, 맨 아래는 밀려 사라짐)
+;   글자는 かな 글꼴 번호(kana.s). ESP 파일 23 에 저장(160바이트)
 ; =====================================================================
+
+BD_FID = 23
+BD_VER = 1
 
 .segment "BSS"
 bd_n:     .res 1
-bd_p:     .res 8
-bd_s:     .res 8
 bd_sel:   .res 1           ; 702 에서 다루는 글
-bd_snd:   .res 1           ; 701 보낸 사람
 
-.segment "MODX"
+.segment "WRAM"
+bd_blk:                    ; 파일에 그대로 쓰는 묶음(158바이트)
+bd_name:  .res 2           ; 지난번 이름
+bd_pre:   .res 60          ; 문구 6 × 10
+bd_txt:   .res 80          ; 글 8 × 10
+bd_nm:    .res 16          ; 글 8 × 2
+BD_BLK = * - bd_blk
+
+.segment "MODN"
 
 ; 처음 값(리셋에서, rg_defaults 가 부름)
 bd_defaults:
-  ldx #BD_DEF_N
-  stx bd_n
-  beq :++                  ; 기본 글 없음
-  dex
-: lda bd_def_p,x
-  sta bd_p,x
-  lda bd_def_s,x
-  sta bd_s,x
-  dex
-  bpl :-
-: lda #0
-  sta bd_snd
+  lda #0
+  sta bd_n
+  sta bd_name
+  sta bd_name+1
+  FAR kn_defaults
+  rts
+
+; 저장한 글·문구 읽기(net_init 뒤 rg_load_saved 가 부름)
+bd_load:
+  lda #BD_FID
+  jsr file_open
+  bcs @x
+  lda #BD_BLK+2
+  jsr file_read
+  bcs @c
+  cmp #BD_BLK+2
+  bcc @ack
+  lda RXBUF+3
+  cmp #BD_VER
+  bne @ack
+  lda RXBUF+4
+  cmp #9
+  bcs @ack
+  sta bd_n
+  ldx #0
+: lda RXBUF+5,x
+  sta bd_blk,x
+  inx
+  cpx #BD_BLK
+  bne :-
+@ack:
+  jsr rx_ack
+@c:
+  jsr file_close
+@x:
+  rts
+
+bd_save:
+  lda #BD_FID
+  jsr file_open
+  lda #C_FILE_SET_CUR
+  sta TXBUF+1
+  lda #0
+  sta TXBUF+2
+  ldx #3
+  jsr tx_send
+  lda #C_FILE_WRITE
+  sta TXBUF+1
+  lda #BD_VER
+  sta TXBUF+2
+  lda bd_n
+  sta TXBUF+3
+  ldx #0
+: lda bd_blk,x
+  sta TXBUF+4,x
+  inx
+  cpx #BD_BLK
+  bne :-
+  ldx #BD_BLK+4
+  jsr tx_send
+  jmp file_close
+
+; X = 글 번호 → kstr 에 문구, Y = 이름 위치
+bd_kstr_txt:
+  txa
+  asl
+  sta kput_i
+  asl
+  asl
+  adc kput_i               ; ×10
+  tax
+  ldy #0
+: lda bd_txt,x
+  sta kstr,y
+  inx
+  iny
+  cpy #10
+  bne :-
+  lda #0
+  sta kstr+10
+  rts
+bd_kstr_nm:
+  txa
+  asl
+  tax
+  lda bd_nm,x
+  sta kstr
+  lda bd_nm+1,x
+  sta kstr+1
+  lda #0
+  sta kstr+2
   rts
 
 ; 700 그리기 + 링크 표(커서 0열)
@@ -66,11 +153,9 @@ bd_overlay:
   lda #7
   jsr set_color
   ldx pbase
-  ldy bd_p,x
-  lda bdt_lo,y
-  ldx bdt_hi,y
-  jsr put_phrase
-  ; 「 - 보낸 사람」 (노랑)
+  jsr bd_kstr_txt
+  FAR kput
+  ; 「 - 이름」 (노랑)
   lda #6
   jsr set_color
   inc tcol
@@ -81,10 +166,8 @@ bd_overlay:
   jsr put_tbuf
   inc tcol
   ldx pbase
-  ldy bd_s,x
-  lda bds_lo,y
-  ldx bds_hi,y
-  jsr put_phrase
+  jsr bd_kstr_nm
+  FAR kput
   ; 링크 (→ 702)
   lda pbase
   clc
@@ -108,28 +191,86 @@ bd_overlay:
   stx nlinks
   rts
 
-; 701: 差出人 값 (하늘, 30열 끝)
+; 701: 문구 6줄(흰, 4열, 8·10·…·18행)
 bw_overlay:
-  lda #5
+  lda #7
   jsr set_color
-  ldy bd_snd
-  lda bds_lo,y
-  ldx bds_hi,y
-  sta gp
-  stx gp+1
-  ldy #0
-  lda (gp),y
-  sta tmp
-  lda #30
-  sec
-  sbc tmp
-  sta tcol
-  lda #6
+  lda #0
+  sta pbase
+@l:
+  lda pbase
+  asl
+  clc
+  adc #8
   sta trow
-  ldy bd_snd
-  lda bds_lo,y
-  ldx bds_hi,y
-  jmp put_phrase
+  lda #4
+  sta tcol
+  lda pbase
+  asl
+  sta kput_i
+  asl
+  asl
+  adc kput_i
+  tax
+  ldy #0
+: lda bd_pre,x
+  sta kstr,y
+  inx
+  iny
+  cpy #10
+  bne :-
+  lda #0
+  sta kstr+10
+  FAR kput
+  inc pbase
+  lda pbase
+  cmp #6
+  bne @l
+  rts
+
+; 703·704 그리기
+kn_overlay:
+  FAR kn_draw
+  ; 기능 키(24행, 1+6c 열)
+  lda #24
+  sta trow
+  lda #0
+  sta kput_i
+@f:
+  ldx kput_i
+  lda #6                   ; 노랑
+  cpx #4
+  bne :+
+  lda #4                   ; 決定 초록
+: cpx #3
+  bcs @fc
+  ldy pidx
+  cpy #KN2_IDX
+  bne :+
+  lda #1                   ; 704: 글자 종류 키는 흐림
+  bne @fc
+: cpx kn_mode
+  bne @fc
+  lda #5                   ; 지금 모드 하늘색
+@fc:
+  jsr set_color
+  lda kput_i
+  asl
+  adc kput_i
+  asl
+  adc #1
+  sta tcol
+  ldy kput_i
+  ldx kn_fk_hi,y
+  lda kn_fk_lo,y
+  jsr put_phrase
+  inc kput_i
+  lda kput_i
+  cmp #5
+  bne @f
+  rts
+
+
 
 ; 700 에서 A: 고른 글 번호 기억
 bd_on_a:
@@ -139,10 +280,16 @@ bd_on_a:
   sta bd_sel
   rts
 
-; 701 / 702 버튼
+; 701 / 702 / 703 / 704 버튼
 bd_input:
   lda pidx
-  cmp #BW_IDX
+  cmp #KN_IDX
+  bne :+
+  jmp kn_input
+: cmp #KN2_IDX
+  bne :+
+  jmp kn_input
+: cmp #BW_IDX
   beq @w
   ; --- 702: A 消す / もどる, B 700
   lda padnew
@@ -151,19 +298,32 @@ bd_input:
   lda sel
   jne @back
   ; 지우기: bd_sel 뒤를 당김
-  ldx bd_sel
-  cpx bd_n
+  lda bd_sel
+  cmp bd_n
   jcs @back
-: inx
-  cpx bd_n
+  asl
+  sta tmp
+  asl
+  asl
+  adc tmp
+  tax                      ; 문구 위치
+: cpx #70
   bcs :+
-  lda bd_p,x
-  sta bd_p-1,x
-  lda bd_s,x
-  sta bd_s-1,x
-  jmp :-
+  lda bd_txt+10,x
+  sta bd_txt,x
+  inx
+  bne :-
+: lda bd_sel
+  asl
+  tax
+: cpx #14
+  bcs :+
+  lda bd_nm+2,x
+  sta bd_nm,x
+  inx
+  bne :-
 : dec bd_n
-  FAR rg_save
+  jsr bd_save
   jmp @back
 @ab:
   lda padnew
@@ -171,58 +331,33 @@ bd_input:
   jne @back
   jmp @ud
 @w:
-  ; --- 701: ←→ 보낸 사람(0번 줄), A 정해진 글 올리기, B 700
-  lda padnew
-  and #(BTN_LEFT|BTN_RIGHT)
-  beq @wa
-  lda sel
-  bne @wa
-  lda padnew
-  and #BTN_RIGHT
-  beq :+
-  ldx bd_snd
-  inx
-  cpx #BD_NSND
-  bcc :++
-  ldx #0
-  beq :++
-: ldx bd_snd
-  dex
-  bpl :+
-  ldx #BD_NSND-1
-: stx bd_snd
-  jmp load_page
-@wa:
+  ; --- 701: A = 0번 줄 문구 만들기(703), 문구 → 이름(704). B 700
   lda padnew
   and #BTN_A
   beq @wb
   lda sel
-  beq @wb
-  ; 맨 위에 넣기(8개 넘으면 맨 아래 버림)
-  ldx bd_n
-  cpx #8
-  bcc :+
-  ldx #7
-: stx tmp
-: cpx #0
-  beq :+
-  lda bd_p-1,x
-  sta bd_p,x
-  lda bd_s-1,x
-  sta bd_s,x
-  dex
-  jmp :-
-: lda sel
-  sec
+  bne :+
+  lda #0                   ; 703: かな 부터
+  ldx #KN_IDX
+  jmp kn_open
+: sec
   sbc #1
-  sta bd_p
-  lda bd_snd
-  sta bd_s
-  ldx tmp
+  sta kn_pick
+  lda bd_name              ; 704: 지난번 이름을 넣어 둠
+  sta kn_buf
+  lda bd_name+1
+  sta kn_buf+1
+  ldx #0
+  lda bd_name
+  beq :+
   inx
-  stx bd_n
-  FAR rg_save
-  jmp @back
+  lda bd_name+1
+  beq :+
+  inx
+: stx kn_len
+  lda #2
+  ldx #KN2_IDX
+  jmp kn_open2
 @wb:
   lda padnew
   and #BTN_B
@@ -260,7 +395,311 @@ bd_input:
   jsr reset_act
   jmp load_page
 
-; 900: 최신 글 한 줄(봉투 + 「글 - 보낸 사람」), trow 는 부르는 쪽이
+; 키보드 열기: A = 모드, X = 페이지 (kn_open 은 글자 비움)
+kn_open:
+  ldy #0
+  sty kn_len
+kn_open2:
+  sta kn_mode
+  stx pidx
+  ldy #0                   ; 이름은 A 에서
+  cmp #2
+  bne :+
+  iny
+: sty kn_r
+  lda #0
+  sta kn_c
+  sta sel
+  lda #1
+  sta act
+  jmp load_page
+
+; 703·704 커서(▶, 키 왼쪽)
+kn_cursor:
+  lda kn_r
+  cmp #5
+  bne :+
+  lda kn_c                 ; 기능 키: x = 1 + 6c, 24행
+  asl
+  adc kn_c
+  asl
+  adc #1
+  ldx #24
+  bne @p
+: lda kn_c
+  asl
+  adc kn_c
+  adc #1
+  pha
+  lda kn_r
+  asl
+  adc kn_r
+  adc #9
+  tax
+  pla
+@p:
+  asl
+  asl
+  asl
+  sec
+  sbc #8
+  sta oam+3
+  txa
+  asl
+  asl
+  asl
+  clc
+  adc #3
+  sta oam
+  lda #$FF
+  sta oam+1
+  lda #0
+  sta oam+2
+  rts
+
+; 703·704 버튼
+kn_input:
+  lda padnew
+  bne :+
+  rts
+: and #(BTN_UP|BTN_DOWN)
+  beq @lr
+  ldx kn_r
+  lda padnew
+  and #BTN_UP
+  beq :+
+  dex
+  bpl @rs
+  ldx #5
+  bne @rs
+: inx
+  cpx #6
+  bcc @rs
+  ldx #0
+@rs:
+  stx kn_r
+  jmp @clamp
+@lr:
+  lda padnew
+  and #(BTN_LEFT|BTN_RIGHT)
+  beq @a
+  lda #10
+  ldx kn_r
+  cpx #5
+  bne :+
+  lda #5
+: sta tmp
+  ldx kn_c
+  lda padnew
+  and #BTN_LEFT
+  beq :+
+  dex
+  bpl @cs
+  ldx tmp
+  dex
+  bne @cs
+: inx
+  cpx tmp
+  bcc @cs
+  ldx #0
+@cs:
+  stx kn_c
+@clamp:
+  lda kn_r
+  cmp #5
+  bne :+
+  lda kn_c
+  cmp #5
+  bcc :+
+  lda #4
+  sta kn_c
+: jmp kn_cursor
+@a:
+  lda padnew
+  and #BTN_START
+  beq :+
+  jmp kn_done
+: lda padnew
+  and #BTN_B
+  beq @aa
+  lda kn_len
+  bne @del
+  ; 비어 있으면 701 로(704 는 고르던 문구에)
+  ldx #0
+  lda pidx
+  cmp #KN2_IDX
+  bne :+
+  ldx kn_pick
+  inx
+: stx sel
+  lda #BW_IDX
+  sta pidx
+  lda #1
+  sta act
+  jmp load_page
+@del:
+  dec kn_len
+  jmp kn_redraw
+@aa:
+  lda padnew
+  and #BTN_A
+  bne :+
+  rts
+: lda kn_r
+  cmp #5
+  bne @ch
+  lda kn_c                 ; 기능 키
+  cmp #3
+  bcs :+
+  ldx pidx                 ; かな·カナ·英数 (704 는 英数 고정)
+  cpx #KN2_IDX
+  bne :+
+  rts
+: sta kn_mode
+  jmp load_page
+: beq @fdel
+  jmp kn_done
+@fdel:
+  lda kn_len
+  bne :+
+  rts
+: jmp @del
+@ch:
+  lda kn_r                 ; 키 번호 = 줄*10 + 열
+  asl
+  sta tmp
+  asl
+  asl
+  adc tmp
+  adc kn_c
+  FAR kn_key
+  cmp #K_DAK
+  beq @mk
+  cmp #K_HAN
+  beq @mk
+  cmp #K_SMALL
+  beq @mk
+  sta tmp
+  ldx pidx
+  cpx #KN2_IDX
+  bne @ph
+  cmp #27                  ; 이름: A~Z 2자까지
+  bcs @x
+  ldx kn_len
+  cpx #2
+  bcs @x
+  bcc @put
+@ph:
+  ldx kn_len               ; 문구: 10자, 20열까지
+  cpx #10
+  bcs @x
+  FAR kwidth
+  cmp #KN_MAXCOL+1
+  bcs @x
+  lda tmp
+  ldx kn_len
+@put:
+  sta kn_buf,x
+  inc kn_len
+  jmp kn_redraw
+@mk:
+  FAR kn_mark
+  jmp kn_redraw
+@x:
+  rts
+
+; 입력 줄만 다시(NMI 가 몇 열씩 올림)
+kn_redraw:
+  FAR kin_build
+  lda #0
+  sta kq_d0
+  lda kin_n
+  sta kq_n
+  rts
+
+; 決定
+kn_done:
+  lda kn_len
+  bne :+
+  rts
+: lda pidx
+  cmp #KN2_IDX
+  beq @name
+  ; 703: 문구를 맨 위에(맨 아래는 밀려 사라짐) → 701, 새 문구에 커서
+  ldx #49
+: lda bd_pre,x
+  sta bd_pre+10,x
+  dex
+  bpl :-
+  ldx #0
+: lda #0
+  cpx kn_len
+  bcs :+
+  lda kn_buf,x
+: sta bd_pre,x
+  inx
+  cpx #10
+  bne :--
+  jsr bd_save
+  lda #BW_IDX
+  sta pidx
+  lda #1
+  sta sel
+  sta act
+  jmp load_page
+@name:
+  ; 704: 글을 맨 위에 → 700, 새 글에 커서
+  lda kn_buf
+  sta bd_name
+  lda #0
+  ldx kn_len
+  cpx #2
+  bcc :+
+  lda kn_buf+1
+: sta bd_name+1
+  ldx #69                  ; 글 7개를 한 칸 아래로
+: lda bd_txt,x
+  sta bd_txt+10,x
+  dex
+  bpl :-
+  ldx #13
+: lda bd_nm,x
+  sta bd_nm+2,x
+  dex
+  bpl :-
+  lda kn_pick
+  asl
+  sta tmp
+  asl
+  asl
+  adc tmp
+  tax
+  ldy #0
+: lda bd_pre,x
+  sta bd_txt,y
+  inx
+  iny
+  cpy #10
+  bne :-
+  lda bd_name
+  sta bd_nm
+  lda bd_name+1
+  sta bd_nm+1
+  ldx bd_n
+  cpx #8
+  bcs :+
+  inc bd_n
+: jsr bd_save
+  lda #0
+  sta rs_n                 ; 700 으로 돌아갈 때 예전 커서를 되살리지 않게
+  lda #BD_IDX
+  sta pidx
+  lda #1
+  sta sel
+  jsr reset_act
+  jmp load_page
+
+; 900: 최신 글 한 줄(봉투 + 「글 - 이름」), trow 는 부르는 쪽이
 bd_line_900:
   lda bd_n
   bne :+
@@ -283,10 +722,9 @@ bd_line_900:
   sta tcol
   lda #7
   jsr set_color
-  ldy bd_p
-  lda bdt_lo,y
-  ldx bdt_hi,y
-  jsr put_phrase
+  ldx #0
+  jsr bd_kstr_txt
+  FAR kput
   inc tcol
   ldx #0
   lda #G_DASH
@@ -294,7 +732,7 @@ bd_line_900:
   jsr tb_end
   jsr put_tbuf
   inc tcol
-  ldy bd_s
-  lda bds_lo,y
-  ldx bds_hi,y
-  jmp put_phrase
+  ldx #0
+  jsr bd_kstr_nm
+  FAR kput
+  rts
