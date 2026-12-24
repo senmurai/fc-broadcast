@@ -59,6 +59,7 @@ rg_defaults:
   sta al_snd
   lda #7
   sta al_h
+  FAR bm_defaults          ; 2P 북마크 ↑680 ↓900 ←100 →681
   FAR bd_defaults          ; 伝言板 기본 글
   ldx #13                  ; ごみ: 목업 기본값
 : lda gb_def,x
@@ -247,11 +248,20 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #41
+  lda #49
   jsr file_read
   bcs :+
   cmp #4
   jcc @ack
+  pha
+  cmp #49
+  bcc :++
+  ldx #7                   ; 2P 북마크(아래·위 × 4)
+: lda RXBUF+3+41,x
+  sta bm_lo,x              ; bm_lo 4 + bm_hi 4 가 이어져 있음
+  dex
+  bpl :-
+: pla
   pha
   cmp #41
   bcc :+
@@ -1023,6 +1033,11 @@ rg_save:
   bpl :-
   lda al_snd
   sta TXBUF+42
-  ldx #43
+  ldx #7
+: lda bm_lo,x
+  sta TXBUF+43,x
+  dex
+  bpl :-
+  ldx #51
   jsr tx_send
   jmp file_close

@@ -98,7 +98,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
   </div>
   <div class="keys">
     <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · START: 페이지 번호 입력(↑↓ 숫자, ←→ 자리, A 이동, B 그만)</span>
-    <b>2P</b><span>↑↓ 숫자 바꾸기 · ←→ 자리 이동 (누르면 바로 번호 입력 시작) · A 확정/새로 수신 · B 취소/음악 재생·정지(어느 화면에서든)</span>
+    <b>2P</b><span>↑↓←→ 북마크(설정 → 2Pブックマーク 에서 정한 페이지로 바로) · A 음악 재생·정지 · B 지금 받기(어느 화면에서든)</span>
     <b>기타</b><span>켜면 대기화면부터 시작 · 설정한 시간(기본 2분) 동안 입력이 없으면 대기화면으로 돌아갑니다</span>
     <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
   </div>
@@ -218,8 +218,10 @@ const cols=ch=>glyph(ch).w/8;
 const strCols=s=>[...s].reduce((n,c)=>n+cols(c),0);
 
 /* ===== 3. 상태·언어 ===== */
+/* 2P 북마크로 고를 수 있는 페이지(0 = なし). 카트 nav.s bm_list 와 같은 순서 */
+const BM_LIST=[0,100,200,300,400,401,500,510,650,651,660,680,681,682,683,700,701,750,800,810,821,830,850,900];
 const st={note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
-  tick:0,boot:null,shiftOn:true,last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},alarm:null,
+  tick:0,boot:null,shiftOn:true,bm:[680,900,100,681],last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},alarm:null,
   board:{ja:[],ko:[]},snd:0,
   gb:{ja:[[0,0],[1,0],[3,6],[1,0],[4,5],[1,8],[2,7]],ko:[[0,0],[1,2],[3,0],[1,2],[2,4],[1,3],[0,0]]},fsalt:0,shift:0};
 const J=(ja,ko)=>({ja,ko});
@@ -442,7 +444,10 @@ const DEFAULT_PAGES=[
  {page:800,title:J('設定','설정'),gated:true,list:[
   {label:J('言語（地域）','언어 (지역)'),action:'langToggle',right:'$lang',k:'lang'},
   {label:J('地域','지역'),to:821,right:'$r1'},
-  {label:J('Wi-Fi設定','Wi-Fi 설정'),to:810,right:'$wifi'},{label:J('受信状況','수신 상태'),to:850},{label:J('待受画面','대기화면'),to:900},{label:J('待受までの時間','대기화면까지 시간'),right:'$idle',k:'idle'},{label:J('このソフトについて','이 소프트에 대해'),to:830}]},
+  {label:J('Wi-Fi設定','Wi-Fi 설정'),to:810,right:'$wifi'},{label:J('受信状況','수신 상태'),to:850},{label:J('待受画面','대기화면'),to:900},{label:J('待受までの時間','대기화면까지 시간'),right:'$idle',k:'idle'},{label:J('2Pブックマーク','2P 북마크'),to:840},{label:J('このソフトについて','이 소프트에 대해'),to:830}]},
+ /* 840 2P ブックマーク: 2P 십자 4방향에 페이지를 하나씩. 값 줄(←→·A 로 BM_LIST 순서대로) */
+ {page:840,title:J('2Pブックマーク','2P 북마크'),parent:800,list:[{label:J('2P　↑','2P ↑'),right:'$bm0',k:'bm',i:0},{label:J('2P　↓','2P ↓'),right:'$bm1',k:'bm',i:1},{label:J('2P　←','2P ←'),right:'$bm2',k:'bm',i:2},{label:J('2P　→','2P →'),right:'$bm3',k:'bm',i:3}],
+  elements:[T(1,16,J('2Pの十字キーで','2P 십자 키로'),'G'),T(1,18,J('すぐにこのページへ','바로 이 페이지로'),'G')]},
  {page:810,title:J('Wi-Fi　ネットワーク','Wi-Fi 네트워크'),parent:800,list:[
   {label:'FC-NET-5G',right:J('強','강'),to:811,ssid:'FC-NET-5G'},{label:'FC-NET',right:J('中','중'),to:811,ssid:'FC-NET'},
   {label:'HOME-AP',right:J('弱','약'),to:811,ssid:'HOME-AP'},{label:J('再検索','다시 검색'),action:'scan'}]},
@@ -712,13 +717,13 @@ function systemElements(p){
     if(!p.noTitle&&ttl!==topicOf(p))els.push(T(1,4,ttl,'Y'));if(win>0)els.push(T(30,4,'▲','C'));if(win+8<list.length)els.push(T(30,22,'▼','C'));
     const lx=p.listX||4,ly=i=>(p.listY0||6)+i*2;
     list.slice(win,win+8).forEach((m,i)=>{els.push(T(lx,ly(i),L(m.label),'W'));
-      let r=m.right==='$wifi'?(st.wifi.ok?st.wifi.ssid:L(SYS.off)):m.right==='$r1'?reg(0).short:m.right==='$r2'?reg(1).short:m.right==='$lang'?(st.lang==='ja'?'日本語':'한국어'):m.right==='$idle'?(st.idleMin?st.idleMin+L(J('分','분')):'OFF'):m.right==='$alarm'?(st.alarmSet.on?two(st.alarmSet.h)+':'+two(st.alarmSet.m):'OFF'):L(m.right);
+      let r=m.right==='$wifi'?(st.wifi.ok?st.wifi.ssid:L(SYS.off)):m.right==='$r1'?reg(0).short:m.right==='$r2'?reg(1).short:m.right==='$lang'?(st.lang==='ja'?'日本語':'한국어'):m.right==='$idle'?(st.idleMin?st.idleMin+L(J('分','분')):'OFF'):String(m.right).startsWith('$bm')?(st.bm[+m.right[3]]?'P'+st.bm[+m.right[3]]:'-'):m.right==='$alarm'?(st.alarmSet.on?two(st.alarmSet.h)+':'+two(st.alarmSet.m):'OFF'):L(m.right);
       if(m.mark!=null)r=m.mark?'●':(m.markOff?'○':'');if(r)els.push(T(30-strCols(r),ly(i),r,m.rcol||(m.mark===false?'W':'C')))});
     if(p.alarmEdit){const a=st.alarmSet;els.push(...bigText(two(a.h)+':'+two(a.m),11,6,a.on?'C':'B'),
       {type:'pixels',x:60,y:92,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:115,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:92,rows:Array(24).fill('W')},{type:'pixels',x:249,y:92,rows:Array(24).fill('W')},
       {type:'pixels',x:52,y:100,rows:['.......W','.....WW.','...WW...','.WW.....','...WW...','.....WW.','.......W']},
       T(9,12,L(!st.act[p.page]?J('Aボタンで設定してね','A 버튼으로 설정해 줘'):a.on?J(`${a.h}時${a.m?two(a.m)+'分':''}に起こすね！`,`${a.h}시${a.m?' '+two(a.m)+'분':''}에 깨워 줄게!`):J('アラームはお休み中だよ','알람은 쉬는 중이야')),'Y'))}
-    const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで再生／停止','↑↓ 선택  A 재생/정지'):p.boardWrite?J('←→で差出人　Aで書く','←→ 보낸 사람  A 쓰기'):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):SYS.lhint;
+    const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで再生／停止','↑↓ 선택  A 재생/정지'):p.boardWrite?J('←→で差出人　Aで書く','←→ 보낸 사람  A 쓰기'):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):p.page===840?J('Aか←→でページを変更','A나 ←→로 페이지 변경'):SYS.lhint;
     if(p.music){const n=MUS.now,mt=songMeters()||Array(7).fill(0),s=n&&SONGS[n.i];
       els.push(T(1,4,n?'♪ '+L(s.title):L(J('停止中','정지')),n?'Y':'B'));
       const X=i=>44+i*24+(i>=4?8:0);els.push(T(X(0)/8|0,6,'2A03','G'),T(X(4)/8|0,6,'VRC6','M'));
@@ -992,7 +997,7 @@ function sprites(p,c){
     if(p.menu&&st.blink&&(p.page===100||st.act[p.page])){const{bx,y}=menuPos(p,st.sel[p.page]|0);add(bx*8,y*8+4,0,0)}
     if(getList(p)&&!p.menu&&!p.board&&st.blink&&(!p.gated||st.act[p.page])){const cy=((p.listY0||6)+2*((st.sel[p.page]|0)-(st.top[p.page]|0)))*8+4,pal=p.alarmEdit||(p.page===680&&st.egg)?2:0;add(((p.listX||4)-2)*8,cy,0,pal);
       /* 값 줄(←→·A 로 값이 바뀜)은 값 양쪽에 ◀ ▶ — 들어가는 줄과 구별(카트 val_marks 와 같은 자리) */
-      const it=getList(p)[st.sel[p.page]|0],VM={lang:184,idle:198,on:206,tm:190,jiho:206,snd:86,gb:140};if(it&&VM[it.k]!=null){add(it.k==='snd'&&!(st.alarmSet.snd|0)?166:VM[it.k],cy,0,pal|0x40);add(242,cy,0,pal)}}
+      const it=getList(p)[st.sel[p.page]|0],VM={lang:184,idle:198,on:206,tm:190,jiho:206,snd:86,gb:140,bm:198};if(it&&VM[it.k]!=null){add(it.k==='snd'&&!(st.alarmSet.snd|0)?166:VM[it.k],cy,0,pal|0x40);add(242,cy,0,pal)}}
     if(p.board&&st.blink){const e=boardEntries(),i=Math.min(st.sel[700]|0,e.length-1);add(0,e[i].y*8+4,0,0)}
     if(p.keyboard){const k=kbKey(st.kb.r,st.kb.c);frame(k.x*8-3,k.y*8-2,(k.x+k.w)*8+3,k.y*8+18)}
   }
@@ -1133,7 +1138,8 @@ function kbPress(k){const K=st.kb;
 function connect(){if(!st.kb.text)return say(L(J('パスワードを入力してください','비밀번호를 입력하세요')));st.wifi.ok=true;go(800,false);say(L(SYS.conn)+' '+st.wifi.ssid)}
 /* 값 줄: ←→로 바꾸고, A는 다음 값. 들어가는 줄은 A만 */
 function valueStep(p,it,d){if(!it)return false;const cyc=(v,n)=>(v+(d<0?n-1:1))%n,a=st.alarmSet;
-  if(it.k==='idle'){const o=[0,1,2,3,5,10,30],i=Math.max(0,o.indexOf(st.idleMin));st.idleMin=o[cyc(i,o.length)]}
+  if(it.k==='bm'){const i=Math.max(0,BM_LIST.indexOf(st.bm[it.i]));st.bm[it.i]=BM_LIST[cyc(i,BM_LIST.length)]}
+  else if(it.k==='idle'){const o=[0,1,2,3,5,10,30],i=Math.max(0,o.indexOf(st.idleMin));st.idleMin=o[cyc(i,o.length)]}
   else if(it.k==='on')a.on=!a.on;else if(it.k==='jiho')a.jiho=!a.jiho;
   else if(it.k==='tm'){const t=((a.h*60+a.m+d*10)%1440+1440)%1440;a.h=t/60|0;a.m=t%60}
   else if(it.k==='snd')a.snd=cyc(a.snd|0,SONGS.length+1);
@@ -1150,9 +1156,10 @@ function press(k){
   if(p.clock)return go(100);
   if(k[0]==='2'){k=k.slice(1);
     if(p.keyboard&&!st.entry)return kbPress(k);
-    if(!st.entry&&['up','down','left','right'].includes(k))st.entry={d:[null,null,null],i:0};
-    if(st.entry)return entryKey(k);
-    if(k==='a'){say(L(SYS.recv))}else if(k==='b'){if(MUS.now){stopSong();say(L(J('音楽を止めました','음악을 멈췄습니다')))}else{playSong(MUS.last|0);say('♪ '+L(SONGS[MUS.last|0].title))}rebuild()}return}
+    if(st.entry)return;
+    /* 2P: 십자 = 북마크(840 에서 정한 페이지로), A = 곡 재생/정지, B = 지금 받기 */
+    const bi=['up','down','left','right'].indexOf(k);if(bi>=0){const n=st.bm[bi];if(n)go(n);return}
+    if(k==='b'){say(L(SYS.recv))}else if(k==='a'){if(MUS.now){stopSong();say(L(J('音楽を止めました','음악을 멈췄습니다')))}else{playSong(MUS.last|0);say('♪ '+L(SONGS[MUS.last|0].title))}rebuild()}return}
   if(st.entry)return entryKey(k);
   if(k==='select')return go(900);
   if(k==='start'){st.entry={d:[null,null,null],i:0};return rebuild()}

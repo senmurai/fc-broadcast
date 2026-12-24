@@ -174,6 +174,7 @@ vm_tab:
   .byte ALM_IDX, 2, 206    ; 時報
   .byte ALM_IDX, 3, 86     ; 音
   .byte GE_IDX, $FF, 140   ; 510 収集日の設定(모든 줄)
+  .byte BM_IDX, $FF, 198   ; 840 2Pブックマーク(모든 줄)
   .byte $FF
 
 val_marks:
@@ -221,4 +222,130 @@ val_marks:
   ora #$40
   sta oam+250
 @x:
+  rts
+
+; ---------------------------------------------------------------------
+; 840 2P ブックマーク: 십자 4방향(↑↓←→)에 페이지 번호. 설정 파일 41~48바이트(아래·위)
+.segment "BSS"
+bm_lo:    .res 4
+bm_hi:    .res 4
+
+.segment "MODX"
+; 고를 수 있는 페이지(0 = なし). 목업 BM_LIST 와 같은 순서
+bm_list_lo:
+  .byte <0, <100, <200, <300, <400, <401, <500, <510, <650, <651, <660, <680, <681, <682, <683, <700, <701, <750, <800, <810, <821, <830, <850, <900
+bm_list_hi:
+  .byte >0, >100, >200, >300, >400, >401, >500, >510, >650, >651, >660, >680, >681, >682, >683, >700, >701, >750, >800, >810, >821, >830, >850, >900
+BM_N = * - bm_list_hi
+bm_def_lo: .byte <680, <900, <100, <681
+bm_def_hi: .byte >680, >900, >100, >681
+
+bm_defaults:
+  ldx #3
+: lda bm_def_lo,x
+  sta bm_lo,x
+  lda bm_def_hi,x
+  sta bm_hi,x
+  dex
+  bpl :-
+  rts
+
+; ←→·A: sel 줄의 값을 목록에서 앞뒤로. 저장하고 다시 그림
+bm_step:
+  ldx sel
+  ldy #BM_N-1              ; 지금 값의 목록 위치(없으면 0 = なし)
+: lda bm_list_lo,y
+  cmp bm_lo,x
+  bne :+
+  lda bm_list_hi,y
+  cmp bm_hi,x
+  beq :++
+: dey
+  bpl :--
+  iny
+: lda padnew
+  and #BTN_LEFT
+  beq @up
+  dey
+  bpl @set
+  ldy #BM_N-1
+  bne @set
+@up:
+  iny
+  cpy #BM_N
+  bcc @set
+  ldy #0
+@set:
+  lda bm_list_lo,y
+  sta bm_lo,x
+  lda bm_list_hi,y
+  sta bm_hi,x
+  FAR rg_save
+  jmp load_page
+
+; load_page 안: 값 4줄(6·8·10·12행, 30열 끝에 맞춤, 하늘색) 「P681」 / 「-」
+bm_overlay:
+  lda #5
+  jsr set_color
+  lda #0
+  sta pcnt
+@row:
+  lda pcnt
+  asl
+  clc
+  adc #6
+  sta trow
+  ldy pcnt
+  ldx #0
+  lda bm_lo,y
+  ora bm_hi,y
+  bne :+
+  lda #G_DASH
+  jsr tb_put
+  jmp @end
+: lda #G_P
+  jsr tb_put
+  ldy pcnt                 ; 백의 자리(16비트 빼기)
+  lda bm_lo,y
+  sta ttmp2
+  lda bm_hi,y
+  ldy #0
+@h:
+  pha
+  lda ttmp2
+  sec
+  sbc #100
+  sta ttmp3
+  pla
+  sbc #0
+  bcc @h2
+  pha
+  lda ttmp3
+  sta ttmp2
+  pla
+  iny
+  bne @h
+@h2:
+  tya
+  jsr tb_put
+  lda ttmp2
+  ldy #0
+: cmp #10
+  bcc :+
+  sbc #10
+  iny
+  bne :-
+: pha
+  tya
+  jsr tb_put
+  pla
+  jsr tb_put
+@end:
+  jsr tb_end
+  lda #30
+  jsr put_tbuf_right
+  inc pcnt
+  lda pcnt
+  cmp #4
+  bne @row
   rts

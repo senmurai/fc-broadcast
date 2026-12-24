@@ -201,6 +201,7 @@ enter_900:
   lda #0
   sta lay_min
   sta padnew               ; 들어온 그 A 로 바로 나가지 않게
+  sta padnew2
   FAR idle_redraw
   rts
 

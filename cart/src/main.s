@@ -596,6 +596,10 @@ load_page:
   bne :+
   FAR ft_overlay
 : lda pidx
+  cmp #BM_IDX
+  bne :+
+  FAR bm_overlay
+: lda pidx
   cmp #SET_IDX
   bne :+
   FAR rg_on_800
@@ -1127,6 +1131,10 @@ handle_input:
   bne :+
   FAR alm_lr
   rts
+: lda pidx                 ; 840 2P 북마크
+  cmp #BM_IDX
+  bne :+
+  jmp bm_step
 : lda pidx                 ; 800 「待受までの時間」: ←→ 로 바꾸기
   cmp #SET_IDX
   bne @lr2
@@ -1181,7 +1189,11 @@ handle_input:
   jeq @b
   lda nlinks
   jeq @b
-  lda pidx                 ; 800 「待受までの時間」은 A 로도 다음 값
+  lda pidx                 ; 840 2P 북마크: A 로도 다음 값
+  cmp #BM_IDX
+  bne :+
+  jmp bm_step
+: lda pidx                 ; 800 「待受までの時間」은 A 로도 다음 값
   cmp #SET_IDX
   bne :+
   lda sel

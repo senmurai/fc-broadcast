@@ -2,7 +2,7 @@
 ;  페이지 번호 입력 (목업 entryKey 와 같음) + 2P 버튼 (MODX)
 ;   1P START 또는 2P 십자로 시작. ↑↓ 숫자, ←→ 자리, A(START) 이동, B 그만
 ;   머리줄 「P」 뒤 1~3열에 숫자(정하지 않은 자리 「-」, 지금 자리는 깜빡임). NMI 가 ent_nt 를 씀
-;   2P (입력 중이 아닐 때): A = 지금 받기, B = 곡 재생/정지
+;   2P (입력 중이 아닐 때): 십자 = 북마크(840), A = 곡 재생/정지, B = 지금 받기
 ;   FC 2P 의 마이크($4016 bit 2)는 아직 안 씀
 ; =====================================================================
 
@@ -36,23 +36,26 @@ ent_input:
   bne :+
   clc
   rts
-: and #(BTN_UP|BTN_DOWN|BTN_LEFT|BTN_RIGHT)
-  beq @p2ab
-  jsr ent_begin            ; 2P 십자: 바로 그 키로 입력 시작
+: ldx #0                   ; 2P 십자: 북마크 ↑↓←→ = 0~3
+  lsr
+  bcs @bm3
+  lsr
+  bcs @bm2
+  lsr
+  bcs @bm1
+  lsr
+  bcs @bm0
   lda padnew2
-  jmp ent_key
-@p2ab:
-  lda padnew2
-  and #BTN_A
+  and #BTN_B
   beq :+
-  lda #1                   ; 2P A: 지금 받기
+  lda #1                   ; 2P B: 지금 받기
   jsr do_sync
   sec
   rts
 : lda padnew2
-  and #BTN_B
+  and #BTN_A
   beq @x
-  lda pidx                 ; 2P B: 곡 재생/정지 (660 에서는 화면도)
+  lda pidx                 ; 2P A: 곡 재생/정지 (660 에서는 화면도)
   cmp #MUS_IDX
   bne :+
   FAR mus_toggle
@@ -68,6 +71,20 @@ ent_input:
 @x:
   sec
   rts
+@bm3:
+  inx
+@bm2:
+  inx
+@bm1:
+  inx
+@bm0:
+  lda bm_lo,x
+  sta tmp
+  lda bm_hi,x
+  sta tmp+1
+  ora tmp
+  beq @x                   ; なし
+  jmp num_go
 @on:
   lda padnew
   ora padnew2
@@ -168,6 +185,8 @@ ent_go:
   adc #0
   sta tmp+1
   jsr ent_end
+; tmp = 페이지 번호로 이동(없는 번호면 아무것도 안 함). C = 1
+num_go:
   lda tmp+1                ; 900 = 대기화면
   cmp #>900
   bne :+
