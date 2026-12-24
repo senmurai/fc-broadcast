@@ -73,6 +73,7 @@ tmp:      .res 2
 pidx:     .res 1           ; 지금 페이지(표 번호)
 sel:      .res 1
 nlinks:   .res 1
+rx_fr:    .res 1           ; 받는 중 아이콘 프레임
 menu_from: .res 1           ; B 로 메뉴에 돌아올 때 직전 주제(idx), $FF = 없음
 pad:      .res 1
 padold:   .res 1
@@ -217,145 +218,7 @@ reset:
   sta $4107
   lda #60
   sta $4117
-  lda #0
-  tax
-: sta $7000,x
-  sta $7100,x
-  sta $7200,x
-  sta $7300,x
-  sta $7400,x
-  sta $7500,x
-  sta $7600,x
-  sta $7700,x
-  sta $7800,x
-  sta $7900,x
-  sta $7A00,x
-  sta $7B00,x
-  sta $7C00,x
-  sta $7D00,x
-  sta $7E00,x
-  sta $7F00,x
-  inx
-  bne :-
-  lda #0
-  sta PRG8_HI
-  sta PRG8_LO
-  ; CHR: CHR-RAM, 4K 모드
-  lda #%01000001
-  sta CHR_CTRL
-  lda #0
-  sta CHR0_HI
-  sta CHR1_HI
-  sta CHR0_LO
-  lda #3
-  sta CHR1_LO              ; 스프라이트 = 뱅크 3
-  ; $2000 네임테이블: CIRAM, 확장 속성 = FPGA-RAM 첫 1K, 팔레트 + 타일 뱅크 확장
-  lda #0
-  sta NT0_BANK
-  sta FPGA_BANK
-  lda #%00000011
-  sta NT0_CTRL
-
-  ; --- CHR-RAM 전부 0 (4K 뱅크 8개)
-  lda #0
-  sta tmp
-@clr_bank:
-  lda tmp
-  sta CHR0_LO
-  lda #0
-  sta PPUADDR
-  sta PPUADDR
-  ldy #16
-  ldx #0
-@clr_b:
-  sta PPUDATA
-  inx
-  bne @clr_b
-  dey
-  bne @clr_b
-  inc tmp
-  lda tmp
-  cmp #8
-  bne @clr_bank
-
-  ; --- 네임테이블 $2000 과 확장 속성 비우기
-  lda #$20
-  sta PPUADDR
-  lda #0
-  sta PPUADDR
-  ldx #0
-  ldy #4
-: sta PPUDATA
-  sta EXT,x
-  sta EXT+$100,x
-  sta EXT+$200,x
-  sta EXT+$300,x
-  inx
-  bne :-
-  dey
-  bne :-
-
-  ; --- UI 타일 → 뱅크 3, 커서 → 뱅크 3 마지막 타일
-  lda #3
-  sta CHR0_LO
-  lda #0
-  sta PPUADDR
-  sta PPUADDR
-  lda #ASSET_BANK           ; UI 타일은 자원 뱅크 $9000~
-  sta PRG8_LO
-  lda #<ui_chr
-  sta src
-  lda #>ui_chr
-  sta src+1
-  lda #<(ui_ntiles*16)
-  sta cnt
-  lda #>(ui_ntiles*16)
-  sta cnt+1
-  jsr copy_to_ppu
-  lda #$0F
-  sta PPUADDR
-  lda #$D0
-  sta PPUADDR
-  ldx #0
-: lda spr_tiles,x          ; $FD 고리, $FE 점, $FF 커서
-  sta PPUDATA
-  inx
-  cpx #48
-  bne :-
-
-  ; --- 시각(SNTP 전 임시): 12/23 18:40
-  lda #12
-  sta day_m
-  lda #23
-  sta day_d
-  lda #18
-  sta hour
-  lda #40
-  sta min
-  lda #$FF
-  sta note
-  lda #0
-  sta sig
-
-  FAR mus_init              ; 소리 엔진 (APU·Rainbow 확장음 초기화)
-.ifdef MUS_TEST
-  lda #0
-  jsr mus_play
-.endif
-
-  lda #$FF
-  sta menu_from
-  lda #IDX_MENU
-  sta pidx
-  lda #0
-  sta sel
-  jsr reset_act
-  jsr load_page
-  ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
-  jsr rg_defaults
-  FAR net_init
-  lda #0
-  jsr do_sync
+  jmp reset2               ; 나머지 초기화는 모듈 뱅크(MODP, 지금 $C000)에서 — 코어 공간 절약
 
 forever:
   jsr wait_nmi
@@ -1610,6 +1473,32 @@ nmi:
   sta OAMADDR
   lda #>oam
   sta OAMDMA
+  ; 받는 중: 머리줄 오른쪽 끝 아이콘의 노랑 막대가 8프레임마다 하나씩 차오름(받는 동안 main 이 바빠도 NMI 는 돈다)
+  lda sig
+  cmp #2
+  bne @no_rx
+  lda nmi_count
+  and #7
+  bne @no_rx
+  inc rx_fr
+  lda rx_fr
+  and #3
+  asl
+  clc
+  adc #UI_RX
+  tax
+  lda #$20
+  sta PPUADDR
+  lda #$5D
+  sta PPUADDR
+  stx PPUDATA
+  inx
+  lda #$20
+  sta PPUADDR
+  lda #$7D
+  sta PPUADDR
+  stx PPUDATA
+@no_rx:
   lda upd                  ; 바닥줄(64칸)이 있으면 그 프레임은 바닥줄만(vblank 넘침 → 화면이 한두 프레임 튐)
   and #4
   beq :+
@@ -1753,6 +1642,152 @@ menu_restore:
 @no:
   rts
 
+
+.segment "MODP"
+
+.segment "MODP"
+reset2:
+  lda #0
+  tax
+: sta $7000,x
+  sta $7100,x
+  sta $7200,x
+  sta $7300,x
+  sta $7400,x
+  sta $7500,x
+  sta $7600,x
+  sta $7700,x
+  sta $7800,x
+  sta $7900,x
+  sta $7A00,x
+  sta $7B00,x
+  sta $7C00,x
+  sta $7D00,x
+  sta $7E00,x
+  sta $7F00,x
+  inx
+  bne :-
+  lda #0
+  sta PRG8_HI
+  sta PRG8_LO
+  ; CHR: CHR-RAM, 4K 모드
+  lda #%01000001
+  sta CHR_CTRL
+  lda #0
+  sta CHR0_HI
+  sta CHR1_HI
+  sta CHR0_LO
+  lda #3
+  sta CHR1_LO              ; 스프라이트 = 뱅크 3
+  ; $2000 네임테이블: CIRAM, 확장 속성 = FPGA-RAM 첫 1K, 팔레트 + 타일 뱅크 확장
+  lda #0
+  sta NT0_BANK
+  sta FPGA_BANK
+  lda #%00000011
+  sta NT0_CTRL
+
+  ; --- CHR-RAM 전부 0 (4K 뱅크 8개)
+  lda #0
+  sta tmp
+@clr_bank:
+  lda tmp
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  ldy #16
+  ldx #0
+@clr_b:
+  sta PPUDATA
+  inx
+  bne @clr_b
+  dey
+  bne @clr_b
+  inc tmp
+  lda tmp
+  cmp #8
+  bne @clr_bank
+
+  ; --- 네임테이블 $2000 과 확장 속성 비우기
+  lda #$20
+  sta PPUADDR
+  lda #0
+  sta PPUADDR
+  ldx #0
+  ldy #4
+: sta PPUDATA
+  sta EXT,x
+  sta EXT+$100,x
+  sta EXT+$200,x
+  sta EXT+$300,x
+  inx
+  bne :-
+  dey
+  bne :-
+
+  ; --- UI 타일 → 뱅크 3, 커서 → 뱅크 3 마지막 타일
+  lda #3
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  lda #ASSET_BANK           ; UI 타일은 자원 뱅크 $9000~
+  sta PRG8_LO
+  lda #<ui_chr
+  sta src
+  lda #>ui_chr
+  sta src+1
+  lda #<(ui_ntiles*16)
+  sta cnt
+  lda #>(ui_ntiles*16)
+  sta cnt+1
+  jsr copy_to_ppu
+  lda #$0F
+  sta PPUADDR
+  lda #$D0
+  sta PPUADDR
+  ldx #0
+: lda spr_tiles,x          ; $FD 고리, $FE 점, $FF 커서
+  sta PPUDATA
+  inx
+  cpx #48
+  bne :-
+
+  ; --- 시각(SNTP 전 임시): 12/23 18:40
+  lda #12
+  sta day_m
+  lda #23
+  sta day_d
+  lda #18
+  sta hour
+  lda #40
+  sta min
+  lda #$FF
+  sta note
+  lda #0
+  sta sig
+
+  FAR mus_init              ; 소리 엔진 (APU·Rainbow 확장음 초기화)
+.ifdef MUS_TEST
+  lda #0
+  jsr mus_play
+.endif
+
+  lda #$FF
+  sta menu_from
+  lda #IDX_MENU
+  sta pidx
+  lda #0
+  sta sel
+  jsr reset_act
+  jsr load_page
+  ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
+  jsr rg_defaults
+  FAR net_init
+  lda #0
+  jsr do_sync
+
+  jmp forever
 
 .segment "VECTORS"
   .word nmi, reset, irq

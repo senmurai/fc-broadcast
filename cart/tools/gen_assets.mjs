@@ -414,13 +414,21 @@ async function main() {
   }
   const ICONS = [["......W.", "......W.", "....W.W.", "....W.W.", "..W.W.W.", "..W.W.W.", "W.W.W.W.", "W.W.W.W."],
     ["W.....W.", ".W...W..", "..W.W...", "...W....", "..W.W...", ".W...W..", "W.....W.", "........"],
-    ["...Y....", "..YYY...", ".Y.Y.Y..", "...Y....", "...Y....", ".Y.Y.Y..", "..YYY...", "...Y...."]];
+    null];
+  // 받는 중: 노랑 막대가 하나씩 차오르는 4프레임(첫 프레임이 기본 「받는 중」 아이콘)
+  const RXF = [1, 2, 3, 4].map(k => ["......W.", "......W.", "....W.W.", "....W.W.", "..W.W.W.", "..W.W.W.", "W.W.W.W.", "W.W.W.W."].map(row => [...row].map((c, x) => c === 'W' && x <= (k - 1) * 2 ? 'Y' : '.').join('')));
+  ICONS[2] = RXF[0];
   for (const ic of ICONS) for (let r = 0; r < 2; r++) {
     const t = Buffer.alloc(16);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.'; const kk = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
     glyph.push(t);
   }
   const NOTES = ['受信中…', '受信完了', '新しい号あり', '通信エラー', '最新です', '更新あり'];
+  const iconTile = (ic) => { for (let r = 0; r < 2; r++) {
+    const t = Buffer.alloc(16);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.'; const kk = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
+    rxTiles.push(t); } };
+  const rxTiles = []; RXF.forEach(iconTile);
   for (const n of NOTES) {
     const N = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [n]);
     let a = N.w; for (let y = 0; y < 16; y++) for (let x = 0; x < N.w; x++) if (N.L[y * N.w + x] && x < a) a = x;
@@ -431,6 +439,7 @@ async function main() {
       glyph.push(t);
     }
   }
+  const UI_RX = glyph.length; glyph.push(...rxTiles);
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
   // 音楽室 미터: 막대 1개 = 스프라이트 6개(8×48). 목업과 같은 3px 눈금(2px 켜짐), 음량 0~15 → 타일 표
   { const tiles = [], dict = new Map(), map = [];
@@ -443,7 +452,7 @@ async function main() {
     asm.push('.segment "MODS"', `met_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `MET_NT = ${tiles.length}`, `met_map: .byte ${map.join(',')}`);
     console.log(`음악실 미터 타일 ${tiles.length}`);
   }
-  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `ASSET_BANK = ${AB}`);
+  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `UI_RX = ${UI_RX}`, `ASSET_BANK = ${AB}`);
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
   for (let b = 0; b < nbank; b++) {
