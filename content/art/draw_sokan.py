@@ -1,0 +1,171 @@
+# 創刊号 683 그림 「計器盤」 208×144 — 레트로 잡지 표지 + 방송국 계기판
+# 문자방송 8색, 8×8칸마다 검정 + 3색, 조합은 {파랑·흰·노랑} {파랑·흰·시안} {파랑·흰·빨강} {파랑·흰·초록} 4개만
+import math, sys
+from PIL import Image
+
+W, H = 208, 144
+C = {'K': (0, 0, 0), 'B': (0, 88, 248), 'R': (248, 56, 0), 'M': (216, 0, 204), 'G': (0, 184, 0),
+     'C': (0, 232, 216), 'Y': (248, 216, 0), 'W': (252, 252, 252)}
+COMBOS = [set('BWY'), set('BWC'), set('BWR'), set('BWG')]
+im = [['K'] * W for _ in range(H)]
+
+def px(x, y, c):
+    if 0 <= x < W and 0 <= y < H: im[y][x] = c
+def rect(x0, y0, x1, y1, c):          # 끝점 포함
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1): px(x, y, c)
+def frame(x0, y0, x1, y1, c):
+    for x in range(x0, x1 + 1): px(x, y0, c); px(x, y1, c)
+    for y in range(y0, y1 + 1): px(x0, y, c); px(x1, y, c)
+def disc(cx, cy, r, c):
+    for y in range(-r, r + 1):
+        for x in range(-r, r + 1):
+            if x * x + y * y <= r * r + r * 0.6: px(cx + x, cy + y, c)
+def ring(cx, cy, r, c):
+    for y in range(-r - 1, r + 2):
+        for x in range(-r - 1, r + 2):
+            d = math.hypot(x, y)
+            if r - 0.5 <= d < r + 0.5: px(cx + x, cy + y, c)
+def line(x0, y0, x1, y1, c):
+    n = max(abs(x1 - x0), abs(y1 - y0), 1)
+    for i in range(n + 1):
+        px(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), c)
+
+# 3×5 글꼴
+F = {
+ 'A': '010101111101101', 'B': '110101110101110', 'C': '011100100100011', 'D': '110101101101110',
+ 'E': '111100110100111', 'F': '111100110100100', 'G': '011100101101011', 'H': '101101111101101',
+ 'I': '111010010010111', 'K': '101101110101101', 'L': '100100100100111', 'M': '101111111101101',
+ 'N': '110101101101101', 'O': '010101101101010', 'P': '110101110100100', 'Q': '010101101110011',
+ 'R': '110101110101101', 'S': '011100010001110', 'T': '111010010010010', 'U': '101101101101111',
+ 'V': '101101101101010', 'W': '101101111111101', 'X': '101101010101101', 'Y': '101101010010010', 'Z': '111001010100111', 'J': '001001001101010',
+ '0': '111101101101111', '1': '010110010010111', '2': '110001010100111', '3': '110001010001110',
+ '4': '101101111001001', '5': '111100110001110', '6': '011100111101111', '7': '111001010010010',
+ '8': '111101111101111', '9': '111101111001110', '.': '000000000000010', '-': '000000111000000',
+ '/': '001001010100100', ' ': '000000000000000', ':': '000010000010000',
+}
+def text(x, y, s, c, scale=1):
+    for ch in s:
+        g = F[ch]
+        for i, b in enumerate(g):
+            if b == '1': rect(x + (i % 3) * scale, y + (i // 3) * scale, x + (i % 3) * scale + scale - 1, y + (i // 3) * scale + scale - 1, c)
+        x += 4 * scale
+
+# 7세그먼트 (가로 w, 세로 h, 굵기 2)
+SEG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'}
+def seg7(x, y, d, c, w=10, h=17, off=None):
+    m = h // 2
+    S = {'a': (x + 2, y, x + w - 3, y + 1), 'g': (x + 2, y + m - 1, x + w - 3, y + m), 'd': (x + 2, y + h - 2, x + w - 3, y + h - 1),
+         'f': (x, y + 2, x + 1, y + m - 2), 'b': (x + w - 2, y + 2, x + w - 1, y + m - 2),
+         'e': (x, y + m + 1, x + 1, y + h - 3), 'c': (x + w - 2, y + m + 1, x + w - 1, y + h - 3)}
+    for k, r in S.items():
+        if k in SEG[d]: rect(*r, c)
+        elif off: rect(*r, off)
+
+# ---------------------------------------------------------------- 바탕: 파랑 패널
+rect(0, 0, W - 1, H - 1, 'B')
+
+# ---------------------------------------------------------------- 머리 (잡지 제호) y 0-23
+rect(0, 0, W - 1, 1, 'W')
+text(6, 4, 'FC', 'W', 2)                      # 큰 FC
+text(24, 4, 'BROADCAST', 'W', 1)
+text(24, 10, 'MONTHLY', 'Y', 1)
+text(56, 10, 'MAGAZINE', 'W', 1)
+text(96, 4, 'SPECIAL', 'Y', 1)
+text(96, 10, 'ISSUE', 'Y', 1)
+rect(0, 17, 151, 17, 'W')
+text(6, 19, '2027.01', 'W'); text(40, 19, 'VOL.1', 'W'); text(72, 19, 'NO.01', 'Y'); text(104, 19, 'FIRST', 'W')
+# 오른쪽: 호수 7세그 (검은 창, 노랑)
+rect(152, 2, 205, 22, 'K'); frame(151, 1, 206, 23, 'W')
+text(155, 4, 'NO', 'Y')
+seg7(170, 4, '0', 'Y', 12, 17); seg7(186, 4, '1', 'Y', 12, 17)
+rect(0, 24, W - 1, 25, 'Y')                   # 노란 띠
+
+# ---------------------------------------------------------------- 왼쪽: 바늘 계기 2개 (빨강) x 0-79
+def meter(cx, cy, val, label):
+    rect(cx - 18, cy - 17, cx + 17, cy + 10, 'W')
+    frame(cx - 19, cy - 18, cx + 18, cy + 11, 'K')
+    for i in range(11):                         # 눈금 -60°~+60°
+        a = math.radians(-60 + 12 * i)
+        r0, r1 = (11, 15) if i % 5 == 0 else (13, 15)
+        line(cx + round(math.sin(a) * r0), cy - round(math.cos(a) * r0), cx + round(math.sin(a) * r1), cy - round(math.cos(a) * r1), 'R' if i >= 9 else 'K')
+    for t in range(48, 61):                     # 빨간 구역 호
+        a = math.radians(t); px(cx + round(math.sin(a) * 15), cy - round(math.cos(a) * 15), 'R')
+    a = math.radians(-60 + 120 * val)
+    line(cx, cy + 4, cx + round(math.sin(a) * 13), cy + 4 - round(math.cos(a) * 17), 'R')
+    disc(cx, cy + 5, 2, 'K')
+    text(cx - len(label) * 2, cy + 14, label, 'W')
+meter(20, 46, 0.78, 'SIG')
+meter(60, 46, 0.42, 'PWR')
+# 계기 아래: 손잡이 4개 + 빨간 LED
+for i, x in enumerate([10, 30, 50, 70]):
+    disc(x, 92, 6, 'W'); ring(x, 92, 6, 'K')
+    a = math.radians(-120 + 70 * i)
+    line(x, 92, x + round(math.sin(a) * 5), 92 - round(math.cos(a) * 5), 'K')
+    disc(x, 103, 1, 'R' if i in (0, 2) else 'K')
+text(4, 74, 'LEVEL', 'W'); text(44, 74, 'TUNE', 'W')
+
+# ---------------------------------------------------------------- 가운데: 오실로스코프 (시안) x 88-143
+rect(86, 30, 145, 99, 'W'); frame(85, 29, 146, 100, 'K')
+rect(90, 34, 141, 89, 'K')
+for gx in range(90, 142, 8):
+    for gy in range(34, 90, 2): px(gx, gy, 'C')
+for gy in range(34, 90, 8):
+    for gx in range(90, 142, 2): px(gx, gy, 'C')
+prev = None
+for x in range(90, 142):                       # 파형
+    t = (x - 90) / 51
+    y = 60 - round(math.sin(t * math.pi * 5) * 20 * math.exp(-1.6 * t))
+    if prev: line(x - 1, prev, x, y, 'W')
+    prev = y
+text(90, 92, 'CH1', 'B'); text(106, 92, 'AUTO', 'B'); disc(138, 94, 2, 'C')
+
+# ---------------------------------------------------------------- 오른쪽: 램프 6개 (초록) x 152-207
+rect(152, 30, 205, 99, 'K'); frame(151, 29, 206, 100, 'W')
+names = ['CLK', 'WX', 'TRN', 'EQ', 'TWR', 'MUS']
+for i, n in enumerate(names):
+    cx = 162 + (i % 3) * 17; cy = 44 + (i // 3) * 30
+    disc(cx, cy, 5, 'G' if i != 2 else 'B')     # 하나는 꺼진 램프(파랑) — 계기판다운 흐트러짐
+    px(cx - 2, cy - 2, 'W'); px(cx - 1, cy - 3, 'W')
+    text(cx - len(n) * 2 + 1, cy + 9, n, 'W')
+
+# ---------------------------------------------------------------- 아래: 페이더 + VU (노랑) y 112-143
+rect(0, 108, W - 1, 108, 'W')
+caps = [6, 14, 10, 4, 16, 12, 8, 13]
+for i, h in enumerate(caps):
+    x = 8 + i * 13
+    rect(x, 114, x + 1, 139, 'K')
+    for ty in range(116, 140, 6): px(x - 2, ty, 'W'); px(x + 3, ty, 'W')
+    y = 114 + h
+    rect(x - 3, y, x + 4, y + 4, 'W'); rect(x - 3, y + 2, x + 4, y + 2, 'K')
+# VU (검은 창에 노랑 막대 두 줄)
+rect(112, 112, 205, 141, 'K'); frame(111, 111, 206, 142, 'W')
+text(116, 115, 'L', 'W'); text(116, 131, 'R', 'W')
+for row, n in ((114, 15), (130, 11)):
+    for k in range(18):
+        x = 122 + k * 4 + (k // 6) * 4
+        if x > 200: break
+        rect(x, row, x + 2, row + 8, 'Y' if k < n else 'B')
+
+# ---------------------------------------------------------------- 8×8칸 색 맞추기
+def nearest_in(c, allow):
+    if c in allow or c == 'K': return c
+    return 'W' if 'W' in allow else sorted(allow)[0]
+bad = 0
+for ty in range(0, H, 8):
+    for tx in range(0, W, 8):
+        cnt = {}
+        for y in range(ty, ty + 8):
+            for x in range(tx, tx + 8):
+                c = im[y][x]
+                if c != 'K': cnt[c] = cnt.get(c, 0) + 1
+        best = max(COMBOS, key=lambda s: sum(v for k, v in cnt.items() if k in s))
+        for y in range(ty, ty + 8):
+            for x in range(tx, tx + 8):
+                n = nearest_in(im[y][x], best)
+                if n != im[y][x]: bad += 1; im[y][x] = n
+print('바꾼 점', bad, file=sys.stderr)
+
+out = Image.new('RGB', (W, H))
+out.putdata([C[c] for row in im for c in row])
+out.save(sys.argv[1])
