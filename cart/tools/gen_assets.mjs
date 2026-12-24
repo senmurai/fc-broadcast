@@ -296,11 +296,36 @@ async function main() {
     for (let i = 0; i < B.senders.length; i++) { asm.push(`bds_${i}: .byte ${hex(await phraseBytes(B.senders[i]))}`); sl.push(`<bds_${i}`); sh.push(`>bds_${i}`); }
     asm.push(`bdt_lo: .byte ${tl.join(',')}`, `bdt_hi: .byte ${th.join(',')}`, `bds_lo: .byte ${sl.join(',')}`, `bds_hi: .byte ${sh.join(',')}`,
       `bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
+    // 테레코(스프라이트): 전신(750·알람) + 얼굴 3가지(680 이스터에그, 위 40줄). 같은 타일은 한 번만
+    { const tiles = [], dict = new Map();
+      const variants = [];
+      let CP = null;
+      for (const m of [null, 'happy', 'normal', 'sad']) {
+        const C = await pg.evaluate(([x]) => FC_EXPORT.chara(x), [m]); CP = C;
+        const ent = [];
+        for (let ty = 0; ty < C.rows.length / 8; ty++) for (let tx = 0; tx < C.rows[0].length / 8; tx++) {
+          const cs = new Set();
+          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const c = C.rows[ty * 8 + y][tx * 8 + x]; if (c !== '.') cs.add(c); }
+          if (!cs.size) continue;
+          const pi = C.pal.findIndex(pl => [...cs].every(c => pl.includes(c)));
+          const t = Buffer.alloc(16);
+          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const c = C.rows[ty * 8 + y][tx * 8 + x]; const v = c === '.' ? 0 : C.pal[pi].indexOf(c) + 1; if (v & 1) t[y] |= 0x80 >> x; if (v & 2) t[y + 8] |= 0x80 >> x; }
+          const k = t.toString('hex'); let id = dict.get(k); if (id == null) { id = tiles.length; dict.set(k, id); tiles.push(t); }
+          ent.push(tx * 8, ty * 8, id, pi);
+        }
+        variants.push(ent);
+      }
+      asm.push(`ch_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `CH_NT = ${tiles.length}`);
+      variants.forEach((e, i) => asm.push(`ch_v${i}: .byte ${e.length / 4},${hex(e)}`));
+      asm.push(`ch_v_lo: .byte ${variants.map((_, i) => `<ch_v${i}`).join(',')}`, `ch_v_hi: .byte ${variants.map((_, i) => `>ch_v${i}`).join(',')}`);
+      asm.push(`ch_pal: .byte ${CP.pal.map(pl => ['$0F', ...pl.map(c => '$' + CP.nes[c].toString(16).padStart(2, '0'))].join(',')).join(',')}`);
+      console.log(`테레코 타일 ${tiles.length}, 스프라이트 ${variants.map(v => v.length / 4).join('/')}`);
+    }
     asm.push('.segment "RODATA"', `bd_def_p: .byte ${B.def.map(m => texts.indexOf(m.text)).join(',')}`, `bd_def_s: .byte ${B.def.map(m => Math.max(0, B.senders.indexOf(m.from))).join(',')}`,
       `BD_DEF_N = ${Math.min(8, B.def.length)}`, `BD_NPRE = ${B.presets.length}`, `BD_NSND = ${B.senders.length}`);
   }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中';
   const fnl = [], fnh = [];

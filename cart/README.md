@@ -112,3 +112,10 @@ xvfb-run -a Mesen --testrunner cart/build/fcteletext.nes cart/test/esp_fake.lua
 ESP_OFFLINE=1 xvfb-run -a Mesen --testrunner ...   # 저장된 파일로 오프라인 시작
 ```
 Mesen 설정 `settings.json`에 `"AllowIoOsAccess": true` 필요.
+
+## 테레코 (스프라이트)
+
+- `teleko.s` (MODX). 목업 `FC_EXPORT.chara()` 그림을 gen_assets 가 2bpp 스프라이트 타일(같은 타일은 한 번만, 58장)로 만듦.
+- 750 알람 설정 (8, 80)·759 알람 울림 (8, 40) 전신 54스프라이트, 680 이스터에그 얼굴 23스프라이트(들어갈 때 1/6, 미리보기 칸 196, 64).
+- 680 표정: 오늘 기념일 판이 있으면 기쁨, 통신 끊김이면 곤란, 그 밖 보통.
+- 이 페이지들만 스프라이트 CHR 뱅크를 1로 바꾸고(테레코 타일 + 커서 $FF), 스프라이트 팔레트를 CHARA_PAL 로. 커서는 팔레트 2. 다른 페이지로 가면 load_page 가 뱅크 3·기본 팔레트로 되돌림.

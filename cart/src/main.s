@@ -152,6 +152,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "wifi.s"
 .segment "CODE"
+.include "teleko.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -426,6 +428,10 @@ load_page:
   inx
   cpx #16
   bne :-
+  lda #3                   ; 스프라이트 CHR = 뱅크 3 (테레코 페이지는 1 로 바꿈)
+  sta CHR1_LO
+  lda #0
+  sta ch_on
   ; 본문 네임테이블(4~25행) = 파일 28번째부터 704바이트
   lda #$20
   sta PPUADDR
@@ -648,7 +654,8 @@ load_page:
   cmp #QL_IDX
   bne :+
   FAR ql_overlay
-: lda pidx
+: FAR ch_overlay            ; 테레코(750·759·680)
+  lda pidx
   cmp #WN_IDX
   bne :+
   FAR wn_overlay
@@ -1012,8 +1019,10 @@ place_cursor:              ; 커서(OAM 0번)만. 다른 스프라이트는 그�
   sta oam
   lda #$FF                 ; 타일 1023 = 뱅크 3의 255
   sta oam+1
-  lda #0
-  sta oam+2
+  lda ch_on                ; 테레코가 있으면 커서는 팔레트 2
+  beq :+
+  lda #2
+: sta oam+2
   lda links,x
   asl
   asl
