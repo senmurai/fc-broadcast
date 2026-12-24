@@ -19,6 +19,7 @@ al_on:    .res 1
 al_h:     .res 1
 al_m:     .res 1
 al_jiho:  .res 1
+al_snd:   .res 1           ; 알람 소리: 0 차임, 1 = 내장 곡 0 (ムサムラのスイング)
 al_req:   .res 1           ; 1 = 울려야 함(main 루프가 처리)
 al_snooze:.res 1           ; 남은 분(0 = 없음)
 al_prev:  .res 1           ; 울리기 전 페이지
@@ -37,6 +38,9 @@ snd_jiho:  .byte 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_
 ; ---------------------------------------------------------------------
 ; 소리
 snd_start:                 ; A = 1 알람 / 2 시보
+  pha
+  jsr mus_stop             ; 곡이 울리고 있으면 끔
+  pla
   sta snd_mode
   lda #$01
   sta $4015
@@ -157,7 +161,11 @@ al_fire:
   jsr reset_act
   jsr load_page
 @snd:
-  lda #1
+  lda al_snd
+  beq :+
+  lda #0                   ; 곡으로 울리기 (A부터 반복)
+  jmp mus_play
+: lda #1
   jmp snd_start
 
 ; 759 화면의 버튼: A 끄기, B 5분 뒤
@@ -171,6 +179,7 @@ ring_input:
   lda #5
   sta al_snooze
 : jsr snd_stop
+  jsr mus_stop
   lda al_was900
   beq :+
   jmp enter_900
@@ -195,6 +204,12 @@ alm_lr:
   lda al_jiho
   eor #1
   sta al_jiho
+  jmp @save
+: cmp #3                   ; 音: 차임 ↔ 곡
+  bne :+
+  lda al_snd
+  eor #1
+  sta al_snd
   jmp @save
 : cmp #1
   beq :+
@@ -438,7 +453,26 @@ alm_overlay:
   lda al_jiho
   jsr tb_onoff
   lda #30
-  jmp put_tbuf_right
+  jsr put_tbuf_right
+  ; 音: 「チャイム」 / 곡 이름 (오른쪽 맞춤)
+  lda #21
+  sta trow
+  lda al_snd
+  bne :+
+  lda #30
+  sec
+  sbc ph750_4              ; 첫 바이트 = 칸 수
+  sta tcol
+  lda #<ph750_4
+  ldx #>ph750_4
+  jmp put_phrase
+: lda #30
+  sec
+  sbc ph750_5
+  sta tcol
+  lda #<ph750_5
+  ldx #>ph750_5
+  jmp put_phrase
 
 ; 759 그리기: 「7時30分です！」 (노랑)
 ring_overlay:

@@ -154,13 +154,15 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "teleko.s"
 .segment "CODE"
+.include "music.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
   .byte $00,$00,$38,$38,$38,$00,$00,$00, $00,$00,$00,$00,$00,$00,$00,$00   ; 점(색 1)
 cursor_tile:.byte $80,$C0,$E0,$F0,$E0,$C0,$80,$00, $00,$00,$00,$00,$00,$00,$00,$00
-spr_pal:  .byte $0F,$28,$30,$16, $0F,$30,$16,$28, $0F,$0F,$0F,$0F, $0F,$0F,$0F,$0F
+spr_pal:  .byte $0F,$28,$30,$16, $0F,$30,$16,$28, $0F,$2A,$2A,$2A, $0F,$24,$24,$24   ; 2 = 초록, 3 = 마젠타(音楽室 미터)
 
 ; ---------------------------------------------------------------------
 reset:
@@ -334,6 +336,12 @@ reset:
   lda #0
   sta sig
 
+  FAR mus_init              ; 소리 엔진 (APU·Rainbow 확장음 초기화)
+.ifdef MUS_TEST
+  lda #0
+  jsr mus_play
+.endif
+
   lda #IDX_MENU
   sta pidx
   lda #0
@@ -359,6 +367,7 @@ forever:
   jsr idle_clock_main
   jsr tk_prep
   jsr snd_tick
+  jsr mus_tick
   jsr al_check
   lda sync_req
   beq forever
@@ -432,6 +441,7 @@ load_page:
   sta CHR1_LO
   lda #0
   sta ch_on
+  sta mus_pg
   ; 본문 네임테이블(4~25행) = 파일 28번째부터 704바이트
   lda #$20
   sta PPUADDR
@@ -654,6 +664,10 @@ load_page:
   cmp #QL_IDX
   bne :+
   FAR ql_overlay
+: lda pidx                 ; 660 音楽室
+  cmp #MUS_IDX
+  bne :+
+  FAR mus_overlay
 : FAR ch_overlay            ; 테레코(750·759·680)
   lda pidx
   cmp #WN_IDX
@@ -1233,7 +1247,12 @@ handle_input:
   jeq @b
   lda nlinks
   jeq @b
-  lda sel
+  lda pidx                 ; 660 音楽室: 재생 / 정지
+  cmp #MUS_IDX
+  bne :+
+  FAR mus_toggle
+  rts
+: lda sel
   asl
   asl
   tax

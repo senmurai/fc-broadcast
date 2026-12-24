@@ -52,10 +52,11 @@ rg_defaults:
   lda #2                   ; 대기까지 2분
   sta idle_i
   jsr idle_set
-  lda #0                   ; 알람 7:00 꺼짐, 시보 꺼짐
+  lda #0                   ; 알람 7:00 꺼짐, 시보 꺼짐, 소리 차임
   sta al_on
   sta al_m
   sta al_jiho
+  sta al_snd
   lda #7
   sta al_h
   FAR bd_defaults          ; 伝言板 기본 글
@@ -246,11 +247,18 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #40
+  lda #41
   jsr file_read
   bcs :+
   cmp #4
-  bcc @ack
+  jcc @ack
+  pha
+  cmp #41
+  bcc :+
+  lda RXBUF+3+40           ; 알람 소리
+  and #1
+  sta al_snd
+: pla
   pha
   cmp #40
   bcc @nobd
@@ -1017,6 +1025,8 @@ rg_save:
   sta TXBUF+34,x
   dex
   bpl :-
-  ldx #42
+  lda al_snd
+  sta TXBUF+42
+  ldx #43
   jsr tx_send
   jmp file_close

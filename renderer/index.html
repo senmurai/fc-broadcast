@@ -737,8 +737,8 @@ function systemElements(p){
       els.push(T(1,4,n?'♪ '+L(s.title):L(J('停止中','정지')),n?'Y':'B'));
       const X=i=>44+i*24+(i>=4?8:0);els.push(T(X(0)/8|0,6,'2A03','G'),T(X(4)/8|0,6,'VRC6','M'));
       MCH.forEach(([nm],i)=>{const on=i<4||!s||s.vrc6,col=i<4?'G':'M',v=on?mt[i]:0,rows=[];
-        for(let y=0;y<47;y++){const k=Math.floor((46-y)/3),seg=(46-y)%3<2;rows.push(seg&&k<v?col.repeat(12):(seg&&on?'.'.repeat(12):'.'.repeat(12)))}
-        els.push({type:'pixels',x:X(i)+2,y:66,rows},{type:'text',x:0,dx:X(i)+0,y:14,text:nm,color:on?col:'B'})})}
+        for(let y=0;y<47;y++){const k=Math.floor((46-y)/3),seg=(46-y)%3<2;rows.push(seg&&k<v?col.repeat(8):'.'.repeat(8))}
+        els.push({type:'pixels',x:X(i)+4,y:66,rows},{type:'text',x:0,dx:X(i)+0,y:14,text:nm,color:on?col:'B'})})}
     if(!p.alarmEdit)els.push(T(1,22,L(hint),'G'));if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));footer(p,els);
   }else if(p.keyboard){
     els.push(T(1,4,L(SYS.kbTitle),'Y'),T(1,6,'SSID','C'),T(7,6,st.wifi.ssid||'-','W'),T(1,8,L(SYS.pw),'C'));
@@ -965,7 +965,7 @@ window.FC_EXPORT={
   pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
   wx(o){window.__WX=o||null},
   icons(){return ICON},
-  song(i){const s=SONGS[i];if(!s)return null;const r=renderSong(s);let mx=0,sq=0;for(const v of r.out){mx=Math.max(mx,Math.abs(v));sq+=v*v}return{n:SONGS.length,title:s.title,sec:r.sec,len:songLen(s),peak:mx,rms:Math.sqrt(sq/r.out.length),frames:r.frames,met:Array.from(r.met.subarray(600*7,600*7+7)),out:Array.from(r.out.subarray(0,44100*30))}},
+  song(i,withOut){const s=SONGS[i];if(!s)return null;if(!withOut)return{n:SONGS.length,title:s.title,len:songLen(s)};const r=renderSong(s);let mx=0,sq=0;for(const v of r.out){mx=Math.max(mx,Math.abs(v));sq+=v*v}return{n:SONGS.length,title:s.title,sec:r.sec,len:songLen(s),peak:mx,rms:Math.sqrt(sq/r.out.length),frames:r.frames,met:Array.from(r.met.subarray(600*7,600*7+7)),out:Array.from(r.out.subarray(0,44100*30))}},
   chara(m){return{rows:m?charaFace(m).slice(0,40).map(r=>r.join?r.join(''):r):CHARA,pal:CHARA_PAL,nes:CHARA_NES}},
   board(){return{presets:PRESETS.ja,senders:SENDERS.ja,def:st.board.ja.map(m=>({from:m.from,text:m.text}))}},
   gb(){return{short:GBS.ja,long:GBT.ja,col:GBCL.ja,def:st.gb.ja}},

@@ -119,3 +119,17 @@ Mesen 설정 `settings.json`에 `"AllowIoOsAccess": true` 필요.
 - 750 알람 설정 (8, 80)·759 알람 울림 (8, 40) 전신 54스프라이트, 680 이스터에그 얼굴 23스프라이트(들어갈 때 1/6, 미리보기 칸 196, 64).
 - 680 표정: 오늘 기념일 판이 있으면 기쁨, 통신 끊김이면 곤란, 그 밖 보통.
 - 이 페이지들만 스프라이트 CHR 뱅크를 1로 바꾸고(테레코 타일 + 커서 $FF), 스프라이트 팔레트를 CHARA_PAL 로. 커서는 팔레트 2. 다른 페이지로 가면 load_page 가 뱅크 3·기본 팔레트로 되돌림.
+
+## 음악 (660 音楽室 · 750 알람 소리)
+
+- `music.s` + `snd/famistudio_ca65.s` (FamiStudio 사운드 엔진 4.5.5, MIT, `snd/LICENSE_FamiStudio.txt`) + `snd/NoteTables/*.bin`.
+- 설정: `FAMISTUDIO_EXP_RAINBOW = 1` (Rainbow 내장 VRC6 호환 음원 $41A0~$41A8), NTSC, 볼륨·피치 트랙, 미끄럼, 비브라토, 아르페지오, 릴리스, 듀티 효과.
+  리셋에서 `$41A9 = %011`(EXP6·EXP9 출력 켜기), `$41AA = $0F`.
+- 소리 뱅크 MODS($C000, 16K 뱅크 SB 의 앞 8K): 엔진 + 내장 곡 약 5KB. 엔진 RAM 은 WRAM($7000~), ZP 8바이트.
+- 내장 곡 0 = 「ムサムラのスイング」 `snd/musamura_swing.s` (Da.D 가 FamiStudio 에서 내보낸 FamiStudio Music Code ca65. 원본 `music/skeleton/musamura_swing.txt`).
+- 메인 루프 `mus_tick` → FAR `mus_frame`: 곡 재생 중이면 `famistudio_update`, 660 화면이면 미터 갱신.
+- 660: A = 재생/정지(페이지 다시 그림), 상태 줄 「停止中」/「♪ 곡 이름」, 목록 ♪. 미터 7개 = 스프라이트 6개씩(8×48, 3px 눈금),
+  값 = 채널 볼륨 엔벨로프(음이 없으면 0, 삼각파는 15). 스프라이트 CHR 뱅크 1 에 미터 타일 10장 + 커서, 팔레트 2 초록·3 마젠타.
+- 750 「音」 ←→ = 차임 / 곡. 설정 파일 41바이트째(`al_snd`). 알람이 곡이면 759 화면에서 곡이 A부터 반복, A·B 로 멈춤.
+- 차임(alarm.s `snd_start`)은 곡을 끄고 울림(같은 2A03 펄스).
+- 시험: 엔진 출력은 Mesen Lua 로 $4000~ · $41A0~ 쓰기를 기록해 txt 의 음표와 비교(Square1 음 순서·시각 일치 확인).

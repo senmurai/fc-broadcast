@@ -128,12 +128,25 @@ async function main() {
       fill(8, 6, 24, 2); fill(12, 8, 20, 2); fill(14, 13, 18, 8); fill(11, 24, 21, 2);
       body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 4, 1 << 2]);   // W C G R
       if (!body.errs.length) extraAsm = await asciiFont(850);
+    } else if (no === 660) {
+      // 音楽室: 상태 줄·목록 ♪ 자리를 비운 템플릿 + 문구 조각(이 페이지 뱅크에). 미터는 카트가 스프라이트로
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      fill(1, 4, 31, 2); fill(1, 16, 2, 2);
+      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 1]);   // W Y B
+      if (!body.errs.length) {
+        const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
+        const lines = [`ph660_stop: .byte ${hex(await phraseBytes('停止中'))}`, `ph660_note: .byte ${hex(await phraseBytes('♪'))}`];
+        for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes('♪ ' + songs[i]))}`);
+        lines.push(`MUS_NSONG = ${songs.length}`);
+        extraAsm = lines;
+      }
     } else if (no === 750 || no === 759) {
       // 750 アラーム설정 / 759 알람 화면: 시각·문구 자리를 비운 템플릿 + 문구 조각
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
       let texts;
-      if (no === 750) { fill(11, 6, 18, 5); fill(9, 12, 23, 2); fill(22, 15, 8, 2); fill(22, 17, 8, 2); fill(22, 19, 8, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！']; }
+      if (no === 750) { fill(11, 6, 18, 5); fill(9, 12, 23, 2); fill(22, 15, 8, 2); fill(22, 17, 8, 2); fill(22, 19, 8, 2); fill(12, 21, 18, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！', 'チャイム', ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
       else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); texts = ['分です！']; }
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5, 1 << 1, 1 << 4]);
       if (!body.errs.length) {
@@ -247,7 +260,8 @@ async function main() {
   for (const p of pages) { if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
-  let nbank = Math.max(2, NB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
+  let nbank = Math.max(2, SB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   for (const p of pages) {
@@ -325,7 +339,7 @@ async function main() {
       `BD_DEF_N = ${Math.min(8, B.def.length)}`, `BD_NPRE = ${B.presets.length}`, `BD_NSND = ${B.senders.length}`);
   }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中';
   const fnl = [], fnh = [];
@@ -418,6 +432,17 @@ async function main() {
     }
   }
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
+  // 音楽室 미터: 막대 1개 = 스프라이트 6개(8×48). 목업과 같은 3px 눈금(2px 켜짐), 음량 0~15 → 타일 표
+  { const tiles = [], dict = new Map(), map = [];
+    for (let v = 0; v < 16; v++) for (let t = 0; t < 6; t++) {
+      const b = Buffer.alloc(16);
+      for (let r = 0; r < 8; r++) { const y = t * 8 + r; if (y > 46) continue; const k = Math.floor((46 - y) / 3), seg = (46 - y) % 3 < 2; if (seg && k < v) b[r] = 0xFF; }
+      const key = b.toString('hex'); let id = dict.get(key); if (id == null) { id = tiles.length; dict.set(key, id); tiles.push(b); }
+      map.push(id);
+    }
+    asm.push('.segment "MODS"', `met_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `MET_NT = ${tiles.length}`, `met_map: .byte ${map.join(',')}`);
+    console.log(`음악실 미터 타일 ${tiles.length}`);
+  }
   asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `ASSET_BANK = ${AB}`);
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
@@ -430,6 +455,11 @@ async function main() {
     if (b === NB) {
       mem.push(`  MODN: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2};`, `  MODX: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2 + 1};`);
       seg.push(`  MODN: load = MODN, type = ro;`, `  MODX: load = MODX, type = ro, optional = yes;`);
+      continue;
+    }
+    if (b === SB) {
+      mem.push(`  MODS: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2};`, `  MODS2: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2 + 1};`);
+      seg.push(`  MODS: load = MODS, type = ro;`, `  MODS2: load = MODS2, type = ro, optional = yes;`);
       continue;
     }
     if (b === AB) {
