@@ -192,7 +192,8 @@ enter_900:
   jsr idle_redraw
   rts
 
-exit_900:
+; 900 을 끝내기(화면은 부르는 쪽이 그림)
+idle_leave:
   sei
   sta IRQ_DIS
   lda #0
@@ -201,6 +202,10 @@ exit_900:
   sta idle_s+1
   sta NT1_BANK             ; $2400 = $2000 과 같은 CIRAM
   sta NT1_CTRL
+  rts
+
+exit_900:
+  jsr idle_leave
   lda #IDX_MENU
   sta pidx
   lda #0

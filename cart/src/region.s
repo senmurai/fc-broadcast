@@ -50,6 +50,12 @@ rg_defaults:
   lda #2                   ; 대기까지 2분
   sta idle_i
   jsr idle_set
+  lda #0                   ; 알람 7:00 꺼짐, 시보 꺼짐
+  sta al_on
+  sta al_m
+  sta al_jiho
+  lda #7
+  sta al_h
   jmp rg_make_name
 
 ; rg_code → rg_name "rt/ja/w" + 6자리 + ".rt"
@@ -231,11 +237,31 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #5
+  lda #9
   jsr file_read
   bcs :+
   cmp #4
   bcc @ack
+  pha
+  cmp #9
+  bcc @noal
+  lda RXBUF+3+5
+  and #1
+  sta al_on
+  lda RXBUF+3+6
+  cmp #24
+  bcs @noal
+  sta al_h
+  lda RXBUF+3+7
+  cmp #60
+  bcs @noal
+  sta al_m
+  lda RXBUF+3+8
+  and #1
+  sta al_jiho
+@noal:
+  pla
+  cmp #4
   beq :+++                 ; 옛 4바이트 판
   lda RXBUF+3+4
   cmp #7
@@ -928,6 +954,14 @@ rg_save:
   bne :-
   lda idle_i
   sta TXBUF+6
-  ldx #7
+  lda al_on
+  sta TXBUF+7
+  lda al_h
+  sta TXBUF+8
+  lda al_m
+  sta TXBUF+9
+  lda al_jiho
+  sta TXBUF+10
+  ldx #11
   jsr tx_send
   jmp file_close

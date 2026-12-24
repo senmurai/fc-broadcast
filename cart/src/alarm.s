@@ -1,0 +1,463 @@
+; =====================================================================
+;  750 アラーム・時報 + 알람이 울릴 때 화면(759) + 소리  (main.s 에서 .include)
+;   - 750: アラーム ON/OFF, 時刻(←→ 10분씩), 時報 ON/OFF, 音(지금은 チャイム 만), テスト(A)
+;   - 정한 시각이 되면 759 화면 + 차임 반복. A 끄기, B 5분 뒤 다시
+;   - 時報: 켜 두면 900 待受画面에서 매시 정각에 「삐 삐 삐 삐-」
+;   - 설정은 ESP 파일 22 (region.s 의 rg_save) 에 함께 저장
+; =====================================================================
+
+G_N = 58
+G_COLON = 59
+SND_REST = $FF
+
+.segment "ZEROPAGE"
+tmp2:     .res 2
+snd_p:    .res 2
+
+.segment "BSS"
+al_on:    .res 1
+al_h:     .res 1
+al_m:     .res 1
+al_jiho:  .res 1
+al_req:   .res 1           ; 1 = 울려야 함(main 루프가 처리)
+al_snooze:.res 1           ; 남은 분(0 = 없음)
+al_prev:  .res 1           ; 울리기 전 페이지
+al_was900:.res 1
+snd_mode: .res 1           ; 0 없음, 1 알람(반복), 2 시보(한 번)
+snd_t:    .res 1
+sv_h:     .res 1
+sv_m:     .res 1
+sv_s:     .res 1
+
+.segment "CODE"
+; [주기 아래, 주기 위(또는 SND_REST), 프레임] … [0,0,0] 끝
+snd_alarm: .byte 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,3, 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,9, 94,0,21, 0,SND_REST,36, 0,0,0
+snd_jiho:  .byte 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 126,0,72, 0,0,0
+
+; ---------------------------------------------------------------------
+; 소리
+snd_start:                 ; A = 1 알람 / 2 시보
+  sta snd_mode
+  lda #$01
+  sta $4015
+  lda #$08
+  sta $4001
+  lda snd_mode
+  cmp #1
+  bne :+
+  lda #<snd_alarm
+  ldx #>snd_alarm
+  bne :++
+: lda #<snd_jiho
+  ldx #>snd_jiho
+: sta snd_p
+  stx snd_p+1
+  lda #1
+  sta snd_t
+  rts
+snd_stop:
+  lda #0
+  sta snd_mode
+  lda #$B0
+  sta $4000
+  rts
+snd_tick:
+  lda snd_mode
+  bne :+
+  rts
+: dec snd_t
+  beq :+
+  rts
+: ldy #2
+  lda (snd_p),y
+  bne @note
+  ; 끝: 알람이면 처음부터, 시보면 멈춤
+  lda snd_mode
+  cmp #1
+  beq :+
+  jmp snd_stop
+: lda #1
+  jmp snd_start
+@note:
+  sta snd_t
+  ldy #1
+  lda (snd_p),y
+  cmp #SND_REST
+  bne :+
+  lda #$B0                 ; 소리 0
+  sta $4000
+  jmp @adv
+: lda #$B8                 ; 50%, 길이 멈춤, 크기 8
+  sta $4000
+  ldy #0
+  lda (snd_p),y
+  sta $4002
+  iny
+  lda (snd_p),y
+  sta $4003
+@adv:
+  clc
+  lda snd_p
+  adc #3
+  sta snd_p
+  bcc :+
+  inc snd_p+1
+: rts
+
+; ---------------------------------------------------------------------
+; tick_clock 이 매분(초 = 0)
+al_minute:
+  ; 시보: 900 에서 정각
+  lda min
+  bne :+
+  lda al_jiho
+  beq :+
+  lda mode900
+  beq :+
+  lda #2
+  jsr snd_start
+: ; 5분 뒤 다시
+  lda al_snooze
+  beq :+
+  dec al_snooze
+  bne :+
+  inc al_req
+  rts
+: lda al_on
+  beq :+
+  lda hour
+  cmp al_h
+  bne :+
+  lda min
+  cmp al_m
+  bne :+
+  inc al_req
+: rts
+
+; main 루프: 울리기
+al_check:
+  lda al_req
+  bne :+
+  rts
+: lda #0
+  sta al_req
+al_fire:
+  lda pidx
+  cmp #RING_IDX
+  beq @snd                 ; 이미 울리는 중
+  sta al_prev
+  lda mode900
+  sta al_was900
+  beq :+
+  jsr idle_leave
+: lda #RING_IDX
+  sta pidx
+  lda #0
+  sta sel
+  jsr reset_act
+  jsr load_page
+@snd:
+  lda #1
+  jmp snd_start
+
+; 759 화면의 버튼: A 끄기, B 5분 뒤
+ring_input:
+  lda padnew
+  and #(BTN_A|BTN_B)
+  bne :+
+  rts
+: and #BTN_B
+  beq :+
+  lda #5
+  sta al_snooze
+: jsr snd_stop
+  lda al_was900
+  beq :+
+  jmp enter_900
+: lda al_prev
+  sta pidx
+  lda #0
+  sta sel
+  jsr reset_act
+  jmp load_page
+
+; 750 ←→ (sel 0 ON/OFF, 1 시각, 2 시보). A 는 sel 4 테스트
+alm_lr:
+  lda sel
+  bne :+
+  lda al_on
+  eor #1
+  sta al_on
+  jmp @save
+: cmp #2
+  bne :+
+  lda al_jiho
+  eor #1
+  sta al_jiho
+  jmp @save
+: cmp #1
+  beq :+
+  rts
+: ; 10분씩
+  lda padnew
+  and #BTN_RIGHT
+  beq @minus
+  lda al_m
+  clc
+  adc #10
+  cmp #60
+  bcc :+
+  sbc #60
+  inc al_h
+: sta al_m
+  lda al_h
+  cmp #24
+  bcc @save
+  lda #0
+  sta al_h
+  jmp @save
+@minus:
+  lda al_m
+  sec
+  sbc #10
+  bcs :+
+  adc #60
+  dec al_h
+  bpl :+
+  pha
+  lda #23
+  sta al_h
+  pla
+: sta al_m
+@save:
+  jsr rg_save
+  jmp load_page
+
+; ---------------------------------------------------------------------
+; 큰 시각(목업 bigText = 900 과 같은 테두리)을 지금 페이지에: hh:mm = al_h, al_m, 위치 (11, 6)
+alm_big:
+  ; build_clock 은 hour·min·secs 를 쓰므로 잠깐 바꿔 씀(콜론은 늘 보임)
+  lda hour
+  sta sv_h
+  lda min
+  sta sv_m
+  lda secs
+  sta sv_s
+  lda al_h
+  sta hour
+  lda al_m
+  sta min
+  lda #0
+  sta secs
+  jsr build_clock
+  lda sv_h
+  sta hour
+  lda sv_m
+  sta min
+  lda sv_s
+  sta secs
+  ; 색: 켜짐 하늘, 꺼짐 파랑
+  lda al_on
+  beq :+
+  lda #5
+  bne :++
+: lda #1
+: jsr set_color
+  ; 큰 시계 타일을 dyn 자리에 올림
+  lda dyn
+  sta pp
+  lda dyn+1
+  sta pp+1                 ; pp = 첫 타일 번호
+  lda #<big_tiles
+  sta gp
+  lda #>big_tiles
+  sta gp+1
+  ldx #BIG_N
+: txa
+  pha
+  lda gp
+  sta src
+  lda gp+1
+  sta src+1
+  jsr up_tile
+  inc dyn
+  bne :+
+  inc dyn+1
+: clc
+  lda gp
+  adc #8
+  sta gp
+  bcc :+
+  inc gp+1
+: pla
+  tax
+  dex
+  bne :---
+  ; 네임테이블·확장 속성 (5줄 × 17)
+  lda #6
+  sta trow
+  ldx #0
+@r:
+  lda #11
+  sta tcol
+  ldy #17
+@c:
+  txa
+  pha
+  tya
+  pha
+  lda clkbuf,x
+  sec
+  sbc #T_BIG
+  clc
+  adc pp
+  sta tmp2
+  lda pp+1
+  adc #0
+  sta tmp2+1
+  jsr nt_put_t
+  inc tcol
+  pla
+  tay
+  pla
+  tax
+  inx
+  dey
+  bne @c
+  inc trow
+  cpx #85
+  bne @r
+  rts
+
+; nt_put 과 같지만 타일 번호 = tmp2 (16비트)
+nt_put_t:
+  lda dyn
+  pha
+  lda dyn+1
+  pha
+  lda tmp2
+  sta dyn
+  lda tmp2+1
+  sta dyn+1
+  jsr nt_put
+  pla
+  sta dyn+1
+  pla
+  sta dyn
+  rts
+
+; 오른쪽 값 「ON」/「OFF」 → tbuf
+tb_onoff:
+  ldx #0
+  cmp #0
+  beq :+
+  lda #56
+  jsr tb_put
+  lda #G_N
+  jsr tb_put
+  jmp tb_end
+: lda #56
+  jsr tb_put
+  lda #57
+  jsr tb_put
+  lda #57
+  jsr tb_put
+  jmp tb_end
+
+; 750 그리기 (load_page 안, 750 ROM 뱅크가 $8000)
+alm_overlay:
+  jsr alm_big
+  ; 말풍선 줄 (노랑)
+  lda #6
+  jsr set_color
+  lda #9
+  sta tcol
+  lda #12
+  sta trow
+  lda act
+  bne :+
+  lda #<ph750_0
+  ldx #>ph750_0
+  jsr put_phrase
+  jmp @vals
+: lda al_on
+  bne :+
+  lda #<ph750_1
+  ldx #>ph750_1
+  jsr put_phrase
+  jmp @vals
+: ldx #0
+  lda al_h
+  clc
+  jsr tb_num
+  lda al_m
+  bne :+
+  jsr tb_end
+  jsr put_tbuf
+  lda #<ph750_2            ; 「時に起こすね！」
+  ldx #>ph750_2
+  jsr put_phrase
+  jmp @vals
+: lda #G_JI
+  jsr tb_put
+  lda al_m
+  sec
+  jsr tb_num
+  jsr tb_end
+  jsr put_tbuf
+  lda #<ph750_3            ; 「分に起こすね！」
+  ldx #>ph750_3
+  jsr put_phrase
+@vals:
+  ; 오른쪽 값 (하늘)
+  lda #5
+  jsr set_color
+  lda #15
+  sta trow
+  lda al_on
+  jsr tb_onoff
+  lda #30
+  jsr put_tbuf_right
+  lda #17
+  sta trow
+  ldx #0
+  lda al_h
+  sec
+  jsr tb_num
+  lda #G_COLON
+  jsr tb_put
+  lda al_m
+  sec
+  jsr tb_num
+  jsr tb_end
+  lda #30
+  jsr put_tbuf_right
+  lda #19
+  sta trow
+  lda al_jiho
+  jsr tb_onoff
+  lda #30
+  jmp put_tbuf_right
+
+; 759 그리기: 「7時30分です！」 (노랑)
+ring_overlay:
+  lda #6
+  jsr set_color
+  lda #9
+  sta tcol
+  lda #6
+  sta trow
+  ldx #0
+  lda hour
+  clc
+  jsr tb_num
+  lda #G_JI
+  jsr tb_put
+  lda min
+  sec
+  jsr tb_num
+  jsr tb_end
+  jsr put_tbuf
+  lda #<ph759_0
+  ldx #>ph759_0
+  jmp put_phrase

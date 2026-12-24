@@ -113,6 +113,7 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .include "region.s"
 .include "fortune.s"
 .include "status.s"
+.include "alarm.s"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -311,6 +312,8 @@ forever:
   jsr tick_note
   jsr idle_clock_main
   jsr tk_prep
+  jsr snd_tick
+  jsr al_check
   lda sync_req
   beq forever
   lda #0
@@ -601,6 +604,14 @@ load_page:
   cmp #QL_IDX
   bne :+
   jsr ql_overlay
+: lda pidx
+  cmp #ALM_IDX
+  bne :+
+  jsr alm_overlay
+: lda pidx
+  cmp #RING_IDX
+  bne :+
+  jsr ring_overlay
 : lda pidx
   cmp #ST_IDX
   bne :+
@@ -962,7 +973,11 @@ read_pad:
   rts
 
 handle_input:
-  lda pidx                 ; 821·823 지역 고르기는 따로
+  lda pidx                 ; 알람이 울리는 중
+  cmp #RING_IDX
+  bne :+
+  jmp ring_input
+: lda pidx                 ; 821·823 지역 고르기는 따로
   cmp #RL_IDX
   beq :+
   cmp #AL_IDX
@@ -984,7 +999,11 @@ handle_input:
   sta act
   lda #0
   sta sel
-  jmp cursor_moved
+  lda pidx                 ; 750 은 말풍선이 바뀌므로 다시 그림
+  cmp #ALM_IDX
+  bne :+
+  jmp load_page
+: jmp cursor_moved
 : jmp @back_lr
 
 @active:
@@ -1055,7 +1074,11 @@ handle_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @ab
-  lda pidx                 ; 800 「待受までの時間」: ←→ 로 바꾸기
+  lda pidx                 ; 750 알람 설정
+  cmp #ALM_IDX
+  bne :+
+  jmp alm_lr
+: lda pidx                 ; 800 「待受までの時間」: ←→ 로 바꾸기
   cmp #SET_IDX
   bne @lr2
   lda sel
@@ -1112,7 +1135,14 @@ handle_input:
   asl
   asl
   tax
-  lda pidx                 ; 650 운세 메뉴: 고른 별자리로 값 만들기
+  lda pidx                 ; 750 「テスト」
+  cmp #ALM_IDX
+  bne :+
+  lda sel
+  cmp #4
+  bne :+
+  jmp al_fire
+: lda pidx                 ; 650 운세 메뉴: 고른 별자리로 값 만들기
   cmp #FM_IDX
   bne :+
   txa
@@ -1152,7 +1182,11 @@ handle_input:
   beq @back_lr             ; 게이트 아님 → 위로
   lda #0                   ; 게이트: 고르기 그만
   sta act
-  jmp cursor_moved
+  lda pidx
+  cmp #ALM_IDX
+  bne :+
+  jmp load_page
+: jmp cursor_moved
 
 @back_lr:
   lda padnew
@@ -1367,6 +1401,7 @@ tick_clock:
   lda upd
   ora #1
   sta upd
+  jsr al_minute            ; 알람·시보
 @done:
   rts
 
