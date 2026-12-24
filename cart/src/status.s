@@ -134,30 +134,6 @@ shr2:
 ; ---------------------------------------------------------------------
 ; ASCII 한 글자(A) 쓰기
 .segment "MODP"
-put_ascii:                 ; asct = 그 페이지의 ASCII 표(아래 95, 위 95)
-  sec
-  sbc #32
-  cmp #95
-  bcc :+
-  lda #'?'-32
-: tay
-  lda (asct),y
-  sta gp
-  tya
-  clc
-  adc #95
-  tay
-  lda (asct),y
-  sta gp+1
-  clc
-  lda gp
-  adc #8
-  sta gq
-  lda gp+1
-  adc #0
-  sta gq+1
-  jmp put_col
-
 ; 0~99 두 자리
 put_asc2:
   ldy #'0'

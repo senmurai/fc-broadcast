@@ -44,6 +44,12 @@ local function handle(b)
     local h = io.open(DIST .. name, "rb")
     if h then files[fid] = h:read("a"); h:close(); push({4, 27, 0, 0, 200}); L("DL "..url.." -> "..fid.." ("..#files[fid]..")")
     else push({4, 27, 5, 1, 148}); L("DL 404 "..url) end
+  elseif c == 31 then push({2, 14, 3}); L("SCAN")
+  elseif c == 33 then
+    local nets = {{"MyHome-2G", 52}, {"MyHome-5G", 68}, {"Cafe_Free", 82}}
+    local n = nets[b[2] + 1]
+    if n then local r = {0, 15, 4, n[2], 0, 0, 0, 6, 0, #n[1]}; for i = 1, #n[1] do r[#r+1] = n[1]:byte(i) end; r[1] = #r - 1; push(r) else push({1, 15}) end
+  elseif c == 36 then local t = {} for i = 1, #b do t[#t+1] = b[i] end L("REGISTER "..table.concat(t, ","))
   elseif c == 10 then local n = "MyHome-2G"; local r = {#n + 2, 5, #n}; for i = 1, #n do r[#r+1] = n:byte(i) end; push(r)
   elseif c == 51 then
     local function be(v) local t = {} for i = 7, 0, -1 do t[#t+1] = (v >> (i*8)) & 255 end return t end
@@ -61,7 +67,7 @@ emu.addMemoryCallback(function() return staged and 0x80 or 0 end, emu.callbackTy
 emu.addMemoryCallback(function() return 0x80 end, emu.callbackType.read, 0x4192)
 
 local f, hold = 0, 0
-local seq = { {200,0x04},{215,0x04},{230,0x04},{245,0x01},{260,0x80},{300,0x80},{340,0x01},{380,0x04},{395,0x04},{430,nil,"a701"},{450,0x80},{490,nil,"b700"} }
+local seq = { {200,0x08},{215,0x01},{230,0x80},{260,0x80},{275,0x04},{290,0x04},{305,0x80},{360,nil,"a810"},{380,0x80},{420,nil,"b811"},{440,0x80},{460,0x01},{475,0x80},{490,0x04},{505,0x80},{520,0x08},{535,0x08},{550,0x01},{565,0x01},{590,nil,"c811"},{610,0x10},{660,nil,"d800"} }
 local press, shots = {}, {}
 for _, s in ipairs(seq) do if s[2] then press[s[1]] = s[2] end if s[3] then shots[s[1]] = s[3] end end
 emu.addEventCallback(function()

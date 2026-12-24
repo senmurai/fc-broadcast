@@ -150,6 +150,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "board.s"
 .segment "CODE"
+.include "wifi.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -647,6 +649,14 @@ load_page:
   bne :+
   FAR ql_overlay
 : lda pidx
+  cmp #WN_IDX
+  bne :+
+  FAR wn_overlay
+: lda pidx
+  cmp #KB_IDX
+  bne :+
+  FAR kb_overlay
+: lda pidx
   cmp #BD_IDX
   bne :+
   FAR bd_overlay
@@ -978,7 +988,12 @@ build_time:
   rts
 
 place_cursor:              ; 커서(OAM 0번)만. 다른 스프라이트는 그대로
-  lda #$FF
+  lda pidx                 ; 811 키보드는 따로
+  cmp #KB_IDX
+  bne :+
+  FAR kb_cursor
+  rts
+: lda #$FF
   sta oam
   lda nlinks
   beq @no
@@ -1031,7 +1046,12 @@ read_pad:
   rts
 
 handle_input:
-  lda pidx                 ; 701·702 伝言板
+  lda pidx                 ; 811 키보드
+  cmp #KB_IDX
+  bne :+
+  FAR kb_input
+  rts
+: lda pidx                 ; 701·702 伝言板
   cmp #BW_IDX
   beq :+
   cmp #BA_IDX
@@ -1201,14 +1221,20 @@ handle_input:
 @ab:
   lda padnew
   and #BTN_A
-  beq @b
+  jeq @b
   lda nlinks
-  beq @b
+  jeq @b
   lda sel
   asl
   asl
   tax
-  lda pidx                 ; 700 伝言板: 고른 글
+  lda pidx                 ; 810: 네트워크 / 再検索
+  cmp #WN_IDX
+  bne :+
+  FAR wn_on_a
+  bcc :+
+  rts
+: lda pidx                 ; 700 伝言板: 고른 글
   cmp #BD_IDX
   bne :+
   FAR bd_on_a
@@ -1301,6 +1327,7 @@ handle_input:
   jsr reset_act
   FAR dl_on_go
   FAR ft_on_go
+  FAR wn_on_go
   jsr load_page
   rts
 @n4:
