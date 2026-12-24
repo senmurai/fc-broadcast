@@ -11,7 +11,7 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
-const EXTRA = [401, 681, 682, 683, 821, 823];               // 주제 페이지 외에 넣을 하위 페이지
+const EXTRA = [401, 651, 681, 682, 683, 821, 823, 850];               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -39,7 +39,20 @@ async function main() {
   const { sorted } = await pg.evaluate(() => FC_EXPORT.pages());
   const list = [100, ...sorted, ...EXTRA];
   const pages = [];
-  let qkBase = 0;
+  let qkBase = 0, extraAsm = null;
+  // ASCII 글꼴(반각 1열) — 이름 앞에 페이지 번호를 붙여 페이지 뱅크마다 따로
+  const asciiFont = async tag => {
+    const lines = [], lo = [], hi = [];
+    for (let c = 32; c < 127; c++) {
+      const G = await pg.evaluate(([x]) => FC_EXPORT.ticker(x, 7), [c === 32 ? '!' : String.fromCharCode(c)]);
+      let x0 = G.w; for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x] && x < x0) x0 = x;
+      x0 &= ~7; const b = [];
+      for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let v = 0; if (c !== 32) for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + x]) v |= 0x80 >> x; b.push(v); }
+      lines.push(`a${tag}_${c}: .byte ${hex(b)}`); lo.push(`<a${tag}_${c}`); hi.push(`>a${tag}_${c}`);
+    }
+    lines.push(`asc${tag}: .byte ${lo.join(',')}`, `  .byte ${hi.join(',')}`);   // 아래 95 + 위 95
+    return lines;
+  };
   for (const no of list) {
     const R0 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
     let body, dyn = null;
@@ -68,9 +81,42 @@ async function main() {
       // 設定·地域: 지역 이름·목록 자리를 비운 템플릿(카트가 받은 지역 목록으로 씀)
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      if (no === 800) fill(16, 8, 14, 2);
+      if (no === 800) { fill(16, 8, 14, 2); fill(14, 10, 16, 2); fill(18, 16, 12, 2); }
       else { fill(4, 6, 28, 18); fill(30, 4, 2, 2); if (no === 823) fill(7, 4, 23, 2); }
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5]);
+      if (no === 800 && !body.errs.length) extraAsm = await asciiFont(800);
+    } else if (no === 651) {
+      // 今日の運勢: 별자리·순위·별·행운 자리를 비운 템플릿 + 문구 조각(이 페이지 뱅크에)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      fill(13, 4, 19, 2); fill(2, 7, 7, 2); fill(10, 10, 12, 8); fill(20, 19, 12, 4); fill(2, 23, 30, 2);
+      body = packPage(T, no, 0, [1 << 2, 1 << 1, 1 << 4, 1 << 6, 1 << 7, 1 << 5, 1 << 3]);   // R B G Y W C M
+      if (!body.errs.length) {
+        const LK = await pg.evaluate(() => FC_EXPORT.luck());
+        const phrase = async t => {
+          const G = await pg.evaluate(([x]) => FC_EXPORT.ticker(x, 7), [t]);
+          let x0 = G.w, x1 = -1;
+          for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+          x0 &= ~7; const cols = (x1 - x0 >> 3) + 1, b = [cols];
+          for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let v = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) v |= 0x80 >> x; b.push(v); }
+          return b;
+        };
+        const lines = [];
+        for (const [name, list] of [['sign', LK.signs], ['col', LK.colors.map(c => c[1])], ['item', LK.items], ['msg', LK.msgs]]) {
+          const lo = [], hi = [];
+          for (let i = 0; i < list.length; i++) { lines.push(`ph_${name}_${i}: .byte ${hex(await phrase(list[i]))}`); lo.push(`<ph_${name}_${i}`); hi.push(`>ph_${name}_${i}`); }
+          lines.push(`ph_${name}_lo: .byte ${lo.join(',')}`, `ph_${name}_hi: .byte ${hi.join(',')}`, `PH_${name.toUpperCase()}_N = ${list.length}`);
+        }
+        lines.push(`ph_col_c: .byte ${LK.colors.map(c => 'KBRMGCYW'.indexOf(c[0])).join(',')}`);
+        extraAsm = lines;
+      }
+    } else if (no === 850) {
+      // 受信状況: 값 자리를 비운 템플릿 + ASCII 글꼴(SSID·숫자, 이 페이지 뱅크에)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      fill(8, 6, 24, 2); fill(12, 8, 20, 2); fill(14, 13, 18, 8); fill(11, 24, 21, 2);
+      body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 4, 1 << 2]);   // W C G R
+      if (!body.errs.length) extraAsm = await asciiFont(850);
     } else if (no === 401) {
       // これまでの地震: 목록 자리를 비운 템플릿
       const T = { ...R0, L: R0.L.slice() };
@@ -117,8 +163,10 @@ async function main() {
     const chr = Buffer.concat(pool.t);
     await writeFile(`${OUT}/p${no}.pg`, body.buf); await writeFile(`${OUT}/f${no}.chr`, chr);
     let size = body.buf.length + chr.length + 128 + foots.length * 128;
+    const extra = extraAsm; extraAsm = null;
+    if (extra) size += extra.join('').length / 3;
     if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }
-    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles });
+    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
     console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
   // 뱅크 채우기(뱅크 1 = 코드)
@@ -135,6 +183,7 @@ async function main() {
       `fh${p.no}: .byte ${hex(p.head.map)}`, `fhp${p.no}: .byte ${p.head.pal.join(',')}`);
     if (p.alt) for (const k of ['on', 'off']) s.push(`fa${k}${p.no}: .byte ${hex(p.alt[k].map)}`, `fap${k}${p.no}: .byte ${p.alt[k].pal.join(',')}`);
     if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);
+    if (p.extra) s.push(...p.extra);
     p.foots.forEach((f, i) => s.push(`ff${p.no}_${i}: .byte ${hex(f.map)}`, `ffp${p.no}_${i}: .byte ${f.pal.join(',')}`));
   }
   for (const [b, lines] of Object.entries(segs)) asm.push(`.segment "BANK${b}"`, ...lines);
@@ -159,9 +208,9 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
-  asm.push(`SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
-  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●';
+  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OF';
   const fnl = [], fnh = [];
   for (let i = 0; i < [...FONT].length; i++) {
     const ch = [...FONT][i];

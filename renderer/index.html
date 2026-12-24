@@ -973,10 +973,11 @@ window.FC_EXPORT={
   pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
   wx(o){window.__WX=o||null},
   icons(){return ICON},
+  luck(){return{signs:SIGNS.map(L),colors:LUCKC.map(([c,n])=>[c,L(n)]),items:LUCKI.map(L),msgs:LUCKM.map(L)}},
   regions(){return Object.fromEntries(Object.entries(REGIONS).filter(([,r])=>r.c==='ja').map(([k,r])=>[k,{pref:r.pref,area:r.area,short:r.short}]))},
   wrap(t,w){return wrapCols(t,w)},
   raster(no,lang,sel,act){st.lang=lang;const p=byNo(no);st.sel[no]=sel||0;st.act[no]=act!==false;st.top[no]=0;const r=raster(p);const list=getList(p)||[];
-    const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||0}}):p.link?[{x:0,y:30,to:p.link}]/* 커서 없이 A로 이동(y 30 = 화면 밖) */:list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
+    const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||(m.fortune!=null?651:0)}}):p.link?[{x:0,y:30,to:p.link}]/* 커서 없이 A로 이동(y 30 = 화면 밖) */:list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
     return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
   special(sp){window.__SP=sp?{name:J(sp.name,sp.name),say:J(sp.say,sp.say),rows:sp.rows,thumb:sp.thumb&&(sp.thumb[0]||sp.thumb[1])?sp.thumb:null,md:sp.md}:null},

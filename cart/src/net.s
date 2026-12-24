@@ -516,14 +516,21 @@ net_sync:
   cmp #2
   bne @err1
   jsr sntp                 ; 시각(실패해도 계속)
+  jsr st_query             ; SSID·저장 공간(850)
   jsr fetch_manifest
+  ldx #RX_BC
+  jsr rx_mark
   bcs @err1
   jsr fetch_todo
   bcs @err1
   jsr fetch_regions        ; 지역 목록(처음 한 번). 실패해도 계속
   jsr fetch_wx
+  ldx #RX_WX
+  jsr rx_mark
   bcs @err1
   jsr fetch_quake
+  ldx #RX_QK
+  jsr rx_mark
   bcs @err1
   ; 전광판 조각: 처음, 무엇이 바뀌었을 때, 매시 0~9분
   lda tk_on

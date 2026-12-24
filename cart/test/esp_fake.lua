@@ -44,6 +44,11 @@ local function handle(b)
     local h = io.open(DIST .. name, "rb")
     if h then files[fid] = h:read("a"); h:close(); push({4, 27, 0, 0, 200}); L("DL "..url.." -> "..fid.." ("..#files[fid]..")")
     else push({4, 27, 5, 1, 148}); L("DL 404 "..url) end
+  elseif c == 10 then local n = "MyHome-2G"; local r = {#n + 2, 5, #n}; for i = 1, #n do r[#r+1] = n:byte(i) end; push(r)
+  elseif c == 51 then
+    local function be(v) local t = {} for i = 7, 0, -1 do t[#t+1] = (v >> (i*8)) & 255 end return t end
+    local r = {27, 25}; for _, v in ipairs(be(1048576)) do r[#r+1] = v end; for _, v in ipairs(be(912384)) do r[#r+1] = v end; r[#r+1] = 87
+    for i = 1, 8 do r[#r+1] = 0 end; push(r)
   else L("CMD "..c) end
 end
 emu.addMemoryCallback(function(a, v)
@@ -56,7 +61,7 @@ emu.addMemoryCallback(function() return staged and 0x80 or 0 end, emu.callbackTy
 emu.addMemoryCallback(function() return 0x80 end, emu.callbackType.read, 0x4192)
 
 local f, hold = 0, 0
-local seq = { {200,0x10},{260,nil,"a900"},{300,nil,"b900"},{400,nil,"c900"},{520,0x80},{550,nil,"d100"} }
+local seq = { {200,0x08},{215,0x01},{230,0x80},{260,0x80},{275,0x04},{290,0x04},{305,0x04},{320,0x04},{335,0x04},{350,0x01},{390,0x01},{430,nil,"a800"} }
 local press, shots = {}, {}
 for _, s in ipairs(seq) do if s[2] then press[s[1]] = s[2] end if s[3] then shots[s[1]] = s[3] end end
 emu.addEventCallback(function()
@@ -64,5 +69,5 @@ emu.addEventCallback(function()
   if press[f] then emu.write(0x07F0, press[f], M); hold = 3 end
   if hold > 0 then hold = hold - 1; if hold == 0 then emu.write(0x07F0, 0, M) end end
   if shots[f] then local png = emu.takeScreenshot(); local h = io.open("/tmp/m3/"..shots[f]..".png", "wb"); h:write(png); h:close() end
-  if f == 560 then for k, v in pairs(files) do local h = io.open("/tmp/m3/flash/"..k, "wb"); h:write(v); h:close() end emu.stop(0) end
+  if f == 880 then for k, v in pairs(files) do local h = io.open("/tmp/m3/flash/"..k, "wb"); h:write(v); h:close() end emu.stop(0) end
 end, emu.eventType.endFrame)

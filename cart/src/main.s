@@ -111,6 +111,8 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .include "quake.s"
 .include "idle.s"
 .include "region.s"
+.include "fortune.s"
+.include "status.s"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -600,6 +602,14 @@ load_page:
   bne :+
   jsr ql_overlay
 : lda pidx
+  cmp #ST_IDX
+  bne :+
+  jsr st_overlay
+: lda pidx
+  cmp #FT_IDX
+  bne :+
+  jsr ft_overlay
+: lda pidx
   cmp #SET_IDX
   bne :+
   jsr rg_on_800
@@ -1045,6 +1055,31 @@ handle_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @ab
+  lda pidx                 ; 800 「待受までの時間」: ←→ 로 바꾸기
+  cmp #SET_IDX
+  bne @lr2
+  lda sel
+  cmp #5
+  bne @lr2
+  lda padnew
+  and #BTN_RIGHT
+  beq :+
+  ldx idle_i
+  inx
+  cpx #7
+  bcc :++
+  ldx #0
+  beq :++
+: ldx idle_i
+  dex
+  bpl :+
+  ldx #6
+: stx idle_i
+  jsr idle_set
+  jsr rg_save
+  jsr load_page
+  rts
+@lr2:
   ldx pidx
   lda t_flags,x
   and #1
@@ -1077,7 +1112,15 @@ handle_input:
   asl
   asl
   tax
-  lda links+2,x            ; 이동할 페이지 번호(16비트) → 표에서 찾기
+  lda pidx                 ; 650 운세 메뉴: 고른 별자리로 값 만들기
+  cmp #FM_IDX
+  bne :+
+  txa
+  pha
+  jsr fortune_roll
+  pla
+  tax
+: lda links+2,x            ; 이동할 페이지 번호(16비트) → 표에서 찾기
   sta tmp
   lda links+3,x
   sta tmp+1
@@ -1116,7 +1159,10 @@ handle_input:
   and #BTN_B
   beq @nav
   ldx pidx
-  lda t_parent,x
+  cpx #FT_IDX              ; 651 → 650: 고른 별자리에 커서를 남김
+  bne :+
+  inc ft_back
+: lda t_parent,x
   cmp #$FF
   beq @n4
   tax
@@ -1143,6 +1189,7 @@ handle_input:
   sta sel
   jsr reset_act
   jsr dl_on_go
+  jsr ft_on_go
   jsr load_page
   rts
 @n4:

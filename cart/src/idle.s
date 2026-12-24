@@ -35,6 +35,8 @@ cw:       .res 2           ; NMI 전용(main 의 tmp 를 건드리지 않게)
 
 .segment "BSS"
 idle_s:   .res 2
+idle_lim: .res 2
+idle_i:   .res 1
 lay:      .res 1
 lay_min:  .res 1           ; 배치 바꾼 뒤 지난 분
 tk_on:    .res 1           ; 조각이 하나라도 있음
@@ -112,13 +114,39 @@ idle_tick:
   and #BTN_START
   beq :+
   jmp enter_900
-: lda idle_s+1
-  cmp #>IDLE_S
+: lda idle_lim
+  ora idle_lim+1
+  beq :+                   ; OFF
+  lda idle_s+1
+  cmp idle_lim+1
   bcc :+
+  bne @go9
   lda idle_s
-  cmp #<IDLE_S
+  cmp idle_lim
   bcc :+
+@go9:
   jmp enter_900
+: rts
+
+; 대기까지 시간(800): idle_i 0~6 → idle_lim(초)
+idle_mins: .byte 0,1,2,3,5,10,30
+idle_set:
+  ldx idle_i
+  lda idle_mins,x
+  sta tmp
+  lda #0
+  sta idle_lim
+  sta idle_lim+1
+  ldx tmp
+  beq :++
+: clc
+  lda idle_lim
+  adc #60
+  sta idle_lim
+  bcc :+
+  inc idle_lim+1
+: dex
+  bne :--
 : rts
 
 ; tick_clock 이 1초마다

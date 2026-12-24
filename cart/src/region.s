@@ -47,6 +47,9 @@ rg_defaults:
   lda #0
   sta rg_code+3
   sta rg_ok
+  lda #2                   ; 대기까지 2분
+  sta idle_i
+  jsr idle_set
   jmp rg_make_name
 
 ; rg_code → rg_name "rt/ja/w" + 6자리 + ".rt"
@@ -228,12 +231,20 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #4
+  lda #5
   jsr file_read
   bcs :+
   cmp #4
-  bne @ack
-  ldx #3
+  bcc @ack
+  beq :+++                 ; 옛 4바이트 판
+  lda RXBUF+3+4
+  cmp #7
+  bcs :+++
+  sta idle_i
+  jsr idle_set
+: 
+: 
+: ldx #3
 @cp:
   lda RXBUF+3,x
   sta rg_code,x
@@ -457,8 +468,59 @@ rg_on_200:
   jsr put_str
   jmp map_rom_cur
 
-; 800: 「地域」 줄 오른쪽에 짧은 이름 (하늘)
+; 800: 오른쪽 값들 (하늘) — Wi-Fi SSID, 대기까지 시간, 지역 짧은 이름
 rg_on_800:
+  lda #5
+  jsr set_color
+  ; Wi-Fi (10행): SSID 를 30열 끝에 맞춤
+  lda #<asc800
+  sta asct
+  lda #>asc800
+  sta asct+1
+  lda #10
+  sta trow
+  lda ssid_len
+  bne :+
+  lda #29
+  sta tcol
+  lda #'-'
+  jsr put_ascii
+  jmp @idle
+: lda #30
+  sec
+  sbc ssid_len
+  sta tcol
+  lda #0
+  sta pcnt
+: ldx pcnt
+  lda ssid,x
+  jsr put_ascii
+  inc pcnt
+  lda pcnt
+  cmp ssid_len
+  bne :-
+@idle:
+  ; 대기까지 시간 (16행): 「2分」 / 「OFF」
+  lda #16
+  sta trow
+  ldx #0
+  ldy idle_i
+  lda idle_mins,y
+  bne :+
+  lda #56                  ; O
+  jsr tb_put
+  lda #57                  ; F
+  jsr tb_put
+  lda #57
+  jsr tb_put
+  jmp :++
+: clc
+  jsr tb_num
+  lda #G_FUN
+  jsr tb_put
+: jsr tb_end
+  lda #30
+  jsr put_tbuf_right
   lda rg_ok
   bne :+
   rts
@@ -864,6 +926,8 @@ rg_save:
   inx
   cpx #4
   bne :-
-  ldx #6
+  lda idle_i
+  sta TXBUF+6
+  ldx #7
   jsr tx_send
   jmp file_close
