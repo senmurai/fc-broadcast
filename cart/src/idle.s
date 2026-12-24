@@ -517,14 +517,7 @@ draw_idle:
   clc
   adc #8
   sta trow
-  jsr tbuf_cols
-  lsr
-  sta tmp
-  lda #16
-  sec
-  sbc tmp
-  sta tcol
-  jsr put_tbuf
+  jsr gb_date_line         ; 날짜 + 오늘 ごみ 종류
   ; --- 날씨 3칸
   lda wx_ok
   bne :+

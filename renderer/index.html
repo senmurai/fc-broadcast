@@ -973,6 +973,7 @@ window.FC_EXPORT={
   pages:()=>({sorted:sorted(),all:pages.map(p=>p.page)}),
   wx(o){window.__WX=o||null},
   icons(){return ICON},
+  gb(){return{short:GBS.ja,long:GBT.ja,col:GBCL.ja,def:st.gb.ja}},
   rasterAlarm(lang){st.lang=lang;st.alarm={mode:'alarm'};const r=raster(alarmPage());st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   luck(){return{signs:SIGNS.map(L),colors:LUCKC.map(([c,n])=>[c,L(n)]),items:LUCKI.map(L),msgs:LUCKM.map(L)}},
   regions(){return Object.fromEntries(Object.entries(REGIONS).filter(([,r])=>r.c==='ja').map(([k,r])=>[k,{pref:r.pref,area:r.area,short:r.short}]))},

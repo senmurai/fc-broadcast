@@ -146,6 +146,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "alarm.s"
 .segment "CODE"
+.include "garbage.s"
+.segment "CODE"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -642,6 +644,14 @@ load_page:
   bne :+
   FAR ql_overlay
 : lda pidx
+  cmp #GB_IDX
+  bne :+
+  FAR gb_overlay
+: lda pidx
+  cmp #GE_IDX
+  bne :+
+  FAR ge_overlay
+: lda pidx
   cmp #ALM_IDX
   bne :+
   FAR alm_overlay
@@ -1010,7 +1020,12 @@ read_pad:
   rts
 
 handle_input:
-  lda pidx                 ; 알람이 울리는 중
+  lda pidx                 ; 510 ごみ 설정
+  cmp #GE_IDX
+  bne :+
+  FAR ge_input
+  rts
+: lda pidx                 ; 알람이 울리는 중
   cmp #RING_IDX
   bne :+
   jmp ring_input

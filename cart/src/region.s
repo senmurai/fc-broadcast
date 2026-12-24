@@ -58,6 +58,11 @@ rg_defaults:
   sta al_jiho
   lda #7
   sta al_h
+  ldx #13                  ; ごみ: 목업 기본값
+: lda gb_def,x
+  sta gb,x
+  dex
+  bpl :-
   jmp rg_make_name
 
 ; rg_code → rg_name "rt/ja/w" + 6자리 + ".rt"
@@ -240,11 +245,23 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   bcs :+
-  lda #9
+  lda #23
   jsr file_read
   bcs :+
   cmp #4
   bcc @ack
+  pha
+  cmp #23
+  bcc :+
+  ldx #13
+@gbcp:
+  lda RXBUF+3+9,x
+  cmp #GB_NT
+  bcs :+
+  sta gb,x
+  dex
+  bpl @gbcp
+: pla
   pha
   cmp #9
   bcc @noal
@@ -789,6 +806,7 @@ dl_overlay:
 
 ; 821 에 들어갈 때: 지금 고른 都道府県에 커서
 dl_on_go:
+  jsr gl_on_go
   lda pidx
   cmp #RL_IDX
   bne @no
@@ -967,6 +985,11 @@ rg_save:
   sta TXBUF+9
   lda al_jiho
   sta TXBUF+10
-  ldx #11
+  ldx #13
+: lda gb,x
+  sta TXBUF+11,x
+  dex
+  bpl :-
+  ldx #25
   jsr tx_send
   jmp file_close
