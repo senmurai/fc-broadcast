@@ -36,9 +36,9 @@ WX_FID = 14
 
 ; 받기. 성공 C = 0, 바뀌면 nchanged 의 bit6
 fetch_wx:
-  lda #<wx_name
+  lda #<rg_name             ; 고른 구역(region.s)
   sta src
-  lda #>wx_name
+  lda #>rg_name
   sta src+1
   lda #WX_FID
   jsr download
@@ -524,7 +524,13 @@ wx_overlay:
   sty pcol
   ldy #21
   sty prow
-  jmp place
+  jsr place
+  ; 「週間予報　」 뒤 지역 이름: 글자 타일은 조각 타일 뒤에
+  lda #<(WX_BASE+WX_N)
+  sta dyn
+  lda #>(WX_BASE+WX_N)
+  sta dyn+1
+  jmp rg_on_200
 
 ; 주간 칸: col = pbase + 1, row = Y
 place_at1:

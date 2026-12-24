@@ -311,7 +311,7 @@ download:
   sta TXBUF+4,x
   inx
   iny
-  cpy #16
+  cpy #24
   bne :-
 : stx TXBUF+3              ; URL 길이
   txa
@@ -394,7 +394,8 @@ net_init:
   jsr rx_ack
   lda #1
   sta esp_ok
-  jmp load_saved
+  jsr load_saved
+  jmp rg_load_saved
 @no:
   rts
 
@@ -519,6 +520,7 @@ net_sync:
   bcs @err1
   jsr fetch_todo
   bcs @err1
+  jsr fetch_regions        ; 지역 목록(처음 한 번). 실패해도 계속
   jsr fetch_wx
   bcs @err1
   jsr fetch_quake

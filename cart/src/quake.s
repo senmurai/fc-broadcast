@@ -8,6 +8,9 @@ QK_FID = 15
 QK_RAM = 12
 QBASE = $8000
 
+.segment "ZEROPAGE"
+stab:     .res 2           ; 글자 조각 표 머리([개수][타일 수])
+
 .segment "BSS"
 qk_ok:    .res 1
 qk_len:   .res 2
@@ -16,6 +19,7 @@ qk_tiles: .res 2           ; 글자 조각 타일 시작 주소
 qk_ring:  .res 1           ; 깜빡이는 고리의 y (0 = 없음)
 qk_wrap:  .res 1
 qk_max:   .res 1           ; 쓸 최대 열 수(줄 수 × 15)
+qk_flat:  .res 1           ; 1 = 줄바꿈 없이 한 줄로(앞 줄의 채움 칸은 건너뜀)
 
 .segment "CODE"
 qk_name: .byte "rt/ja/quake.rt", 0
@@ -175,16 +179,12 @@ str_find:
   jmp @l
 @done:
   rts
-str_first:                 ; gp = 첫 조각
-  lda QBASE+16             ; 건수
-  asl
-  asl
-  asl
-  asl                      ; ×16 (최대 7건 → 112)
+str_first:                 ; gp = 첫 조각 = stab + 4
   clc
-  adc #<(QBASE+18+4)
+  lda stab
+  adc #4
   sta gp
-  lda #>(QBASE+18+4)
+  lda stab+1
   adc #0
   sta gp+1
   rts
@@ -208,7 +208,8 @@ str_next:                  ; gp += 1 + cols*4
   rts
 
 ; 타일 시작 = 모든 조각 뒤
-str_tiles_base:
+; 지진 파일의 글자 조각 표 위치 → stab, 타일 시작도
+qk_stab:
   lda QBASE+16
   asl
   asl
@@ -216,9 +217,15 @@ str_tiles_base:
   asl
   clc
   adc #<(QBASE+18)
-  sta tmp
+  sta stab
   lda #>(QBASE+18)
   adc #0
+  sta stab+1
+; stab 의 표에서 타일 시작(모든 조각 뒤) → qk_tiles
+str_tiles_base:
+  lda stab
+  sta tmp
+  lda stab+1
   sta tmp+1
   ldy #0
   lda (tmp),y
@@ -269,6 +276,8 @@ put_str:
 : pla
   rts
 : ; 15열마다 줄바꿈
+  lda qk_flat
+  bne @nowrap
   lda ncount
   beq @nowrap
   ldx #0
@@ -327,7 +336,15 @@ put_str:
   lda gq+1
   cmp qk_tiles+1
   bne @put
-  inc tcol
+  lda qk_flat              ; 한 줄 모드: 두 줄 조각의 앞 줄 채움 칸은 자리도 차지하지 않음
+  beq :+
+  lda qk_wrap
+  cmp #16
+  bcc :+
+  lda ncount
+  cmp #15
+  bcc @nx
+: inc tcol
   jmp @nx
 @put:
   jsr put_col
@@ -364,7 +381,7 @@ qk_overlay:
   rts
 : lda #QK_RAM
   jsr map_ram
-  jsr str_tiles_base
+  jsr qk_stab
   ; --- 날짜 「12月19日」 (흰)
   lda #7
   jsr set_color
@@ -416,43 +433,16 @@ qk_overlay:
   sta trow
   lda #30
   sta qk_max
+  lda #0
+  sta qk_flat
   lda QE+11
   ldx QE+12
   jsr put_str
   ; --- 최대진도 (노랑, 오른쪽 맞춤)
-  ldx #0
   lda QE+5
-  bne :+
-  lda #G_DASH
-  jsr tb_put
-  jmp @mi_end
-: cmp #5
-  bcs :+
-  clc
-  jsr tb_num               ; 1~4
-  jmp @mi_end
-: cmp #9
-  bne :+
-  lda #7
-  jsr tb_put
-  jmp @mi_end
-: ; 5弱 5強 6弱 6強
-  sec
-  sbc #5                   ; 0~3
-  pha
-  lsr
-  clc
-  adc #5
-  jsr tb_put
-  pla
-  and #1
-  beq :+
-  lda #G_KYOU
-  jmp :++
-: lda #G_JAKU
-: jsr tb_put
-@mi_end:
-  jsr tb_end
+  jsr tb_mi
+  jmp @mi_done
+@mi_done:
   lda #16
   sta trow
   lda #31
@@ -600,3 +590,113 @@ qk_blink:
   sta oam+4
 @no:
   rts
+
+; ---------------------------------------------------------------------
+; 401 これまでの地震: 7건까지 「12/19  진앙(18열까지)  진도」
+ql_overlay:
+  lda qk_ok
+  bne :+
+  rts
+: lda #QK_RAM
+  jsr map_ram
+  jsr qk_stab
+  lda #0
+  sta pcnt
+@row:
+  lda pcnt
+  cmp QBASE+16
+  bcc :+
+  jmp @done
+: cmp #7
+  bcc :+
+  jmp @done
+: ; 항목 위치 → pbase (QE 에서)
+  asl
+  asl
+  asl
+  asl
+  sta pbase
+  ; 줄 = 8 + 2i
+  lda pcnt
+  asl
+  clc
+  adc #8
+  sta trow
+  ; 날짜 (흰)
+  lda #7
+  jsr set_color
+  ldy pbase
+  ldx #0
+  lda QE+1,y
+  clc
+  jsr tb_num
+  lda #34                  ; /
+  jsr tb_put
+  ldy pbase
+  lda QE+2,y
+  clc
+  jsr tb_num
+  jsr tb_end
+  lda #2
+  sta tcol
+  jsr put_tbuf
+  ; 진앙 (흰, 한 줄 18열)
+  lda #8
+  sta tcol
+  lda #18
+  sta qk_max
+  lda #1
+  sta qk_flat
+  ldy pbase
+  lda QE+11,y
+  ldx QE+12,y
+  jsr put_str
+  lda #0
+  sta qk_flat
+  ; 진도 (노랑, 30열 끝 맞춤)
+  lda #6
+  jsr set_color
+  ldy pbase
+  lda QE+5,y
+  jsr tb_mi
+  lda #30
+  jsr put_tbuf_right
+  inc pcnt
+  jmp @row
+@done:
+  jmp map_rom_cur
+
+; 진도 번호(0 없음, 1~4, 5弱 5強 6弱 6強, 7) → tbuf (끝 표시까지)
+tb_mi:
+  ldx #0
+  cmp #0
+  bne :+
+  lda #G_DASH
+  jsr tb_put
+  jmp tb_end
+: cmp #5
+  bcs :+
+  clc
+  jsr tb_num
+  jmp tb_end
+: cmp #9
+  bne :+
+  lda #7
+  jsr tb_put
+  jmp tb_end
+: sec
+  sbc #5
+  pha
+  lsr
+  clc
+  adc #5
+  jsr tb_put
+  pla
+  and #1
+  beq :+
+  lda #G_KYOU
+  jsr tb_put
+  jmp tb_end
+: lda #G_JAKU
+  jsr tb_put
+  jmp tb_end

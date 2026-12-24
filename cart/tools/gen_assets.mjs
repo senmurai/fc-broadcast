@@ -11,7 +11,7 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
-const EXTRA = [681, 682, 683];               // 주제 페이지 외에 넣을 하위 페이지
+const EXTRA = [401, 681, 682, 683, 821, 823];               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -64,6 +64,18 @@ async function main() {
       fill(17, 8, 15, 8); fill(25, 16, 7, 2); fill(17, 18, 15, 4);
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 4, 1 << 5]);   // W·Y·G·C 를 팔레트에
       if (!body.errs.length) qkBase = body.tiles;
+    } else if (no === 800 || no === 821 || no === 823) {
+      // 設定·地域: 지역 이름·목록 자리를 비운 템플릿(카트가 받은 지역 목록으로 씀)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      if (no === 800) fill(16, 8, 14, 2);
+      else { fill(4, 6, 28, 18); fill(30, 4, 2, 2); if (no === 823) fill(7, 4, 23, 2); }
+      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5]);
+    } else if (no === 401) {
+      // これまでの地震: 목록 자리를 비운 템플릿
+      const T = { ...R0, L: R0.L.slice() };
+      for (let y = 8 * 8; y < 22 * 8; y++) for (let x = 16; x < 256; x++) T.L[y * 256 + x] = R0.bg;
+      body = packPage(T, no, 0, [1 << 7, 1 << 6]);
     } else body = packPage(R0, no, 0);
     if (body.errs.length) { console.log(`p${no}: 건너뜀 (${body.errs[0]})`); continue; }
     const pals = palettesOf(body.buf);
@@ -83,9 +95,15 @@ async function main() {
         const L = R.L.slice();
         // 본문에서 고르기 전·뒤가 다른 줄(안내 글 등) → 두 가지를 띠로 들고 있다가 바꿔 씀
         const rows = new Set();
-        const R1 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);   // 같은 상태로 한 번 더: 시계처럼 저절로 바뀌는 줄은 빼기
+        // 같은 상태로 여러 번 더 그려 시계처럼 저절로 바뀌는 줄은 빼기
+        const R1 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
+        const R2 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0, false), [no]);
         const vol = new Set();
-        for (let i = 32 * 256; i < 208 * 256; i++) if (R1.L[i] !== R0.L[i]) vol.add((i >> 8) >> 3);
+        for (let i = 32 * 256; i < 208 * 256; i++) if (R1.L[i] !== R0.L[i] || R2.L[i] !== R.L[i]) vol.add((i >> 8) >> 3);
+        // 초가 바뀌는 순간을 피하려고 한 번 더 비교
+        await new Promise(r => setTimeout(r, 1100));
+        const R3 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
+        for (let i = 32 * 256; i < 208 * 256; i++) if (R3.L[i] !== R1.L[i]) vol.add((i >> 8) >> 3);
         for (let i = 32 * 256; i < 208 * 256; i++) if (R.L[i] !== R0.L[i] && !vol.has((i >> 8) >> 3)) rows.add((i >> 8) >> 3);
         if (rows.size) {
           const y0 = Math.min(...rows);
@@ -141,9 +159,9 @@ async function main() {
   for (const p of pages) { first.push(k); p.foots.forEach((_, i) => { fl.push(`<ff${p.no}_${i}`); fh.push(`>ff${p.no}_${i}`); fpl.push(`<ffp${p.no}_${i}`); fph.push(`>ffp${p.no}_${i}`); k++; }); }
   asm.push(`t_foot_first: .byte ${first.join(',')}`, `t_ff_lo: .byte ${fl.join(',')}`, `t_ff_hi: .byte ${fh.join(',')}`, `t_ffp_lo: .byte ${fpl.join(',')}`, `t_ffp_hi: .byte ${fph.join(',')}`);
   asm.push(`IDX_MENU = ${idx(100)}`);
-  asm.push(`QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`SET_IDX = ${idx(800)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
-  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす';
+  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●';
   const fnl = [], fnh = [];
   for (let i = 0; i < [...FONT].length; i++) {
     const ch = [...FONT][i];

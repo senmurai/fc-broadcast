@@ -71,6 +71,7 @@ async function main() {
 
   // ----- 지역 목록 (kind 2) -----
   const reg = JSON.parse(await readFile(`${SRC}/wx_regions.json`, 'utf8'));
+  const RG = await pg.evaluate(() => FC_EXPORT.regions());   // 목업의 짧은 이름(週間予報　東京 의 「東京」)
   // 都道府県로 묶기 (北海道·鹿児島·沖縄은 여러 予報区를 하나로)
   const prefOf = g => g.office.startsWith('01') ? '北海道' : g.office.startsWith('46') ? '鹿児島県' : g.office.startsWith('47') ? '沖縄県' : g.name;
   const prefs = [];
@@ -83,7 +84,14 @@ async function main() {
   const hdr = Buffer.alloc(2); hdr[0] = prefs.length; body.push(hdr);
   for (const p of prefs) {
     const b = Buffer.alloc(4); b.writeUInt16LE(S.add(await strip(p.name)), 0); b[2] = p.areas.length; body.push(b);
-    for (const a of p.areas) { const e = Buffer.alloc(6); e.writeUInt32LE(a.code, 0); e.writeUInt16LE(S.add(await strip(a.name)), 4); body.push(e); }
+    const pi = S.list.length - 1;   // 방금 넣은 都道府県 이름 조각
+    for (const a of p.areas) {
+      // [코드 u32][이름 조각 u16][짧은 이름 조각 u16] — 이름이 都道府県와 같으면 같은 조각 번호(카트가 900에서 겹쳐 쓰지 않게)
+      const e = Buffer.alloc(8); e.writeUInt32LE(a.code, 0);
+      e.writeUInt16LE(a.name === p.name ? pi : S.add(await strip(a.name)), 4);
+      const sh = RG[String(a.code).padStart(6, '0')]?.short || a.name;
+      e.writeUInt16LE(S.add(await strip(sh)), 6); body.push(e);
+    }
   }
   body.push(S.bytes());
   const regBuf = wrap(2, 0, null, Buffer.concat(body));

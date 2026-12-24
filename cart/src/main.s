@@ -110,6 +110,7 @@ alt_ppu:  .res 2           ; 네임테이블 주소(위, 아래 바이트)
 .include "text.s"
 .include "quake.s"
 .include "idle.s"
+.include "region.s"
 .segment "CODE"
 
 spr_tiles: .byte $38,$44,$82,$92,$82,$44,$38,$00, $38,$44,$82,$92,$82,$44,$38,$00   ; 고리(색 3)
@@ -291,6 +292,7 @@ reset:
   jsr reset_act
   jsr load_page
   ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
+  jsr rg_defaults
   jsr net_init
   lda #0
   jsr do_sync
@@ -593,6 +595,20 @@ load_page:
   cmp #QK_IDX
   bne :+
   jsr qk_overlay
+: lda pidx
+  cmp #QL_IDX
+  bne :+
+  jsr ql_overlay
+: lda pidx
+  cmp #SET_IDX
+  bne :+
+  jsr rg_on_800
+: lda pidx
+  cmp #RL_IDX
+  beq :+
+  cmp #AL_IDX
+  bne :++
+: jsr dl_overlay
 : jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
@@ -936,7 +952,13 @@ read_pad:
   rts
 
 handle_input:
-  ldx pidx
+  lda pidx                 ; 821·823 지역 고르기는 따로
+  cmp #RL_IDX
+  beq :+
+  cmp #AL_IDX
+  bne :++
+: jmp dl_input
+: ldx pidx
   lda t_flags,x
   and #2
   beq @active
@@ -1069,7 +1091,14 @@ handle_input:
 : inx
   cpx #NPAGES
   bne :--
-  jmp @n4                  ; ROM에 없는 페이지(아직)
+  lda tmp+1                ; 900 待受画面
+  cmp #>900
+  bne :+
+  lda tmp
+  cmp #<900
+  bne :+
+  jmp enter_900
+: jmp @n4                  ; ROM에 없는 페이지(아직)
 @b:
   lda padnew
   and #BTN_B
@@ -1113,6 +1142,7 @@ handle_input:
   lda #0
   sta sel
   jsr reset_act
+  jsr dl_on_go
   jsr load_page
   rts
 @n4:

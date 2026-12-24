@@ -8,7 +8,7 @@
 ;  CHR 뱅크 1: 0~127 전광판 고리, 128~ 큰 시계, 176~ 날씨 아이콘, 196 칸 나눔 줄
 ; =====================================================================
 
-IDLE_S   = 300             ; 5분
+IDLE_S   = 120             ; 2분(목업 800 「待受までの時間」 기본값과 같게)
 TK_ROW   = 26
 T_BIG    = 128
 T_WICON  = 176
@@ -19,7 +19,7 @@ IRQ_EN    = $4151
 IRQ_DIS   = $4152
 NT1_BANK  = $4127
 NT1_CTRL  = $412B
-TK_RAM0   = 13             ; 조각 저장 PRG-RAM 뱅크(13 / 14 번갈아)
+TK_RAM0   = 13             ; 조각 저장 PRG-RAM 뱅크 13 의 앞 8K / 뒤 8K 번갈아
 ST_FID0   = 16
 NSTRIP_MAX = 5
 
@@ -55,6 +55,9 @@ st_first: .res 1
 hl_a:     .res 1
 hl_b:     .res 1
 st_bank:  .res 1
+st_half:  .res 1
+st_lim:   .res 1
+tk_half:  .res 1
 
 .segment "WRAM"
 clkbuf:   .res 85          ; 5줄 × 17
@@ -76,7 +79,7 @@ st_names_lo: .byte <stn0,<stn1,<stn2,<stn3,<stn4
 st_names_hi: .byte >stn0,>stn1,>stn2,>stn3,>stn4
 stn0: .byte "rt/ja/quake.st",0
 stn1: .byte "rt/ja/stop.st",0
-stn2: .byte "rt/ja/special.st"
+stn2: .byte "rt/ja/special.st",0
 stn3: .byte "s001ja.st",0
 stn4: .byte "s002ja.st",0
 
@@ -365,7 +368,13 @@ lay_get:
 draw_idle:
   jsr lay_get
   ; --- 지역 이름 (노랑, 가운데)
-  lda #6
+  jsr lay_get
+  lda lay_tab,x
+  sta trow
+  jsr rg_on_900            ; 받은 지역 목록이 있으면 고른 지역 이름
+  bcs :+
+  jmp @locdone
+: lda #6
   jsr set_color
   jsr lay_get
   lda lay_tab,x
@@ -403,6 +412,7 @@ draw_idle:
   tax
   dex
   bne @loc
+@locdone:
   ; --- 시계 자리 확장 속성(팔레트 3, 뱅크 1) + 주소
   jsr lay_get
   lda lay_tab,x            ; yc
@@ -1508,20 +1518,23 @@ irq_900:
 ; ---------------------------------------------------------------------
 ; 전광판 조각 받기: 쓰지 않는 쪽 뱅크에 차례로. 없는 파일(404)은 건너뜀
 fetch_strips:
-  lda tk_bank
-  cmp #TK_RAM0
-  bne :+
-  lda #TK_RAM0+1
-  bne :++
-: lda #TK_RAM0
-: sta st_bank              ; 이번에 쓸 뱅크
+  lda #TK_RAM0
+  sta st_bank
+  lda tk_half              ; 쓰지 않는 쪽 8K ($8000 / $A000)
+  eor #1
+  sta st_half
+  lsr
+  lda #$80
+  bcc :+
+  lda #$A0
+: sta nptr+1
+  clc
+  adc #$1E
+  sta st_lim
   lda #0
+  sta nptr
   sta pcnt                 ; 파일 번호 0~4
   sta st_first             ; 새 목록 개수
-  lda #<$8000
-  sta nptr
-  lda #>$8000
-  sta nptr+1
 @f:
   ldx pcnt
   lda st_names_lo,x
@@ -1567,7 +1580,7 @@ fetch_strips:
   bcc :+
   inc nptr+1
 : lda nptr+1
-  cmp #$BE
+  cmp st_lim
   bcs @close
   lda ncount
   cmp #240
@@ -1614,6 +1627,8 @@ fetch_strips:
   sta st_n
   lda st_bank
   sta tk_bank
+  lda st_half
+  sta tk_half
   lda #1
   sta tk_on
   lda #0

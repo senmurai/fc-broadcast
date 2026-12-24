@@ -20,6 +20,9 @@ G_SMALLM = 21
 G_JAKU = 22
 G_KYOU = 23
 G_DASH = 24
+G_UP = 49
+G_DOWN = 50
+G_DOT_MARK = 51
 G_END = $FF
 
 .segment "ZEROPAGE"

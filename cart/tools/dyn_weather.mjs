@@ -23,6 +23,7 @@ export const KINDS = [
 export function eraseTemplate(L, bg) {
   const fill = (x0, y0, w, h, v) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) L[y * 256 + x] = v; };
   fill(2, 6, 28, 13, bg);
+  fill(11, 4, 19, 2, bg);                                          // 「週間予報　」 뒤 지역 이름(카트가 씀)
   fill(13, 21, 2, 2, 1); fill(16, 21, 5, 2, 1); fill(22, 21, 8, 2, 1);
 }
 
