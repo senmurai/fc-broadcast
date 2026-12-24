@@ -10,3 +10,9 @@
 - Square1 멜로디(Lead, 25%) / Square2 메아리(3칸 늦게, 작게) / Triangle 킥(아르페지오로 음높이 내림)
 - Noise 하이햇 8분·스네어 2·4박, 8마디째 필인 / DPCM 비움
 - VRC6 펄스 1·2 패드(3도·7도, 윗소리 E→F→D→C), VRC6 톱니파 베이스(8분 옥타브 + 5도)
+
+## FL Studio 에서 만들 때 (MIDI 경유)
+
+- `tools/txt2mid.py a.txt a.mid` : 뼈대를 MIDI로(채널마다 트랙 하나, 드럼은 MIDI 10번 채널, 킥 36·스네어 38·햇 42).
+- FL 에서 고친 뒤 MIDI 로 내보내 FamiStudio → 가져오기 → MIDI. 트랙 = FC 채널 하나, 한 트랙에 동시에 한 음만.
+- 악기(엔벨로프·듀티)·노이즈 음색은 가져온 뒤 FamiStudio 에서 다시 지정(MIDI 가져오기는 빈 악기를 만듦).
