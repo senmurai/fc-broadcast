@@ -23,6 +23,9 @@ al_snd:   .res 1           ; 알람 소리: 0 차임, 1 = 내장 곡 0 (ムサ�
 al_req:   .res 1           ; 1 = 울려야 함(main 루프가 처리)
 al_snooze:.res 1           ; 남은 분(0 = 없음)
 al_prev:  .res 1           ; 울리기 전 페이지
+al_psel:  .res 1           ; 그때 커서
+al_pact:  .res 1
+al_test:  .res 1           ; 1 = 750 テスト(「5分後」 없음)
 al_was900:.res 1
 snd_mode: .res 1           ; 0 없음, 1 알람(반복), 2 시보(한 번)
 snd_t:    .res 1
@@ -145,11 +148,16 @@ al_check:
   rts
 : lda #0
   sta al_req
+  sta al_test
 al_fire:
   lda pidx
   cmp #RING_IDX
   beq @snd                 ; 이미 울리는 중
   sta al_prev
+  lda sel
+  sta al_psel
+  lda act
+  sta al_pact
   lda mode900
   sta al_was900
   beq :+
@@ -176,6 +184,8 @@ ring_input:
   rts
 : and #BTN_B
   beq :+
+  lda al_test
+  bne :+
   lda #5
   sta al_snooze
 : jsr snd_stop
@@ -183,11 +193,12 @@ ring_input:
   lda al_was900
   beq :+
   jmp enter_900
-: lda al_prev
+: lda al_prev              ; 울리기 전 페이지·커서 그대로
   sta pidx
-  lda #0
+  lda al_psel
   sta sel
-  jsr reset_act
+  lda al_pact
+  sta act
   jmp load_page
 
 ; 750 ←→ (sel 0 ON/OFF, 1 시각, 2 시보). A 는 sel 4 테스트
@@ -495,4 +506,19 @@ ring_overlay:
   jsr put_tbuf
   lda #<ph759_0
   ldx #>ph759_0
+  jsr put_phrase
+  ; 안내(초록): 진짜 알람 「Aで止める　Bで5分後」 / テスト 「ボタンで止める」
+  lda #4
+  jsr set_color
+  lda #1
+  sta tcol
+  lda #24
+  sta trow
+  lda al_test
+  bne :+
+  lda #<ph759_1
+  ldx #>ph759_1
+  jmp put_phrase
+: lda #<ph759_2
+  ldx #>ph759_2
   jmp put_phrase

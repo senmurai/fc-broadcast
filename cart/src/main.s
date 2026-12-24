@@ -158,6 +158,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "music.s"
 .segment "CODE"
+.include "nav.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -888,7 +890,11 @@ build_time:
   sta time_nt+12,x
   rts
 
-place_cursor:              ; 커서(OAM 0번)만. 다른 스프라이트는 그대로
+place_cursor:              ; 커서(OAM 0번) + 값 줄 ◀▶(OAM 62·63). 다른 스프라이트는 그대로
+  jsr place_cursor0
+  FAR val_marks
+  rts
+place_cursor0:
   lda pidx                 ; 811 키보드는 따로
   cmp #KB_IDX
   bne :+
@@ -991,9 +997,12 @@ handle_input:
   beq @nolinks
   lda #1
   sta act
+  lda sel                  ; 지난번 줄(처음이면 0)
+  cmp nlinks
+  bcc :+
   lda #0
   sta sel
-  lda pidx                 ; 750 은 말풍선이 바뀌므로 다시 그림
+: lda pidx                 ; 750 은 말풍선이 바뀌므로 다시 그림
   cmp #ALM_IDX
   bne :+
   jmp load_page
@@ -1080,9 +1089,10 @@ handle_input:
   lda sel
   cmp #5
   bne @lr2
+@idle_step:                ; ← 는 줄이고, → 와 A 는 늘림
   lda padnew
-  and #BTN_RIGHT
-  beq :+
+  and #BTN_LEFT
+  bne :+
   ldx idle_i
   inx
   cpx #7
@@ -1127,6 +1137,12 @@ handle_input:
   jeq @b
   lda nlinks
   jeq @b
+  lda pidx                 ; 800 「待受までの時間」은 A 로도 다음 값
+  cmp #SET_IDX
+  bne :+
+  lda sel
+  cmp #5
+  jeq @idle_step
   lda pidx                 ; 660 音楽室: 재생 / 정지
   cmp #MUS_IDX
   bne :+
@@ -1152,6 +1168,8 @@ handle_input:
   lda sel
   cmp #4
   bne @alm_v
+  lda #1                   ; 테스트: 「5分後」 없음
+  sta al_test
   jmp al_fire
 @alm_v:
   cmp #1
@@ -1176,7 +1194,7 @@ handle_input:
   bne :+
   lda t_no_hi,x
   cmp tmp+1
-  beq @go
+  beq @fwd
 : inx
   cpx #NPAGES
   bne :--
@@ -1235,6 +1253,8 @@ handle_input:
   cmp #$FF
   beq @n4
   tax
+@fwd:
+  FAR ret_push             ; 돌아올 때 이 줄에 커서
 @go:
   stx pidx
   lda #0
@@ -1658,8 +1678,11 @@ menu_restore:
   beq :+
   lda #1
   sta act
-: 
+: sec
+  bcs :+
 @no:
+  clc
+: FAR ret_restore          ; A 로 들어갔던 페이지면 그때 커서로
   rts
 
 

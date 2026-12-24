@@ -197,6 +197,7 @@ enter_900:
   sta mode900
   lda #0
   sta lay_min
+  sta padnew               ; 들어온 그 A 로 바로 나가지 않게
   FAR idle_redraw
   rts
 
@@ -214,6 +215,7 @@ idle_leave:
 
 exit_900:
   jsr idle_leave
+  FAR set_from_topic       ; 메뉴에서 보던 주제에 커서
   lda #IDX_MENU
   sta pidx
   lda #0

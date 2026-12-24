@@ -73,6 +73,11 @@ sync_req: .res 1
 clock_ok: .res 1           ; SNTP 로 맞춘 적 있음
 retry_s:  .res 2           ; 다시 시도까지 남은 초(0 = 없음)
 backoff:  .res 1
+in_sync:  .res 1           ; do_sync 안(받는 중)
+nest:     .res 1           ; $80 = 받는 도중 끼어든 조작을 처리 중
+esp_missed: .res 1         ; 끼어든 조작이 통신을 못 함 → 끝나고 저장·다시 그리기
+main_lo:  .res 1
+main_hi:  .res 1
 upd_note: .res 1           ; 1 = 보고 있는 페이지에 새 내용 있음(「更新あり」)
 
 .segment "WRAM"
@@ -102,11 +107,16 @@ net_idle:
   jsr idle_clock_main
   jsr snd_tick
   jsr mus_tick              ; 받는 동안에도 곡이 끊기지 않게
-  jmp tk_prep
+  lda in_sync               ; 받는 동안에도 메뉴를 움직일 수 있게(통신을 쓰는 일은 받기가 끝난 뒤)
+  beq :+
+  FAR net_input
+: jmp tk_prep
 
 ; TXBUF 에 만든 메시지 보내기. X = 다음에 쓸 자리(= 길이 + 1). 실패하면 C = 1
 .segment "MODN"
 tx_send:
+  bit nest                 ; 받는 도중 끼어든 조작은 통신하지 않음
+  bmi esp_busy
   dex
   stx TXBUF
   ldy #0
@@ -135,6 +145,8 @@ tx_send:
 
 ; 답 기다리기: A = 바라는 명령, ntmo = 프레임 수. 다른 명령이 오면 버리고 계속. 시간 넘으면 C = 1
 rx_wait:
+  bit nest
+  bmi esp_busy
   sta nwant
 @loop:
   bit ESP_RX
@@ -162,7 +174,14 @@ rx_wait:
   rts
 
 rx_ack:
+  bit nest
+  bmi :+
   sta ESP_RX
+: rts
+esp_busy:
+  lda #1
+  sta esp_missed
+  sec
   rts
 
 ; 한 바이트짜리 명령(A) 보내기
@@ -1316,7 +1335,10 @@ cur_changed:
 ; ---------------------------------------------------------------------
 ; 받기 한 번 + 알림·전파 아이콘·다시 시도 (manual: A = 1 이면 SELECT 로 부른 것)
 do_sync:
-  sta tmp+1
+  bit nest                 ; 받는 도중의 SELECT 등은 무시
+  bpl :+
+  rts
+: sta tmp+1
   pha
   lda #2                   ; 받는 중
   sta sig
@@ -1324,8 +1346,16 @@ do_sync:
   jsr show_note
   lda #0
   sta note_t
+  lda prg_lo               ; 끼어든 조작이 쓸 $8000 (지금 페이지)
+  sta main_lo
+  lda prg_hi
+  sta main_hi
+  inc in_sync
   FAR net_sync
   sta ncount
+  lda #0
+  sta in_sync
+  FAR net_after            ; 받는 동안 미룬 저장·다시 그리기
   pla
   sta tmp+1
   lda ncount

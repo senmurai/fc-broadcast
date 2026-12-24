@@ -147,7 +147,7 @@ async function main() {
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
       let texts;
       if (no === 750) { fill(11, 6, 18, 5); fill(9, 12, 23, 2); fill(22, 15, 8, 2); fill(22, 17, 8, 2); fill(22, 19, 8, 2); fill(12, 21, 18, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！', 'チャイム', ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
-      else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); texts = ['分です！']; }
+      else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); fill(0, 24, 32, 2); texts = ['分です！', 'Aで止める　Bで5分後', 'ボタンで止める']; }   // 24행 안내는 카트가(テスト 때는 5分後 없음)
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5, 1 << 1, 1 << 4]);
       if (!body.errs.length) {
         const lines = [];
