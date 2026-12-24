@@ -73,6 +73,7 @@ tmp:      .res 2
 pidx:     .res 1           ; 지금 페이지(표 번호)
 sel:      .res 1
 nlinks:   .res 1
+menu_from: .res 1           ; B 로 메뉴에 돌아올 때 직전 주제(idx), $FF = 없음
 pad:      .res 1
 padold:   .res 1
 padnew:   .res 1
@@ -342,6 +343,8 @@ reset:
   jsr mus_play
 .endif
 
+  lda #$FF
+  sta menu_from
   lda #IDX_MENU
   sta pidx
   lda #0
@@ -616,6 +619,7 @@ load_page:
   jsr build_alt
   bcc :+
   jsr write_alt
+  jsr write_alt_ext
 :
   ; 날짜·시각·아이콘 자리 확장 속성 = 뱅크 3, 팔레트 0
   lda #3
@@ -719,7 +723,8 @@ load_page:
   cmp #AL_IDX
   bne :++
 : FAR dl_overlay
-: jsr place_cursor
+: FAR menu_restore
+  jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
 : bit PPUSTATUS
@@ -811,11 +816,23 @@ write_alt:
   inx
   cpx #64
   bne :-
+  rts
+; alt 줄 확장 속성(PPU 가 아니라 $5000 확장 RAM: vblank 밖에서 써도 됨)
+write_alt_ext:
   ldy #0
 : lda alt_ext,y
   sta (alt_ofs),y
   iny
   cpy #64
+  bne :-
+  rts
+; 바닥줄 확장 속성
+write_foot_ext:
+  ldx #0
+: lda foot_ext,x
+  sta EXT+$340,x
+  inx
+  cpx #64
   bne :-
   rts
 
@@ -1349,7 +1366,11 @@ handle_input:
   beq @n4
   tax
 @go:
-  stx pidx
+  cpx #IDX_MENU            ; 메뉴로 돌아갈 때는 직전 주제를 기억(커서를 거기에)
+  bne :+
+  lda pidx
+  sta menu_from
+: stx pidx
   lda #0
   sta sel
   jsr reset_act
@@ -1370,11 +1391,13 @@ handle_input:
 cursor_moved:
   jsr place_cursor
   jsr build_footer
+  jsr write_foot_ext         ; 확장 속성은 지금(main), 이름표는 NMI 에서
   lda upd
   ora #4
   sta upd
   jsr build_alt
   bcc :+
+  jsr write_alt_ext
   lda upd
   ora #8
   sta upd
@@ -1587,7 +1610,11 @@ nmi:
   sta OAMADDR
   lda #>oam
   sta OAMDMA
-  lda upd
+  lda upd                  ; 바닥줄(64칸)이 있으면 그 프레임은 바닥줄만(vblank 넘침 → 화면이 한두 프레임 튐)
+  and #4
+  beq :+
+  jmp @foot
+: lda upd
   and #1
   beq @no_time
   lda #$20
@@ -1637,9 +1664,8 @@ nmi:
   cpx #26
   bne :-
 @no_head:
-  lda upd
-  and #4
-  beq @no_foot
+  jmp @no_foot
+@foot:
   lda #$23
   sta PPUADDR
   lda #$40
@@ -1647,21 +1673,26 @@ nmi:
   ldx #0
 : lda foot_nt,x
   sta PPUDATA
-  lda foot_ext,x
-  sta EXT+$340,x
   inx
   cpx #64
   bne :-
-  lda upd                  ; 바닥줄을 쓴 프레임에는 alt 줄을 다음으로 미룸(vblank 시간)
-  and #8
+  lda upd                  ; 시각·머리줄·alt 는 다음 프레임에
+  and #$FB
   sta upd
   jmp @upd_done
 @no_foot:
+  lda upd                  ; alt 줄은 시각·머리줄이 없는 프레임에만
+  and #3
+  bne :+
   lda upd
   and #8
   beq :+
   jsr write_alt
-: lda #0
+  lda #0
+  sta upd
+  jmp @upd_done
+: lda upd
+  and #8                   ; alt 만 남김
   sta upd
 @upd_done:
   lda #0
@@ -1686,6 +1717,42 @@ irq:
 : sta IRQ_DIS              ; 900 밖에서는 IRQ 를 쓰지 않음
   pla
   rti
+
+.segment "MODP"
+; 메뉴(100): menu_from 주제의 번호를 가진 링크에 커서
+menu_restore:
+  lda pidx
+  cmp #IDX_MENU
+  bne @no
+  ldx menu_from
+  cpx #$FF
+  beq @no
+  lda #$FF
+  sta menu_from
+  lda t_no_lo,x
+  sta tmp
+  lda t_no_hi,x
+  sta tmp+1
+  ldx #0
+  ldy #0
+: lda links+2,x
+  cmp tmp
+  bne :+
+  lda links+3,x
+  cmp tmp+1
+  bne :+
+  sty sel
+  rts
+: inx
+  inx
+  inx
+  inx
+  iny
+  cpy nlinks
+  bne :--
+@no:
+  rts
+
 
 .segment "VECTORS"
   .word nmi, reset, irq

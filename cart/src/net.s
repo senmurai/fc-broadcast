@@ -101,6 +101,7 @@ net_idle:
   jsr tick_note
   jsr idle_clock_main
   jsr snd_tick
+  jsr mus_tick              ; 받는 동안에도 곡이 끊기지 않게
   jmp tk_prep
 
 ; TXBUF 에 만든 메시지 보내기. X = 다음에 쓸 자리(= 길이 + 1). 실패하면 C = 1

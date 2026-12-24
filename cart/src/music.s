@@ -56,7 +56,8 @@ mus_play_m:
 mus_stop_m:
   lda #0
   sta mus_on
-  jmp famistudio_music_stop
+  jsr famistudio_music_stop
+  jmp famistudio_update     ; 멈춘 뒤 한 번 더 돌려야 음량 0 이 실제로 써짐(안 그러면 마지막 음이 계속 울림)
 
 mus_frame:
   lda mus_on
