@@ -231,7 +231,11 @@ bw_overlay:
 ; 703·704 그리기
 kn_overlay:
   FAR kn_draw
-  ; 기능 키(24행, 1+6c 열)
+  lda pidx                 ; 704(이름)는 글자 종류 키 없음
+  cmp #KN2_IDX
+  bne :+
+  rts
+: ; 글자 종류 키 3개(24행, 1+6c 열). 지우기·결정은 B·START
   lda #24
   sta trow
   lda #0
@@ -266,7 +270,7 @@ kn_overlay:
   jsr put_phrase
   inc kput_i
   lda kput_i
-  cmp #5
+  cmp #3
   bne @f
   rts
 
@@ -464,18 +468,21 @@ kn_input:
   rts
 : and #(BTN_UP|BTN_DOWN)
   beq @lr
+  jsr kn_rows              ; tmp = 첫 줄, tmp+1 = 끝 줄
   ldx kn_r
   lda padnew
   and #BTN_UP
   beq :+
   dex
+  cpx tmp
   bpl @rs
-  ldx #5
+  ldx tmp+1
   bne @rs
 : inx
-  cpx #6
+  cpx tmp+1
+  beq @rs
   bcc @rs
-  ldx #0
+  ldx tmp
 @rs:
   stx kn_r
   jmp @clamp
@@ -483,12 +490,8 @@ kn_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @a
-  lda #10
-  ldx kn_r
-  cpx #5
-  bne :+
-  lda #5
-: sta tmp
+  jsr kn_ncol
+  sta tmp
   ldx kn_c
   lda padnew
   and #BTN_LEFT
@@ -505,13 +508,12 @@ kn_input:
 @cs:
   stx kn_c
 @clamp:
-  lda kn_r
-  cmp #5
-  bne :+
-  lda kn_c
-  cmp #5
-  bcc :+
-  lda #4
+  jsr kn_ncol
+  cmp kn_c
+  beq :+
+  bcs :++
+: sec
+  sbc #1
   sta kn_c
 : jmp kn_cursor
 @a:
@@ -548,22 +550,9 @@ kn_input:
 : lda kn_r
   cmp #5
   bne @ch
-  lda kn_c                 ; 기능 키
-  cmp #3
-  bcs :+
-  ldx pidx                 ; かな·カナ·英数 (704 는 英数 고정)
-  cpx #KN2_IDX
-  bne :+
-  rts
-: sta kn_mode
+  lda kn_c                 ; 글자 종류 키(703 만)
+  sta kn_mode
   jmp load_page
-: beq @fdel
-  jmp kn_done
-@fdel:
-  lda kn_len
-  bne :+
-  rts
-: jmp @del
 @ch:
   lda kn_r                 ; 키 번호 = 줄*10 + 열
   asl
@@ -606,6 +595,35 @@ kn_input:
   FAR kn_mark
   jmp kn_redraw
 @x:
+  rts
+
+; 움직일 수 있는 줄: tmp = 첫 줄, tmp+1 = 끝 줄 (703: 0~5, 704: A~Z 의 1~3)
+kn_rows:
+  ldx #0
+  ldy #5
+  lda pidx
+  cmp #KN2_IDX
+  bne :+
+  inx
+  ldy #3
+: stx tmp
+  sty tmp+1
+  rts
+; 지금 줄의 칸 수 → A (기능 키 3, 704 의 U~Z 줄 6, 나머지 10)
+kn_ncol:
+  lda kn_r
+  cmp #5
+  bne :+
+  lda #3
+  rts
+: cmp #3
+  bne :+
+  lda pidx
+  cmp #KN2_IDX
+  bne :+
+  lda #6
+  rts
+: lda #10
   rts
 
 ; 입력 줄만 다시(NMI 가 몇 열씩 올림)

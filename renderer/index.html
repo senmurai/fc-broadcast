@@ -650,7 +650,7 @@ const kbKey=(r,c)=>{if(r<4){let ch=KB[st.kb.sym?1:0][r][c]||' ';if(st.kb.shift&&
 const KANA=[['あいうえおかきくけこ','さしすせそたちつてと','なにぬねのはひふへほ','まみむめもやゆよわを','らりるれろん゛゜ー小'],
   ['アイウエオカキクケコ','サシスセソタチツテト','ナニヌネノハヒフヘホ','マミムメモヤユヨワヲ','ラリルレロン゛゜ー小'],
   ['1234567890','ABCDEFGHIJ','KLMNOPQRST','UVWXYZ.,!?','-/:()&+=%#']];
-const KANAF=[J('かな','かな'),J('カナ','カナ'),J('英数','영숫자'),J('削除','삭제'),J('決定','결정')];
+const KANAF=[J('かな','かな'),J('カナ','カナ'),J('英数','영숫자')];   /* 지우기·결정은 B·START (아래 안내) */
 const KMARK={'゛':['かきくけこさしすせそたちつてとはひふへほうカキクケコサシスセソタチツテトハヒフヘホウ','がぎぐげござじずぜぞだぢづでどばびぶべぼゔガギグゲゴザジズゼゾダヂヅデドバビブベボヴ'],
   '゜':['はひふへほハヒフヘホばびぶべぼバビブベボ','ぱぴぷぺぽパピプペポぱぴぷぺぽパピプペポ'],
   '小':['あいうえおつやゆよわアイウエオツヤユヨワ','ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ']};
@@ -660,17 +660,19 @@ function bdPre(){const a=st.pre[st.lang];if(!a.length)a.push(...PRESETS[st.lang]
 function kanaOpen(mode,text){st.kana={r:mode===2?1:0,c:0,mode,text}}   /* 이름은 A 에서 시작 */
 function kanaOk(p,ch){return p.kana!=='name'||/^[A-Z]$/.test(ch)}
 function kanaPress(p,k){const K=st.kana,name=p.kana==='name',max=name?2:KANA_MAX;
-  if(k==='up')K.r=(K.r+5)%6;else if(k==='down')K.r=(K.r+1)%6;
-  else if(k==='left')K.c=(K.c+(K.r===5?4:9))%(K.r===5?5:10);else if(k==='right')K.c=(K.c+1)%(K.r===5?5:10);
+  /* 703: 키 5줄 + 글자 종류 키 3개. 704(이름): A~Z 3줄만(U~Z 줄은 6칸) */
+  const r0=name?1:0,nr=name?3:6,ncol=r=>r===5?3:name&&r===3?6:10;
+  if(k==='up')K.r=r0+(K.r-r0+nr-1)%nr;else if(k==='down')K.r=r0+(K.r-r0+1)%nr;
+  else if(k==='left')K.c=(K.c+ncol(K.r)-1)%ncol(K.r);else if(k==='right')K.c=(K.c+1)%ncol(K.r);
   else if(k==='b'){if(!K.text)return go(701,false);K.text=[...K.text].slice(0,-1).join('')}
   else if(k==='start')return kanaDone(p);
-  else if(k==='a'){if(K.r===5){if(K.c<3){if(!name)K.mode=K.c}else if(K.c===3)K.text=[...K.text].slice(0,-1).join('');else return kanaDone(p)}
+  else if(k==='a'){if(K.r===5){if(!name)K.mode=K.c}
     else{const ch=kanaKey(K.r,K.c).ch,m=KMARK[ch];
       if(m){const t=[...K.text],last=t.pop();if(last){let i=m[0].indexOf(last);let v=i>=0?m[1][i]:null;if(v==null){i=m[1].indexOf(last);v=i>=0?m[0][i]:last}
         if(v===last&&ch!=='小'){/* ば→ぱ 처럼 다른 점 표시에서 */const o=KMARK[ch==='゛'?'゜':'゛'];const q=o[1].indexOf(last);if(q>=0){const base=o[0][q],ii=m[0].indexOf(base);if(ii>=0)v=m[1][ii]}}
         t.push(v);K.text=t.join('')}}
       else if(kanaOk(p,ch)&&strCols(K.text+ch)<=max&&[...K.text].length<(name?2:10))K.text+=ch}}   /* 문구 10자·20열, 이름 2자 */
-  if(K.r===5)K.c=Math.min(K.c,4);rebuild()}
+  K.c=Math.min(K.c,ncol(K.r)-1);rebuild()}
 function kanaDone(p){const t=st.kana.text;if(!t)return say(L(J('文字を入れてください','글자를 넣어 주세요')));
   if(p.kana==='phrase'){const a=bdPre();a.unshift(t);a.length=Math.min(a.length,6);st.sel[701]=1;go(701,false);return say(L(J('文句を作りました','문구를 만들었습니다')))}
   st.bdName=t;const b=st.board[st.lang];b.unshift({from:t,text:bdPre()[st.bdPick]});st.board[st.lang]=b.slice(0,8);st.sel[700]=1;go(700,false);return say(L(J('伝言を書きました','전언을 썼습니다')))}
@@ -776,8 +778,8 @@ function systemElements(p){
     els.push(T(1,4,L(name?J('なまえ（英字2文字）','이름 (영문 2자)'):J('文句を作る','문구 만들기')),'Y'));
     if(name)els.push(T(1,6,bdPre()[st.bdPick]+' -','W'));
     const tx=K.text,cx=name?2+strCols(bdPre()[st.bdPick])+2:1;els.push(T(cx,name?6:6,(tx+(st.blink?'_':' ')),name?'Y':'W'));
-    for(let r=0;r<5;r++)for(let c=0;c<10;c++){const k=kanaKey(r,c);els.push({type:'text',x:k.x,dx:strCols(k.ch)>1?0:4,y:k.y,text:k.ch,color:kanaOk(p,k.ch)?'W':'B'})}
-    KANAF.forEach((f,i)=>{const k=kanaKey(5,i),t=L(f),on=i<3&&K.mode===i,dim=name&&i<3;els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:dim?'B':i===4?'G':on?'C':'Y'})});
+    for(let r=0;r<5;r++)for(let c=0;c<10;c++){const k=kanaKey(r,c);if(kanaOk(p,k.ch))els.push({type:'text',x:k.x,dx:strCols(k.ch)>1?0:4,y:k.y,text:k.ch,color:'W'})}   /* 이름: A~Z 만 보임 */
+    if(!name)KANAF.forEach((f,i)=>{const k=kanaKey(5,i),t=L(f);els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:K.mode===i?'C':'Y'})});
     els.push(T(1,26,L(J('A 入力　B 消す　START 決定','A 입력  B 지움  START 결정')),'G'));
   }else if(p.clock){
     els.length=0;const R=reg(0),loc=R.name,V=[[2,12,20,7],[10,2,20,4],[6,16,2,10],[14,6,2,7]][st.shiftOn?Math.floor(st.shift/4)%4:0],[yc,yw,yi,xc]=V;

@@ -349,7 +349,8 @@ kn_draw:
   pha
   cmp #27
   bcc :+
-  ldx #1
+  pla                      ; 704: A~Z 밖의 키는 그리지 않음
+  jmp @kn
 : txa
   jsr set_color
   lda kput_i               ; 줄·열
@@ -372,6 +373,7 @@ kn_draw:
   sta trow
   pla
   jsr kgrid
+@kn:
   inc kput_i
   lda kput_i
   cmp #50
