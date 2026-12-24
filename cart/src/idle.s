@@ -52,8 +52,12 @@ st_colr:  .res NSTRIP_MAX
 prg_lo:   .res 1           ; $8000 뱅크 그림자(NMI·전광판 준비에서 되돌리기용)
 prg_hi:   .res 1
 clk_addr: .res 2
+ld_blink: .res 1           ; 1 = 켤 때 받는 중: 콜론 두 점이 번갈아(NMI)
+clk_dot:  .res 1           ; 콜론 점 타일
 idle_drawn_day: .res 1
 st_first: .res 1
+st_hv:    .res 1           ; 이번에 받은 조각 파일(비트 0~4)
+st_have:  .res 1           ; 지금 전광판에 있는 조각 파일 — 2 = 정지 공지, 4 = 기념일
 hl_a:     .res 1
 hl_b:     .res 1
 st_bank:  .res 1
@@ -85,6 +89,7 @@ wd_glyph: .byte G_HI,G_TSUKI,27,28,29,30,31     ; 日月火水木金土
 .segment "MODN"
 st_names_lo: .byte <stn0,<stn1,<stn2,<stn3,<stn4
 st_names_hi: .byte >stn0,>stn1,>stn2,>stn3,>stn4
+st_bit: .byte 1, 2, 4, 8, 16
 stn0: .byte "rt/ja/quake.st",0
 stn1: .byte "rt/ja/stop.st",0
 stn2: .byte "rt/ja/special.st",0
@@ -339,6 +344,11 @@ idle_redraw:
   sta irq_ctrl
   lda #0
   sta irq_x
+  FAR ch_900               ; 알릴 것이 있으면 테레코 얼굴(스프라이트)
+  lda #0
+  sta OAMADDR
+  lda #>oam
+  sta OAMDMA
   jsr wait_vblank_raw
   lda #0
   sta PPUSCROLL
@@ -1058,11 +1068,13 @@ build_clock:
   ldy #14
   jsr big_digit
 @colon:
-  ; 콜론 (초가 짝수일 때)
+  ; 콜론 (초가 짝수일 때). 켤 때 받는 중에는 두 점 다 — NMI 가 하나씩 지움
+  lda ld_blink
+  bne :+
   lda secs
   and #1
-  bne :+
-  lda #1
+  bne :++
+: lda #1
   sta clkgrid+17*1+8
   sta clkgrid+17*3+8
 : ; 타일 고르기
@@ -1546,6 +1558,40 @@ nmi_900:
   lda #0
   sta tk_ready
 @scroll:
+  lda ld_blink             ; 받는 중: 콜론 위·아래 점을 16프레임마다 번갈아(2바이트만 씀)
+  beq @sc
+  lda clkbuf+17*1+8
+  sta clk_dot
+  lda nmi_count
+  and #16
+  tax
+  lda clk_addr             ; 위 점 = clk_addr + 32 + 8
+  clc
+  adc #32+8
+  tay
+  lda clk_addr+1
+  adc #0
+  sta PPUADDR
+  sty PPUADDR
+  lda clk_dot
+  cpx #0
+  beq :+
+  lda #T_BIG
+: sta PPUDATA
+  lda clk_addr             ; 아래 점 = clk_addr + 96 + 8
+  clc
+  adc #96+8
+  tay
+  lda clk_addr+1
+  adc #0
+  sta PPUADDR
+  sty PPUADDR
+  lda #T_BIG
+  cpx #0
+  beq :+
+  lda clk_dot
+: sta PPUDATA
+@sc:
   ; 한 칸 넘어가는 순간에는 다음 열이 써져 있어야 함
   lda tk_x
   and #7
@@ -1610,6 +1656,7 @@ fetch_strips:
   sta nptr
   sta pcnt                 ; 파일 번호 0~4
   sta st_first             ; 새 목록 개수
+  sta st_hv
 @f:
   ldx pcnt
   lda st_names_lo,x
@@ -1688,6 +1735,10 @@ fetch_strips:
   lda (nr),y
   sta st_colr,x
   inc st_first
+  ldx pcnt
+  lda st_bit,x
+  ora st_hv
+  sta st_hv
   jmp @next
 @close:
   jsr file_close
@@ -1697,6 +1748,8 @@ fetch_strips:
   cmp #NSTRIP_MAX
   jne @f
   ; 바꿔 달기 (IRQ·NMI 가 보기 전에 한 번에)
+  lda st_hv
+  sta st_have
   lda st_first
   beq :+
   sta st_n

@@ -8,6 +8,9 @@
 
 .segment "BSS"
 ch_on:    .res 1
+ch_bank:  .res 1
+ch_b2:    .res 1
+ch_toff:  .res 1           ; 테레코 타일을 올릴 CHR 뱅크(보통 1, 900 은 0 — 1 은 큰 시계·전광판이 씀)
 ch_x:     .res 1
 ch_y:     .res 1
 
@@ -15,11 +18,32 @@ ch_y:     .res 1
 ; A = 모양(0 전신, 1 기쁨, 2 보통, 3 곤란), ch_x·ch_y. load_page 안(화면 꺼짐)에서
 ch_show:
   pha
-  ; 타일 → CHR 뱅크 1
+  ; 타일 → CHR 뱅크 ch_bank (0 이면 1 로: 리셋 직후 0 이라)
+  lda ch_bank
+  bne :+
   lda #1
-  sta CHR0_LO
-  lda #0
+: cmp #$80
+  bne :+
+  lda #0                   ; $80 = 900 용 뱅크 0
+: sta CHR0_LO
+  sta ch_b2
+  ldx #0                   ; 900(뱅크 0)은 타일 0 이 빈칸이라 64번부터
+  cmp #0
+  bne :+
+  ldx #64
+  stx ch_dirty0            ; 페이지로 돌아갈 때 뱅크 0 을 다시 비움(load_page)
+: stx ch_toff
+  txa
+  lsr
+  lsr
+  lsr
+  lsr
   sta PPUADDR
+  txa
+  asl
+  asl
+  asl
+  asl
   sta PPUADDR
   lda #<ch_tiles
   sta src
@@ -40,7 +64,7 @@ ch_show:
   inx
   cpx #16
   bne :-
-  lda #1
+  lda ch_b2
   sta CHR1_LO
   ; 스프라이트 팔레트
   lda #$3F
@@ -79,6 +103,8 @@ ch_show:
   sta oam,x
   iny
   lda (gp),y               ; 타일
+  clc
+  adc ch_toff
   sta oam+1,x
   iny
   lda (gp),y               ; 팔레트
@@ -138,6 +164,62 @@ ch_overlay:
   lda #2
 : jmp ch_show
 @no:
+  rts
+
+; 900 (idle_redraw 안, 화면 꺼짐): 알릴 것이 있으면 시계 옆에 얼굴
+;   정지 공지(stop.st) → 곤란, 오늘 기념일(special.st 또는 기념일 680) → 기쁨, 없으면 안 나옴
+ch_900:
+  lda st_have
+  and #2
+  beq :+
+  lda #3
+  bne @show
+: lda st_have
+  and #4
+  bne :+
+  jsr ch_happy
+  bcs @x
+: lda #1
+@show:
+  pha
+  lda clk_addr             ; 시계 열·행
+  and #31
+  sta ch_x
+  lda clk_addr+1
+  and #3
+  asl
+  asl
+  asl
+  sta ch_y
+  lda clk_addr
+  lsr
+  lsr
+  lsr
+  lsr
+  lsr
+  ora ch_y
+  asl                      ; 행 × 8
+  asl
+  asl
+  sta ch_y
+  lda ch_x                 ; 오른쪽에 5열이 남으면 오른쪽(시계 17열 + 1열 띄움), 아니면 왼쪽
+  cmp #32-17-6+1
+  bcs :+
+  adc #18
+  bne :++
+: sec
+  sbc #6
+: asl
+  asl
+  asl
+  sta ch_x
+  lda #$80
+  sta ch_bank
+  pla
+  jsr ch_show
+  lda #1
+  sta ch_bank
+@x:
   rts
 
 ; 오늘 날짜의 기념일 680 을 받아 두었으면 C = 0, A = 1

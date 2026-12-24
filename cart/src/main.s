@@ -106,6 +106,7 @@ pad_latch2:.res 1
 padnew2:  .res 1
 ent_vis:  .res 1
 kq_lim:   .res 1
+ch_dirty0:.res 1
 kq_t:     .res 2           ; 머리줄 P 번호 자리(1~3열)를 ent_nt 로 씀           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
 
 .segment "BSS"
@@ -279,6 +280,24 @@ load_page:
   sta PPUMASK
   lda #%10000000           ; NMI 는 켜 둠(nmi_ready = 0 이면 컨트롤러만 읽음) — 그리는 동안 누른 버튼도 놓치지 않게
   sta PPUCTRL
+  lda ch_dirty0            ; 900 테레코가 쓴 CHR 뱅크 0 (타일 64~127) 비우기 — 페이지의 빈칸이 뱅크 0 을 씀
+  beq @c0
+  lda #0
+  sta ch_dirty0
+  sta CHR0_LO
+  bit PPUSTATUS
+  lda #$04
+  sta PPUADDR
+  lda #0
+  sta PPUADDR
+  ldy #4
+  ldx #0
+: sta PPUDATA
+  inx
+  bne :-
+  dey
+  bne :-
+@c0:
   lda #0
   sta upd_note
   lda note
@@ -2065,11 +2084,17 @@ reset2:
   jsr load_page
   ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
   jsr rg_defaults
+  lda #1                   ; 받는 동안 콜론이 번갈아 깜빡임
+  sta ld_blink
   jsr enter_900            ; 켜면 대기화면부터(목업과 같음). 시각은 「--:--」
   FAR net_init
   FAR idle_redraw          ; 저장해 둔 날씨 등으로
   lda #0
   jsr do_sync
+  lda #0
+  sta ld_blink
+  lda #1                   ; 콜론을 보통(초마다)으로
+  sta clk_dirty
   lda mode900              ; 받은 날씨 등으로 다시 그림
   beq :+
   FAR idle_redraw
