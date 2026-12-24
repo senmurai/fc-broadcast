@@ -27,8 +27,6 @@ NSV = * - nsv_tab
 net_input:
   bit nest
   bmi @x
-  lda mode900
-  bne @x
   lda padnew
   beq @x
   ldx #NSV-1
@@ -49,8 +47,12 @@ net_input:
   sta prg_hi
   lda #$80
   sta nest
-  jsr handle_input
-  lda #0
+  lda mode900              ; 900 에서는 아무 버튼 → 메뉴
+  beq :+
+  jsr exit_900
+  jmp :++
+: jsr handle_input
+: lda #0
   sta nest
   lda prg_lo               ; 페이지가 바뀌었으면 그 뱅크를 기억
   sta main_lo

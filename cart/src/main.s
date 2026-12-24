@@ -93,7 +93,10 @@ day_d:    .res 1
 nmi_count:.res 1
 ttmp:     .res 1
 alt_ofs:  .res 2           ; 확장 속성 위치 $5000 + y*32
-act:      .res 1           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
+act:      .res 1
+nmi_pad:  .res 1
+nmi_prev: .res 1
+pad_latch:.res 1           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
 
 .segment "BSS"
 oam:      .res 256         ; $0300 (DMA 페이지 3)
@@ -932,25 +935,28 @@ place_cursor0:
   rts
 
 ; ---------------------------------------------------------------------
+; 컨트롤러는 NMI 가 매 프레임 읽고 새로 눌린 버튼을 pad_latch 에 모아 둠
+; (받기 처리 등으로 main 이 몇 프레임 바빠도 누른 것을 놓치지 않게)
 read_pad:
   lda pad
   sta padold
-  lda #1
-  sta JOY1
-  lda #0
-  sta JOY1
-  ldx #8
-: lda JOY1
-  lsr
-  rol pad
-  dex
-  bne :-
-  lda pad
-  ora TEST_PAD             ; 시험용: 에뮬레이터 스크립트가 $07F0에 버튼을 써 넣음(실기에서는 늘 0)
+  lda nmi_prev
   sta pad
-  lda padold
-  eor #$FF
-  and pad
+  lda pad_latch            ; 한 번에 버튼 하나씩(A 먼저). 나머지는 다음 프레임에
+  beq @z
+  ldx #$80
+: txa
+  and pad_latch
+  bne :+
+  txa
+  lsr
+  tax
+  bne :-
+: sta padnew
+  eor pad_latch
+  sta pad_latch
+  rts
+@z:
   sta padnew
   rts
 
@@ -1613,6 +1619,26 @@ nmi:
   lda #%10001000
   sta PPUCTRL
 @out:
+  lda #1                   ; 컨트롤러
+  sta JOY1
+  lda #0
+  sta JOY1
+  ldx #8
+: lda JOY1
+  lsr
+  rol nmi_pad
+  dex
+  bne :-
+  lda nmi_pad
+  ora TEST_PAD             ; 시험용: 에뮬레이터 스크립트가 $07F0에 버튼을 써 넣음(실기에서는 늘 0)
+  sta nmi_pad
+  lda nmi_prev
+  eor #$FF
+  and nmi_pad
+  ora pad_latch
+  sta pad_latch
+  lda nmi_pad
+  sta nmi_prev
   pla
   tay
   pla
@@ -1845,11 +1871,15 @@ reset2:
   jsr load_page
   ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
   jsr rg_defaults
+  jsr enter_900            ; 켜면 대기화면부터(목업과 같음). 시각은 「--:--」
   FAR net_init
+  FAR idle_redraw          ; 저장해 둔 날씨 등으로
   lda #0
   jsr do_sync
-
-  jmp forever
+  lda mode900              ; 받은 날씨 등으로 다시 그림
+  beq :+
+  FAR idle_redraw
+: jmp forever
 
 .segment "MODP"
 ; 500 테두리 타일: TL T TR L R BL B BR (각 8줄, 선은 1열/6열·1줄/6줄)

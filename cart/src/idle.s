@@ -78,6 +78,7 @@ pal900:   .byte $0F,$12,$28,$30, $0F,$16,$2A,$30, $0F,$28,$24,$30, $0F,$2C,$28,$
 big_pat:  ; 숫자 0~9, 5줄 × 3비트(왼쪽 = bit2)
   .byte 7,5,5,5,7, 2,6,2,2,7, 7,1,7,4,7, 7,1,7,1,7, 5,5,7,1,1
   .byte 7,4,7,1,7, 7,4,7,5,7, 7,1,2,2,2, 7,5,7,5,7, 7,5,7,1,7
+  .byte 0,0,7,0,0          ; 10 = 「-」(시각을 아직 못 맞춤)
 .segment "MODP"
 sep_tile: .byte $08,$08,$08,$08,$08,$08,$08,$08
 wd_glyph: .byte G_HI,G_TSUKI,27,28,29,30,31     ; 日月火水木金土
@@ -490,8 +491,13 @@ draw_idle:
   inc tmp+1
 : dex
   bne @cr
-  ; --- 날짜 「12月24日（木）」 (흰, 가운데)
-  lda #7
+  ; --- 날짜 「12月24日（木）」 (흰, 가운데). 시각을 못 맞췄으면 비워 두고, 맞추면 다음 분에 다시 그림
+  lda clock_ok
+  bne :+
+  lda #$FF
+  sta idle_drawn_day
+  jmp @bd
+: lda #7
   jsr set_color
   ldx #0
   lda day_m
@@ -521,6 +527,7 @@ draw_idle:
   adc #8
   sta trow
   jsr gb_date_line         ; 날짜 + 오늘 ごみ 종류
+@bd:
   ; --- 伝言板 최신 글
   ldx lay
   lda lay_bd,x
@@ -1012,7 +1019,25 @@ build_clock:
 : sta clkgrid,x
   dex
   bpl :-
-  ; 시 십·일, 분 십·일
+  ; 시 십·일, 분 십·일 (900 에서 시각을 아직 못 맞췄으면 「--:--」)
+  lda clock_ok
+  bne @ok
+  lda mode900
+  beq @ok
+  lda #10
+  ldy #0
+  jsr big_digit
+  lda #10
+  ldy #4
+  jsr big_digit
+  lda #10
+  ldy #10
+  jsr big_digit
+  lda #10
+  ldy #14
+  jsr big_digit
+  jmp @colon
+@ok:
   lda hour
   jsr two_digits           ; ttmp2 = 십, ttmp3 = 일
   lda ttmp2
@@ -1029,6 +1054,7 @@ build_clock:
   lda ttmp3
   ldy #14
   jsr big_digit
+@colon:
   ; 콜론 (초가 짝수일 때)
   lda secs
   and #1

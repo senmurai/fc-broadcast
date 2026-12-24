@@ -101,14 +101,14 @@ mdays:    .byte 31,28,31,30,31,30,31,31,30,31,30,31
 ; 기다리는 동안 한 프레임: 시계·알림만
 net_idle:
   jsr wait_nmi
-  jsr read_pad
   jsr tick_clock
   jsr tick_note
   jsr idle_clock_main
   jsr snd_tick
   jsr mus_tick              ; 받는 동안에도 곡이 끊기지 않게
   lda in_sync               ; 받는 동안에도 메뉴를 움직일 수 있게(통신을 쓰는 일은 받기가 끝난 뒤)
-  beq :+
+  beq :+                    ; 받기 밖(설정 저장 등)에서는 버튼을 main 에 남겨 둠
+  jsr read_pad
   FAR net_input
 : jmp tk_prep
 
