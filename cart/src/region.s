@@ -955,13 +955,8 @@ dl_input:
   lda #0
   sta sel
   jmp dl_go
-@sel:
-  lda padnew
-  and #BTN_SELECT
-  beq :+
-  lda #1
-  jmp do_sync
-: rts
+@sel:                      ; SELECT 는 대기화면(idle_tick)
+  rts
 
 dl_moved:
   lda dl_top

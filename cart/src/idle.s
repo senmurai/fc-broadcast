@@ -106,19 +106,21 @@ set_prg:                   ; A = 아래, X = 위
 idle_tick:
   lda mode900
   beq @normal
-  ; 900: 아무 버튼 → 100
+  ; 900: 아무 버튼(1P·2P) → 100
   lda padnew
+  ora padnew2
   beq :+
   jmp exit_900
 : rts
 @normal:
   lda padnew
+  ora padnew2
   beq :+
   lda #0
   sta idle_s
   sta idle_s+1
   lda padnew
-  and #BTN_START
+  and #BTN_SELECT          ; SELECT = 대기화면 (START 는 페이지 번호 입력)
   beq :+
   jmp enter_900
 : lda idle_lim

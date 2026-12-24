@@ -429,13 +429,8 @@ ge_input:
   sta sel
   jsr reset_act
   jmp load_page
-@sel:
-  lda padnew
-  and #BTN_SELECT
-  beq :+
-  lda #1
-  jmp do_sync
-: rts
+@sel:                      ; SELECT 는 대기화면(idle_tick)
+  rts
 @moved:
   ; 한 쪽(8줄 = 4일)씩: 쪽이 바뀔 때만 다시 그림
   lda #0

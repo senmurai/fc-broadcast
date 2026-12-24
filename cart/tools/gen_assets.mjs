@@ -440,6 +440,11 @@ async function main() {
     }
   }
   const UI_RX = glyph.length; glyph.push(...rxTiles);
+  // 페이지 번호 입력의 「-」「P」(노랑, 위·아래 2타일씩)
+  const UI_DASH = glyph.length;
+  for (const ch of ['-', 'P']) { const D = await pg.evaluate(([c]) => FC_EXPORT.ticker(c, 7), [ch]); let a = D.w, b = -1; for (let y = 0; y < 16; y++) for (let x = 0; x < D.w; x++) if (D.L[y * D.w + x]) { a = Math.min(a, x); b = Math.max(b, x); }
+    const off = ch === 'P' ? a - 1 : Math.round((a + b) / 2) - 3;
+    for (let r = 0; r < 2; r++) { const t = Buffer.alloc(16); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const sx = off + x, on = sx >= 0 && sx < D.w && D.L[(r * 8 + y) * D.w + sx]; const kk = on ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; } glyph.push(t); } }
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
   // 音楽室 미터: 막대 1개 = 스프라이트 6개(8×48). 목업과 같은 3px 눈금(2px 켜짐), 음량 0~15 → 타일 표
   { const tiles = [], dict = new Map(), map = [];
@@ -452,7 +457,7 @@ async function main() {
     asm.push('.segment "MODS"', `met_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `MET_NT = ${tiles.length}`, `met_map: .byte ${map.join(',')}`);
     console.log(`음악실 미터 타일 ${tiles.length}`);
   }
-  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `UI_RX = ${UI_RX}`, `ASSET_BANK = ${AB}`);
+  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `UI_RX = ${UI_RX}`, `UI_DASH = ${UI_DASH}`, `ASSET_BANK = ${AB}`);
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
   for (let b = 0; b < nbank; b++) {

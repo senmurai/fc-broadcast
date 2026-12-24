@@ -97,8 +97,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
     </div>
   </div>
   <div class="keys">
-    <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · SELECT 메뉴 · START 번호 입력</span>
-    <b>2P</b><span>↑↓ 숫자 바꾸기 · ←→ 자리 이동 (누르면 바로 번호 입력 시작) · A 확정/새로 수신 · A 길게(0.6초) 지금 화면 인쇄(QR 창, B로 닫기) · B 취소/음악 재생·정지(어느 화면에서든)</span>
+    <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · START: 페이지 번호 입력(↑↓ 숫자, ←→ 자리, A 이동, B 그만)</span>
+    <b>2P</b><span>↑↓ 숫자 바꾸기 · ←→ 자리 이동 (누르면 바로 번호 입력 시작) · A 확정/새로 수신 · B 취소/음악 재생·정지(어느 화면에서든)</span>
     <b>기타</b><span>켜면 대기화면부터 시작 · 설정한 시간(기본 2분) 동안 입력이 없으면 대기화면으로 돌아갑니다</span>
     <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
   </div>
@@ -218,7 +218,7 @@ const cols=ch=>glyph(ch).w/8;
 const strCols=s=>[...s].reduce((n,c)=>n+cols(c),0);
 
 /* ===== 3. 상태·언어 ===== */
-const st={print:null,note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
+const st={note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
   tick:0,boot:null,shiftOn:true,last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},alarm:null,
   board:{ja:[],ko:[]},snd:0,
   gb:{ja:[[0,0],[1,0],[3,6],[1,0],[4,5],[1,8],[2,7]],ko:[[0,0],[1,2],[3,0],[1,2],[2,4],[1,3],[0,0]]},fsalt:0,shift:0};
@@ -541,20 +541,6 @@ function stopSong(){if(MUS.now&&MUS.now.src)try{MUS.now.src.onended=null;MUS.now
 function songMeters(){const n=MUS.now;if(!n)return null;const s=SONGS[n.i],r=renderSong(s),t=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;
   let fr=Math.floor(t*60);if(s.loop){const lf=Math.floor((s.loopRow||0)*(s.rd||0)*60);if(fr>=r.frames)fr=lf+(fr-lf)%(r.frames-lf)}else if(fr>=r.frames)return null;return Array.from(r.met.subarray(fr*7,fr*7+7))}
 
-/* 인쇄 창 (QR 견본) */
-const QR=(()=>{const N=25,m=[...Array(N)].map(()=>Array(N).fill(0));let r=12345;const rnd=()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++)m[y][x]=rnd()<.48?1:0;
-  const fin=(ox,oy)=>{for(let y=-1;y<8;y++)for(let x=-1;x<8;x++){const X=ox+x,Y=oy+y;if(X<0||Y<0||X>=N||Y>=N)continue;const e=Math.max(Math.abs(x-3),Math.abs(y-3));m[Y][X]=(e===3||e<=1)&&x>=0&&y>=0&&x<7&&y<7?1:0}};
-  fin(0,0);fin(N-7,0);fin(0,N-7);for(let i=8;i<N-8;i++){m[6][i]=i&1?0:1;m[i][6]=i&1?0:1}
-  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)m[18+y][18+x]=Math.max(Math.abs(x),Math.abs(y))!==1?1:0;return m})();
-function printOverlay(){if(!st.print)return[];const M=6,Q=3,N=QR.length,qs=(N+Q*2)*M,qx=128-(qs>>1),qy=34,els=[];
-  /* 인쇄 화면: 화면 전체를 써서 QR을 크게 (브라운관·작은 모니터를 폰으로 찍어도 읽히게). 모듈 6px, 여백 3모듈 */
-  els.push({type:'rect',x:0,y:0,w:32,h:30,color:'K'});
-  els.push({type:'text',x:0,dx:16,y:2,text:L(J('印刷','인쇄'))+' P'+st.print.page,color:'Y'});
-  {const t=L(J('B：とじる','B: 닫기'));els.push({type:'text',x:0,dx:240-colsOf(t)*8,y:2,text:t,color:'G'})}
-  els.push({type:'pixels',x:qx,y:qy,rows:Array(qs).fill('W'.repeat(qs))});
-  els.push({type:'pixels',x:qx+Q*M,y:qy+Q*M,rows:QR.flatMap(r=>{const row=r.map(v=>(v?'K':'W').repeat(M)).join('');return Array(M).fill(row)})});
-  return els}
 
 /* ===== 放送局だより (P680~683): Da.D가 보내는 한 방향 방송. 내용은 호마다 통째로 바뀜 =====
    실기에서는 PC 도구가 글자·그림을 미리 타일 데이터로 바꿔 올리고, 카트는 받아서 얹기만 한다. */
@@ -882,7 +868,7 @@ function drawText(put,x0,y0,dx,s,c,b,dy=0,sc=1){let cx=x0,cy=y0;for(const ch of 
 function raster(p){
   const bg=colorOf(p.bg??'K'),Lb=new Uint8Array(W*H).fill(bg);
   const put=(x,y,c)=>{if(x>=0&&y>=0&&x<W&&y<H)Lb[y*W+x]=c};
-  for(const e of st.print?printOverlay():[...contentElements(p),...systemElements(p)]){
+  for(const e of [...contentElements(p),...systemElements(p)]){
     if(e.type==='rect'){const c=colorOf(e.color);for(let y=e.y*8;y<(e.y+e.h)*8;y++)for(let x=e.x*8;x<(e.x+e.w)*8;x++)put(x,y,c)}
     else if(e.type==='text'){const tx=L(e.text);drawText(put,e.x,e.py!=null?0:e.y,e.dx|0,tx,colorOf(e.color),e.bg!=null?colorOf(e.bg):null,e.py|0,e.sc||1)}
     else if(e.type==='para')wrap(L(e.text),e.w||30,st.lang).forEach((ln,i)=>drawText(put,e.x,e.y+i*2,0,ln,colorOf(e.color),null));
@@ -1159,7 +1145,6 @@ function valueStep(p,it,d){if(!it)return false;const cyc=(v,n)=>(v+(d<0?n-1:1))%
 function press(k){
   st.last=Date.now();
   if(st.boot){st.boot=null;return go(900,false)}
-  if(st.print){if(k==='b'||k==='2b')closePrint();return}
   if(st.alarm){const a=st.alarm;st.alarm=null;if(MUS.now&&MUS.now.from==='alarm')stopSong();resumeSong();if(a.mode==='alarm'&&!a.test&&k==='b'){st.snooze=Date.now()+5*6e4;say(L(J('5分後にもう一度お知らせします','5분 뒤 다시 알려 드립니다')))}return rebuild()}
   const p=cur();
   if(p.clock)return go(100);
@@ -1202,28 +1187,18 @@ function press(k){
   if(k==='a'){if(p.link)go(p.link);return}
   if(k==='b')return back();
 }
-/* 인쇄: 2P A 길게 → 지금 화면 원본(배치표·타일·팔레트)을 1장만 임시 보관하고 QR 창을 띄움.
-   스마트폰이 QR로 카트의 로컬 페이지를 열어 인쇄(PDF 저장 포함). 가져가거나 B로 닫으면 임시본은 지움 */
 function noteMsg(t){st.note={text:t,until:Date.now()+1500};rebuild();setTimeout(()=>{if(st.note&&Date.now()>=st.note.until){st.note=null;rebuild()}},1600)}
-function saveSnap(){const p=cur();if(!C||st.print)return;
-  /* 부팅 중·알람/시보 중에는 인쇄하지 않음(부팅 중엔 Wi-Fi도 아직 연결 전). Wi-Fi가 없으면 안내만 */
-  if(st.boot||st.alarm)return;if(!st.wifi.ok)return noteMsg(L(J('Wi-Fi未接続','Wi-Fi 연결 안 됨')));st.print={page:p.page,t:Date.now(),c:C};try{chime('save')}catch(e){}rebuild()}
-function closePrint(){st.print=null;rebuild()}
-const HOLD={t:0,timer:null,done:false};
-function holdStart(){if(HOLD.t)return;HOLD.t=Date.now();HOLD.done=false;HOLD.timer=setTimeout(()=>{HOLD.done=true;saveSnap()},600)}
-function holdEnd(){if(!HOLD.t)return;clearTimeout(HOLD.timer);const done=HOLD.done;HOLD.t=0;if(!done)press('2a')}
 function digit(n){st.last=Date.now();const p=cur();if(st.boot||p.clock)return press('a');
   if(!st.entry&&p.menu&&n>=1&&n<=Math.min(9,p.menu.length)){st.sel[p.page]=n-1;return openItem(p,p.menu[n-1])}
   if(!st.entry)st.entry={d:[null,null,null],i:0};const e=st.entry;e.d[e.i]=n;if(e.i<2){e.i++;rebuild()}else{const v=+e.d.join('');st.entry=null;go(v)}}
-document.querySelectorAll('[data-k]').forEach(b=>{if(b.dataset.k==='2a'){b.addEventListener('pointerdown',e=>{e.preventDefault();holdStart()});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,holdEnd))}else b.addEventListener('click',()=>press(b.dataset.k))});
+document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>press(b.dataset.k)));
 addEventListener('keydown',e=>{
   if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;
   const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',x:'a',X:'a',z:'b',Z:'b',Enter:'start',Shift:'select',
     w:'2up',W:'2up',s:'2down',S:'2down',a:'2left',A:'2left',d:'2right',D:'2right',e:'2a',E:'2a',q:'2b',Q:'2b'}[e.key];
-  if(m==='2a'){e.preventDefault();if(!e.repeat)holdStart();return}
   if(m){e.preventDefault();press(m)}else if(/^[0-9]$/.test(e.key))digit(+e.key);
 });
-addEventListener('keyup',e=>{if(e.key==='e'||e.key==='E')holdEnd()});
+
 $('gallery').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){st.boot=null;st.last=Date.now();go(+b.dataset.go)}});
 $('oSpecial').addEventListener('change',()=>{st.spRead=false;rebuild()});
 ['oCrop','oPar','oScale','oTile','oAttr','oSafe','oViol','oScan'].forEach(id=>$(id).addEventListener('change',()=>{refresh();overlay()}));

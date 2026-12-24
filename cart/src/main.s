@@ -23,6 +23,7 @@ PPUADDR   = $2006
 PPUDATA   = $2007
 OAMDMA    = $4014
 JOY1      = $4016
+JOY2      = $4017
 
 PRG_MODE  = $4100
 PRG8_HI   = $4108
@@ -96,10 +97,18 @@ alt_ofs:  .res 2           ; 확장 속성 위치 $5000 + y*32
 act:      .res 1
 nmi_pad:  .res 1
 nmi_prev: .res 1
-pad_latch:.res 1           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
+pad_latch:.res 1           ; 지금 나누어 주는 중인 한 프레임 분
+pq_r:     .res 1
+pq_w:     .res 1
+nmi_pad2: .res 1
+nmi_prev2:.res 1
+pad_latch2:.res 1
+padnew2:  .res 1
+ent_vis:  .res 1           ; 머리줄 P 번호 자리(1~3열)를 ent_nt 로 씀           ; 0 = 고르기 전(게이트 페이지), 1 = 커서 움직임
 
 .segment "BSS"
 oam:      .res 256         ; $0300 (DMA 페이지 3)
+pq_buf:   .res 8           ; 컨트롤러 1P 누름 고리
 links:    .res 64          ; x, y, 페이지(16비트) × 16
 time_nt:  .res 24          ; 18~29열 × 위/아래
 head_nt:  .res 26          ; 5~17열 × 위/아래
@@ -162,6 +171,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .include "music.s"
 .segment "CODE"
 .include "nav.s"
+.segment "CODE"
+.include "ent.s"
 .segment "CODE"
 .segment "CODE"
 .segment "CODE"
@@ -230,7 +241,7 @@ forever:
   jsr read_pad
   lda mode900
   bne :+
-  jsr handle_input
+  FAR handle_input
   jsr qk_blink
 : jsr idle_tick
   jsr tick_clock
@@ -257,6 +268,8 @@ forever:
 ; 페이지 읽기 (pidx, sel)
 load_page:
   lda #0
+  sta ent_on               ; 페이지 번호 입력은 그만
+  sta ent_vis
   sta nmi_ready
   sta PPUMASK
   sta PPUCTRL
@@ -942,8 +955,23 @@ read_pad:
   sta padold
   lda nmi_prev
   sta pad
-  lda pad_latch            ; 한 번에 버튼 하나씩(A 먼저). 나머지는 다음 프레임에
+  lda pad_latch2           ; 2P 는 한꺼번에
+  ldx #0
+  stx pad_latch2
+  sta padnew2
+  lda pad_latch            ; 1P 는 한 번에 버튼 하나씩(A 먼저). 같은 프레임에 눌린 나머지는 다음 프레임에
+  bne @one
+  ldx pq_r                 ; 고리에서 하나
+  cpx pq_w
   beq @z
+  lda pq_buf,x
+  sta pad_latch
+  inx
+  txa
+  and #7
+  sta pq_r
+  lda pad_latch
+@one:
   ldx #$80
 : txa
   and pad_latch
@@ -960,10 +988,20 @@ read_pad:
   sta padnew
   rts
 
+.segment "MODX"            ; 코어 공간이 모자라 버튼 처리 전체를 모듈로(FAR handle_input)
 handle_input:
-  lda pidx                 ; 811 키보드
+  lda pidx                 ; 페이지 번호 입력(1P START·2P 십자)·2P 버튼 — 키보드·알람 화면 밖에서
+  cmp #KB_IDX
+  beq @kb
+  cmp #RING_IDX
+  beq :+
+  jsr ent_input
+  bcc :+
+  rts
+: lda pidx
   cmp #KB_IDX
   bne :+
+@kb:
   FAR kb_input
   rts
 : lda pidx                 ; 701·702 伝言板
@@ -1272,14 +1310,10 @@ handle_input:
   jsr load_page
   rts
 @n4:
-  lda padnew
-  and #BTN_SELECT
-  beq @n6
-  lda #1                   ; 지금 받기
-  jsr do_sync
 @n6:
   rts
 
+.segment "CODE"
 cursor_moved:
   jsr place_cursor
   jsr build_footer
@@ -1502,6 +1536,28 @@ nmi:
   sta OAMADDR
   lda #>oam
   sta OAMDMA
+  lda ent_vis              ; 페이지 번호 입력 중: 머리줄 1~3열
+  beq :+++
+  lda #$20
+  sta PPUADDR
+  lda #$40
+  sta PPUADDR
+  ldx #0
+: lda ent_nt,x
+  sta PPUDATA
+  inx
+  cpx #5
+  bne :-
+  lda #$20
+  sta PPUADDR
+  lda #$60
+  sta PPUADDR
+: lda ent_nt,x
+  sta PPUDATA
+  inx
+  cpx #10
+  bne :-
+:
   ; 받는 중: 머리줄 오른쪽 끝 아이콘의 노랑 막대가 8프레임마다 하나씩 차오름(받는 동안 main 이 바빠도 NMI 는 돈다)
   lda sig
   cmp #2
@@ -1632,13 +1688,34 @@ nmi:
   lda nmi_pad
   ora TEST_PAD             ; 시험용: 에뮬레이터 스크립트가 $07F0에 버튼을 써 넣음(실기에서는 늘 0)
   sta nmi_pad
-  lda nmi_prev
+  lda nmi_prev             ; 새로 눌린 것 → 8칸 고리(같은 버튼을 두 번 눌러도 합쳐지지 않게)
   eor #$FF
   and nmi_pad
-  ora pad_latch
-  sta pad_latch
-  lda nmi_pad
+  beq :+
+  ldx pq_w
+  sta pq_buf,x
+  inx
+  txa
+  and #7
+  sta pq_w
+: lda nmi_pad
   sta nmi_prev
+  ldx #8                   ; 2P (FC: 십자·A·B, START·SELECT 없음)
+: lda JOY2
+  lsr
+  rol nmi_pad2
+  dex
+  bne :-
+  lda nmi_pad2
+  ora TEST_PAD+1           ; 시험용 2P ($07F1)
+  sta nmi_pad2
+  lda nmi_prev2
+  eor #$FF
+  and nmi_pad2
+  ora pad_latch2
+  sta pad_latch2
+  lda nmi_pad2
+  sta nmi_prev2
   pla
   tay
   pla
