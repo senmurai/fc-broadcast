@@ -20,7 +20,7 @@ mf = mido.MidiFile(ticks_per_beat=TPQ)
 t0 = mido.MidiTrack(); mf.tracks.append(t0)
 t0.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm)))
 t0.append(mido.MetaMessage('time_signature', numerator=4, denominator=4))
-DRUM = {'Hat': 42, 'Snare': 38, 'Kick': 36}
+DRUM = {'Hat': 42, 'OHat': 46, 'Snare': 38, 'Kick': 36, 'Tom': 45, 'Ride': 51, 'Chick': 44, 'Ghost': 38}
 ch_no = 0
 for c in chans:
     if not c['order']: continue

@@ -28,3 +28,11 @@
 - 톱니파 16분 구동 베이스, 삼각파 킥·탐 필인, 노이즈 햇·오픈햇·스네어.
 - 진행: 인트로 Dm(add9) B♭maj7 C Asus4 / A·A': Dm B♭maj7 Gm7 A7 Dm F C Asus4 / B: B♭maj7 C7 Am7 Dm7 Gm7 C7 Fmaj7 A7 / C: B♭maj7 Am7 Gm7 Fmaj7 B♭maj7 Am7 Gm7 Asus4
 - `tools/render_preview.py` 로 대충 미리듣기 WAV (실제 소리와 다름).
+
+## lounge.txt — 「放送室ラウンジ」(Claude 작곡, 오리지널, 팝 재즈)
+
+- F장조 120 BPM 스윙. 한 박 = 6칸(앞 8분 4칸 + 뒤 8분 2칸), 한 칸 5프레임, 한 마디 24칸. BeatLength 6.
+- 인트로 4 + A 8 + B(브리지) 8 + A' 8, A부터 반복(첫 바퀴 56초, 반복 48초).
+- 진행: 인트로 B♭maj7 Am7 Gm7 C7 / A: Fmaj7 D7 Gm7 C7 Am7 D7 Gm7·C7 F6 / B: B♭maj7 B♭m7·E♭7 Am7 D7 Gm7 C7 Am7·D7 Gm7·C7 / A' 끝: Gm7·F♯7(트라이톤 대리)
+- Square1 리드(50%, 늦은 비브라토), Square2 메아리, 삼각파 워킹 베이스(코드 바뀌기 전 반음 접근, 자동 생성),
+  노이즈 스윙 라이드·2·4박 하이햇·고스트·셋잇단 필, VRC6 펄스1·2 컴핑(3도·7도 가까운 자리, 찰스턴), VRC6 톱니파 혼(A 앞당김 찌르기, B 긴 배경음).
