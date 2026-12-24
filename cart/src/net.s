@@ -83,7 +83,7 @@ todo:     .res TODO_MAX*TODOSZ
 .segment "CODE"
 
 .segment "MODN"
-base_url: .byte "https://senmurai.github.io/fc-broadcast/"
+base_url: .byte "https://senmurai.github.io/fc-broadcast/dist/"
 BASE_LEN = * - base_url
 ntp_host: .byte "ntp.nict.jp"
 NTP_LEN = * - ntp_host

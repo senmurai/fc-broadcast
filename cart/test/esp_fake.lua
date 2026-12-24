@@ -40,7 +40,8 @@ local function handle(b)
   elseif c == 53 then
     local n = b[3]; local url = {} for i = 4, 3 + n do url[#url+1] = string.char(b[i]) end
     url = table.concat(url); local fid = b[5 + n]
-    local name = url:match("[^/]+$"); name = ALIAS[name] or name
+    local PFX = "https://senmurai.github.io/fc-broadcast/dist/"   -- 실제 Pages 배포 위치(docs/format.md)
+    local name = url:sub(1, #PFX) == PFX and url:match("[^/]+$") or "__bad_prefix__"; name = ALIAS[name] or name
     local h = io.open(DIST .. name, "rb")
     if h then files[fid] = h:read("a"); h:close(); push({4, 27, 0, 0, 200}); L("DL "..url.." -> "..fid.." ("..#files[fid]..")")
     else push({4, 27, 5, 1, 148}); L("DL 404 "..url) end
