@@ -167,7 +167,7 @@ ch_overlay:
   rts
 
 ; 900 (idle_redraw 안, 화면 꺼짐): 알릴 것이 있으면 시계 옆에 얼굴
-;   정지 공지(stop.st) → 곤란, 오늘 기념일(special.st 또는 기념일 680) → 기쁨, 없으면 안 나옴
+;   늘 나옴. 정지 공지(stop.st) → 곤란, 오늘 기념일(special.st 또는 기념일 680) → 기쁨, 그 밖 보통
 ch_900:
   lda st_have
   and #2
@@ -178,7 +178,8 @@ ch_900:
   and #4
   bne :+
   jsr ch_happy
-  bcs @x
+  lda #2                   ; 보통(늘 나옴)
+  bcs @show
 : lda #1
 @show:
   pha
