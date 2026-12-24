@@ -95,15 +95,14 @@ def meter(cx, cy, val, label):
     line(cx, cy + 4, cx + round(math.sin(a) * 13), cy + 4 - round(math.cos(a) * 17), 'R')
     disc(cx, cy + 5, 2, 'K')
     text(cx - len(label) * 2, cy + 14, label, 'W')
-meter(20, 46, 0.78, 'SIG')
-meter(60, 46, 0.42, 'PWR')
-# 계기 아래: 손잡이 4개 + 빨간 LED
-for i, x in enumerate([10, 30, 50, 70]):
+meter(57, 46, 0.78, 'SIG')
+# 계기 아래: 손잡이 2개 + 빨간 LED
+for i, x in enumerate([46, 68]):
     disc(x, 92, 6, 'W'); ring(x, 92, 6, 'K')
     a = math.radians(-120 + 70 * i)
     line(x, 92, x + round(math.sin(a) * 5), 92 - round(math.cos(a) * 5), 'K')
-    disc(x, 103, 1, 'R' if i in (0, 2) else 'K')
-text(4, 74, 'LEVEL', 'W'); text(44, 74, 'TUNE', 'W')
+    disc(x, 103, 1, 'R' if i == 0 else 'K')
+text(36, 74, 'LEVEL', 'W'); text(61, 74, 'TUNE', 'W')
 
 # ---------------------------------------------------------------- 가운데: 오실로스코프 (시안) x 88-143
 rect(86, 30, 145, 99, 'W'); frame(85, 29, 146, 100, 'K')
@@ -131,9 +130,9 @@ for i, n in enumerate(names):
 
 # ---------------------------------------------------------------- 아래: 페이더 + VU (노랑) y 112-143
 rect(0, 108, W - 1, 108, 'W')
-caps = [6, 14, 10, 4, 16, 12, 8, 13]
+caps = [6, 14, 10, 4, 16, 12]
 for i, h in enumerate(caps):
-    x = 8 + i * 13
+    x = 43 + i * 11
     rect(x, 114, x + 1, 139, 'K')
     for ty in range(116, 140, 6): px(x - 2, ty, 'W'); px(x + 3, ty, 'W')
     y = 114 + h
@@ -146,6 +145,26 @@ for row, n in ((114, 15), (130, 11)):
         x = 122 + k * 4 + (k // 6) * 4
         if x > 200: break
         rect(x, row, x + 2, row + 8, 'Y' if k < n else 'B')
+
+# ---------------------------------------------------------------- 왼쪽 세로 붓글씨 「祝創刊」 (흰 종이띠 + 먹 + 붉은 낙관)
+from PIL import ImageFont, ImageDraw
+import os
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'yuji-boku_subset.ttf')   # Yuji Boku (SIL OFL)
+rect(3, 28, 29, 141, 'W')
+rect(30, 29, 30, 142, 'K'); rect(4, 142, 30, 142, 'K')        # 그림자
+def brush(ch, cx, y0, size):
+    S = 8; big = Image.new('L', (size * S + 40, size * S + 40), 255)
+    ImageDraw.Draw(big).text((20, 20), ch, font=ImageFont.truetype(FONT, size * S), fill=0, stroke_width=S // 4, stroke_fill=0)
+    bb = big.point(lambda v: 255 if v < 128 else 0).getbbox()
+    g = big.crop(bb); w, h = g.size; k = size / max(w, h)
+    g = g.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    for y in range(g.size[1]):
+        for x in range(g.size[0]):
+            if g.getpixel((x, y)) < 110: px(cx - g.size[0] // 2 + x, y0 + y, 'K')
+for i, ch in enumerate('祝創刊'):
+    brush(ch, 16, 33 + i * 31, 25)
+# 낙관(붉은 도장)
+rect(11, 127, 21, 137, 'R'); frame(12, 128, 20, 136, 'W'); rect(14, 130, 18, 130, 'W'); rect(16, 130, 16, 134, 'W'); rect(14, 134, 18, 134, 'W')
 
 # ---------------------------------------------------------------- 8×8칸 색 맞추기
 def nearest_in(c, allow):
