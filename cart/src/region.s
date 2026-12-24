@@ -949,6 +949,7 @@ dl_input:
   ldx #RL_IDX
   jmp dl_go
 : ldx pidx
+  stx menu_from            ; 돌아간 페이지에서 이 페이지 줄에 커서
   lda t_parent,x
   tax
   lda #0

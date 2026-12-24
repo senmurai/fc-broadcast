@@ -99,32 +99,92 @@ gb_overlay:
   cpx #7
   beq :+
   jmp @day
-: ; 오늘: 요일 글자 양쪽 화살표(스프라이트)
+: ; 오늘 칸: 흰 테두리(스프라이트 24개 = 위·아래 7개씩 + 양옆 5줄)
   ldx gb_wd
-  lda gb_cy,x
-  asl
-  asl
-  asl
-  clc
-  adc #3
-  sta oam+4
-  sta oam+8
-  lda #$FF
-  sta oam+5
-  sta oam+9
-  lda #0
-  sta oam+6
-  lda #$40
-  sta oam+10
   lda gb_cx,x
   asl
   asl
   asl
+  sta gb_p                 ; X0
+  lda gb_cy,x
+  asl
+  asl
+  asl
+  sec
+  sbc #5                   ; 맨 위 y - 1 (OAM)
+  sta gb_p+1
+  ldy #4
+  ; 위·아래 줄
+  ldx #0
+@hz:
+  lda gb_p+1
+  sta oam,y
   clc
-  adc #10
-  sta oam+7
+  adc #48
+  sta oam+28,y             ; 아래 줄은 7개 뒤 (7×4)
+  lda #$F1
+  cpx #0
+  bne :+
+  lda #$F0
+: cpx #6
+  bne :+
+  lda #$F2
+: sta oam+1,y
+  clc
+  adc #5                   ; F0→F5, F1→F6, F2→F7
+  sta oam+29,y
+  lda #0
+  sta oam+2,y
+  sta oam+30,y
+  txa
+  asl
+  asl
+  asl
+  clc
+  adc gb_p
+  sta oam+3,y
+  sta oam+31,y
+  iny
+  iny
+  iny
+  iny
+  inx
+  cpx #7
+  bne @hz
+  ; 양옆(5줄)
+  tya
+  clc
   adc #28
-  sta oam+11
+  tay
+  ldx #1
+@vt:
+  txa
+  asl
+  asl
+  asl
+  clc
+  adc gb_p+1
+  sta oam,y
+  sta oam+4,y
+  lda #$F3
+  sta oam+1,y
+  lda #$F4
+  sta oam+5,y
+  lda #0
+  sta oam+2,y
+  sta oam+6,y
+  lda gb_p
+  sta oam+3,y
+  clc
+  adc #48
+  sta oam+7,y
+  tya
+  clc
+  adc #8
+  tay
+  inx
+  cpx #6
+  bne @vt
   rts
 
 ; ---------------------------------------------------------------------
@@ -203,8 +263,13 @@ gl_label:
 ge_overlay:
   jsr weekday
   sta gb_wd
+  lda #14
+  sec
+  sbc gl_top
+  cmp #8
+  bcc :+
   lda #8
-  sta nlinks
+: sta nlinks
   lda gl_idx
   sec
   sbc gl_top
@@ -268,7 +333,7 @@ ge_overlay:
   jsr put_phrase
   inc pbase
   lda pbase
-  cmp #8
+  cmp nlinks
   beq :+
   jmp @row
 : ; ▲▼
@@ -286,8 +351,7 @@ ge_overlay:
   sta trow
   jsr put_tbuf
 : lda gl_top
-  cmp #6
-  bcs :+
+  bne :+
   ldx #0
   lda #G_DOWN
   jsr tb_put
@@ -358,6 +422,7 @@ ge_input:
   and #BTN_B
   beq @sel
   ldx pidx
+  stx menu_from
   lda t_parent,x
   sta pidx
   lda #0
@@ -372,22 +437,20 @@ ge_input:
   jmp do_sync
 : rts
 @moved:
-  ; 화면 밖이면 맨 위를 옮기고 다시 그림
-  lda gl_idx
-  cmp gl_top
-  bcs :+
-  sta gl_top
-  jmp load_page
-: sec
-  sbc gl_top
-  cmp #8
+  ; 한 쪽(8줄 = 4일)씩: 쪽이 바뀔 때만 다시 그림
+  lda #0
+  ldx gl_idx
+  cpx #8
   bcc :+
-  lda gl_idx
-  sec
-  sbc #7
+  lda #8
+: cmp gl_top
+  beq :+
   sta gl_top
   jmp load_page
-: sta sel
+: lda gl_idx
+  sec
+  sbc gl_top
+  sta sel
   jmp cursor_moved
 
 ; 900: 날짜(tbuf) + 오늘 종류를 한 줄 가운데에 (trow 는 부르는 쪽이)

@@ -121,14 +121,17 @@ fortune_roll:
   bne :-
 : inx
   stx frank
-  ; --- 나머지(누른 순간): 날짜 씨앗에 프레임·초·별자리를 섞음
-  lda frames
+  ; --- 나머지: 날짜 + 별자리로 고정(하루 동안 같은 결과. 볼 때마다 바뀌면 의미가 없음)
+  jsr date_seed
+  lda fsign
+  asl
+  asl
+  asl
+  eor #$A5
   eor fseed
   sta fseed
-  lda secs
-  asl
-  asl
-  eor fsign
+  lda fsign
+  eor #$3C
   eor fseed+1
   sta fseed+1
   ora fseed

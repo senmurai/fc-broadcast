@@ -464,6 +464,7 @@ load_page:
   iny
   cpy #64
   bne :-
+  FAR menu_restore         ; B 로 돌아왔으면 직전 페이지 줄에 커서(바닥줄·안내 줄보다 먼저)
   jsr build_footer
   ; 바닥줄 바로 쓰기
   lda #$23
@@ -586,8 +587,7 @@ load_page:
   cmp #AL_IDX
   bne :++
 : FAR dl_overlay
-: FAR menu_restore
-  jsr place_cursor
+: jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
 : bit PPUSTATUS
@@ -1146,13 +1146,18 @@ handle_input:
   cmp #BD_IDX
   bne :+
   FAR bd_on_a
-: lda pidx                 ; 750 「テスト」
+: lda pidx                 ; 750: テスト 는 울리기, 아ラーム·時報·音 은 A 로도 다음 값
   cmp #ALM_IDX
   bne :+
   lda sel
   cmp #4
-  bne :+
+  bne @alm_v
   jmp al_fire
+@alm_v:
+  cmp #1
+  beq :+
+  FAR alm_lr
+  rts
 : lda pidx                 ; 650 운세 메뉴: 고른 별자리로 값 만들기
   cmp #FM_IDX
   bne :+
@@ -1211,6 +1216,8 @@ handle_input:
   cmp #$FF
   beq @n4
   tax
+  lda pidx
+  sta menu_from
   jmp @go
 @nav:
   lda padnew
@@ -1229,11 +1236,7 @@ handle_input:
   beq @n4
   tax
 @go:
-  cpx #IDX_MENU            ; 메뉴로 돌아갈 때는 직전 주제를 기억(커서를 거기에)
-  bne :+
-  lda pidx
-  sta menu_from
-: stx pidx
+  stx pidx
   lda #0
   sta sel
   jsr reset_act
@@ -1608,11 +1611,9 @@ irq:
   rti
 
 .segment "MODP"
-; 메뉴(100): menu_from 주제의 번호를 가진 링크에 커서
+; B 로 돌아온 페이지: 직전 페이지(menu_from)를 가리키는 링크가 하나뿐이면 그 줄에 커서, 게이트 페이지면 고르는 중으로
+;  (같은 곳으로 가는 링크가 여럿이면 — 650 별자리, 821 지역 등 — 그 페이지 자체 처리에 맡김)
 menu_restore:
-  lda pidx
-  cmp #IDX_MENU
-  bne @no
   ldx menu_from
   cpx #$FF
   beq @no
@@ -1622,23 +1623,42 @@ menu_restore:
   sta tmp
   lda t_no_hi,x
   sta tmp+1
+  lda #$FF
+  sta tmp2                 ; 찾은 줄
   ldx #0
   ldy #0
-: lda links+2,x
+@lp:
+  cpy nlinks
+  beq @end
+  lda links+2,x
   cmp tmp
-  bne :+
+  bne @nx
   lda links+3,x
   cmp tmp+1
-  bne :+
-  sty sel
-  rts
-: inx
+  bne @nx
+  lda tmp2
+  cmp #$FF
+  bne @no                  ; 둘째 — 맡김
+  sty tmp2
+@nx:
+  inx
   inx
   inx
   inx
   iny
-  cpy nlinks
-  bne :--
+  bne @lp
+@end:
+  lda tmp2
+  cmp #$FF
+  beq @no
+  sta sel
+  ldx pidx
+  lda t_flags,x
+  and #2
+  beq :+
+  lda #1
+  sta act
+: 
 @no:
   rts
 
@@ -1752,6 +1772,25 @@ reset2:
   inx
   cpx #48
   bne :-
+  ; $F0~$F7 = 500 오늘 칸 테두리(스프라이트, 색 2 흰)
+  lda #$0F
+  sta PPUADDR
+  lda #$00
+  sta PPUADDR
+  ldx #0
+: lda #0
+  ldy #8
+: sta PPUDATA              ; 면 0 = 비움
+  dey
+  bne :-
+  ldy #8
+: lda box_tiles,x
+  sta PPUDATA              ; 면 1 = 선
+  inx
+  dey
+  bne :-
+  cpx #64
+  bne :---
 
   ; --- 시각(SNTP 전 임시): 12/23 18:40
   lda #12
@@ -1788,6 +1827,18 @@ reset2:
   jsr do_sync
 
   jmp forever
+
+.segment "MODP"
+; 500 테두리 타일: TL T TR L R BL B BR (각 8줄, 선은 1열/6열·1줄/6줄)
+box_tiles:
+  .byte $00,$7F,$40,$40,$40,$40,$40,$40
+  .byte $00,$FF,$00,$00,$00,$00,$00,$00
+  .byte $00,$FE,$02,$02,$02,$02,$02,$02
+  .byte $40,$40,$40,$40,$40,$40,$40,$40
+  .byte $02,$02,$02,$02,$02,$02,$02,$02
+  .byte $40,$40,$40,$40,$40,$40,$7F,$00
+  .byte $00,$00,$00,$00,$00,$00,$FF,$00
+  .byte $02,$02,$02,$02,$02,$02,$FE,$00
 
 .segment "VECTORS"
   .word nmi, reset, irq

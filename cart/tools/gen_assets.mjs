@@ -335,7 +335,7 @@ async function main() {
       asm.push(`ch_pal: .byte ${CP.pal.map(pl => ['$0F', ...pl.map(c => '$' + CP.nes[c].toString(16).padStart(2, '0'))].join(',')).join(',')}`);
       console.log(`테레코 타일 ${tiles.length}, 스프라이트 ${variants.map(v => v.length / 4).join('/')}`);
     }
-    asm.push('.segment "RODATA"', `bd_def_p: .byte ${B.def.map(m => texts.indexOf(m.text)).join(',')}`, `bd_def_s: .byte ${B.def.map(m => Math.max(0, B.senders.indexOf(m.from))).join(',')}`,
+    asm.push('.segment "RODATA"', `bd_def_p: .byte ${[...B.def.map(m => texts.indexOf(m.text)), 0].join(',')}`, `bd_def_s: .byte ${[...B.def.map(m => Math.max(0, B.senders.indexOf(m.from))), 0].join(',')}`,
       `BD_DEF_N = ${Math.min(8, B.def.length)}`, `BD_NPRE = ${B.presets.length}`, `BD_NSND = ${B.senders.length}`);
   }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);

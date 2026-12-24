@@ -220,7 +220,7 @@ const strCols=s=>[...s].reduce((n,c)=>n+cols(c),0);
 /* ===== 3. 상태·언어 ===== */
 const st={print:null,note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
   tick:0,boot:null,shiftOn:true,last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},alarm:null,
-  board:{ja:[{from:'母',text:'夕飯は7時です',t:Date.now()-2*3600e3},{from:'私',text:'先に行きます',t:Date.now()-26*3600e3},{from:'妹',text:'駅に迎えに来て',t:Date.now()-30*3600e3},{from:'父',text:'遅くなります',t:Date.now()-50*3600e3},{from:'兄',text:'夕飯はいりません'},{from:'姉',text:'買い物に行きます'},{from:'私',text:'ゲームは1日1時間'}],ko:[{from:'엄마',text:'저녁은 7시예요',t:Date.now()-2*3600e3},{from:'나',text:'먼저 갈게요',t:Date.now()-26*3600e3},{from:'동생',text:'역으로 마중 와 줘',t:Date.now()-30*3600e3},{from:'아빠',text:'늦어요',t:Date.now()-50*3600e3}]},snd:0,
+  board:{ja:[],ko:[]},snd:0,
   gb:{ja:[[0,0],[1,0],[3,6],[1,0],[4,5],[1,8],[2,7]],ko:[[0,0],[1,2],[3,0],[1,2],[2,4],[1,3],[0,0]]},fsalt:0,shift:0};
 const J=(ja,ko)=>({ja,ko});
 const L=v=>v==null?'':typeof v==='object'?(v[st.lang]??v.ja??''):String(v);
@@ -813,7 +813,7 @@ function systemElements(p){
   }else if(p.garbage){
     const wd=d.getDay(),S2=GBS[st.lang],T2=GBT[st.lang],wk=L(SYS.wk);
     els.push(T(1,4,L(p.title)+'　'+reg(0).short,'Y'));
-    /* 요일표: 두 줄(월화수 / 목금토일), 칸마다 요일과 그 아래 최대 2종류. 오늘 요일 위에 깜빡이는 ▼ */
+    /* 요일표: 두 줄(월화수 / 목금토일), 칸마다 요일과 그 아래 최대 2종류. 오늘 칸은 흰 테두리(화살표는 움직일 수 있는 것처럼 보여서 뺌, 12/24) */
     GB_WEEK.forEach((row,ri)=>row.forEach((i,ci)=>{const{x,y}=gbCell(ri,ci);
       if(i===wd){const X0=x*8+1,X1=(x+7)*8-2,Y0=y*8-3,Y1=(y+6)*8+2;
         els.push({type:'pixels',x:X0,y:Y0,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y1,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y0,rows:Array(Y1-Y0+1).fill('W')},{type:'pixels',x:X1,y:Y0,rows:Array(Y1-Y0+1).fill('W')})}
@@ -1002,7 +1002,6 @@ function sprites(p,c){
   if(p.page===680&&st.egg&&!st.entry)chara(196,64,charaFace(st.eggMood),40);
   if(p._alarm)chara(8,40);
   if(p.alarmEdit)chara(8,80);
-  if(p.garbage&&st.blink){const wd=new Date().getDay(),ri=GB_WEEK.findIndex(r=>r.includes(wd)),{x,y}=gbCell(ri,GB_WEEK[ri].indexOf(wd));add(x*8+10,y*8+4,0,0);add(x*8+38,y*8+4,0,0x40)}
   if(!st.entry&&!p._boot&&!p._alarm){
     if(p.menu&&st.blink&&(p.page===100||st.act[p.page])){const{bx,y}=menuPos(p,st.sel[p.page]|0);add(bx*8,y*8+4,0,0)}
     if(getList(p)&&!p.menu&&!p.board&&st.blink&&(!p.gated||st.act[p.page]))add(((p.listX||4)-2)*8,((p.listY0||6)+2*((st.sel[p.page]|0)-(st.top[p.page]|0)))*8+4,0,p.alarmEdit||(p.page===680&&st.egg)?2:0);
@@ -1122,7 +1121,7 @@ function openItem(p,m){if(!m)return;const ac=m.action||'';if(m.action==='langTog
   if(m.action==='scan'){say(L(J('検索中…','검색 중…')),900);setTimeout(()=>say(L(J('3件見つかりました','3개를 찾았습니다'))),950);return}
   if(/^reg[01]:/.test(ac)){st.reg[st.lang][+ac[3]]=ac.slice(5);rebuild();budget();return}
   if(ac.startsWith('line:')){const k=ac.slice(5),a=st.lines[st.lang];const i=a.indexOf(k);if(i>=0)a.splice(i,1);else if(a.length<6)a.push(k);else say(L(J('表示できるのは6路線までです','최대 6개까지 표시됩니다')));rebuild();return}
-  if(m.fortune!=null){st.fsign=m.fortune;st.fsalt=(Math.random()*1e9)|0;return go(651)}
+  if(m.fortune!=null){st.fsign=m.fortune;return go(651)}
   if(m.ssid){st.wifi.ssid=m.ssid;st.kb.text='';st.kb.r=0;st.kb.c=0}
   if(m.to)go(m.to)}
 function entryKey(k){const e=st.entry;
@@ -1189,7 +1188,7 @@ function press(k){
   if(lst&&p.gated&&!st.act[p.page]){if(k==='a'){st.act[p.page]=true;st.blink=true;return rebuild()}if(lr)return nav();if(k==='b')return back();return}
   if(lst&&p.gated&&k==='b'){st.act[p.page]=false;return rebuild()}
   if(lst){const n=lst.length;let s=st.sel[p.page]|0;
-    if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[p.page]=s;let w=st.top[p.page]|0;if(s<w)w=s;if(s>=w+8)w=s-7;st.top[p.page]=w;st.blink=true;return rebuild()}
+    if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[p.page]=s;let w=st.top[p.page]|0;if(p.garbageEdit)w=Math.floor(s/8)*8;else{if(s<w)w=s;if(s>=w+8)w=s-7}st.top[p.page]=w;st.blink=true;return rebuild()}
     const it=lst[s];
     if(lr||k==='a'){const d=k==='left'?-1:1;if(valueStep(p,it,d))return;if(k==='a')return openItem(p,it)}
     if(lr){if(!sub&&!p.gated)return nav();return}
@@ -1241,7 +1240,7 @@ let lastSec=-1,lastBlink=0;
 function loop(t){
   if(st.boot){if(Date.now()-st.boot>3200){st.boot=null;go(900,false)}else if(((t/120)|0)!==((lastBlink/120)|0))rebuild()}
   else{
-    if(t-lastBlink>1200){st.blink=!st.blink;lastBlink=t;const p=cur();if(p.keyboard||p.clock||st.entry)rebuild();else if(p.menu||p.board||p.garbage||getList(p))refresh()}
+    if(t-lastBlink>1200){st.blink=!st.blink;lastBlink=t;const p=cur();if(p.keyboard||p.clock||st.entry)rebuild();else if(p.menu||p.board||getList(p))refresh()}
     const now=new Date(),sec=now.getSeconds();if(sec!==lastSec&&sec===0&&!st.alarm){const a=st.alarmSet;
       if(a.on&&now.getHours()===a.h&&now.getMinutes()===a.m)fireAlarm('alarm');else if(st.snooze&&Date.now()>=st.snooze){st.snooze=0;fireAlarm('alarm')}
       else if(a.jiho&&now.getMinutes()===0&&cur().clock)fireAlarm('jiho')}

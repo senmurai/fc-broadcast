@@ -17,6 +17,7 @@ bd_snd:   .res 1           ; 701 보낸 사람
 bd_defaults:
   ldx #BD_DEF_N
   stx bd_n
+  beq :++                  ; 기본 글 없음
   dex
 : lda bd_def_p,x
   sta bd_p,x
@@ -24,7 +25,7 @@ bd_defaults:
   sta bd_s,x
   dex
   bpl :-
-  lda #0
+: lda #0
   sta bd_snd
   rts
 
