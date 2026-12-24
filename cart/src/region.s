@@ -59,7 +59,7 @@ rg_defaults:
   sta al_snd
   lda #7
   sta al_h
-  FAR bm_defaults          ; 2P 북마크 ↑680 ↓900 ←100 →681
+  FAR bm_defaults          ; 2P 북마크 ↑681 ↓100 ←682 →683
   FAR bd_defaults          ; 伝言板 기본 글
   ldx #13                  ; ごみ: 목업 기본값
 : lda gb_def,x

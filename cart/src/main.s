@@ -272,6 +272,7 @@ load_page:
   sta ent_vis
   sta nmi_ready
   sta PPUMASK
+  lda #%10000000           ; NMI 는 켜 둠(nmi_ready = 0 이면 컨트롤러만 읽음) — 그리는 동안 누른 버튼도 놓치지 않게
   sta PPUCTRL
   lda #0
   sta upd_note
