@@ -264,8 +264,10 @@ mus_tick:
 mus_play:                   ; A = 곡 번호
   FAR mus_play_m
   rts
+.segment "MODX"            ; (MODX 에서만 부름, 12/26 코어 정리)
 mus_stop:
   lda mus_on
   beq :+
   FAR mus_stop_m
 : rts
+.segment "CODE"

@@ -321,7 +321,7 @@ async function main() {
   T('t_fc_lo', p => `<fc${p.no}`); T('t_fc_hi', p => `>fc${p.no}`); T('t_fn', p => p.ntiles);
   T('t_fh_lo', p => `<fh${p.no}`); T('t_fh_hi', p => `>fh${p.no}`); T('t_fhp_lo', p => `<fhp${p.no}`); T('t_fhp_hi', p => `>fhp${p.no}`);
   T('t_nfoot', p => p.foots.length); T('t_parent', p => { const i = idx(p.parent); return i < 0 ? 255 : i; });
-  T('t_prev', prevOf); T('t_next', nextOf); T('t_flags', p => p.flags);
+  T('t_flags', p => p.flags);
   T('t_alt_y', p => p.alt ? p.alt.y : 0);
   for (const k of ['on', 'off']) {
     T(`t_a${k}_lo`, p => p.alt ? `<fa${k}${p.no}` : 0); T(`t_a${k}_hi`, p => p.alt ? `>fa${k}${p.no}` : 0);
@@ -404,7 +404,8 @@ async function main() {
     asm.push(`K_DAK = ${code('゛')}`, `K_HAN = ${code('゜')}`, `K_SMALL = ${code('小')}`, `K_US = ${code('_')}`, `KN_MAXCOL = ${K.max}`, `KN_NCH = ${CH.length}`);
     console.log(`かな 글꼴 ${CH.length - 1}자`);
   }
-  asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
+  asm.push('.segment "MODX"'); T('t_prev', prevOf); T('t_next', nextOf);   // ←→ 주제 이동은 MODX 에서만(12/26 코어 정리)
+  asm.push('.segment "MODN"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
   asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, `TRAFFIC = ${TRAFFIC ? 1 : 0}`, ...(TRAFFIC ? [`TR_IDX = ${idx(300)}`, `TO_IDX = ${idx(310)}`, `TL_IDX = ${idx(311)}`, '.segment "MODZ"', ...trAsm] : []), '.segment "ASSETS"');   // 300 交通(TRAFFIC=0 이면 빠짐)
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P';
