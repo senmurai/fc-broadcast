@@ -11,6 +11,7 @@ on:
       - 'content/special/**'
       - 'renderer/**'
       - 'scripts/build/**'
+      - '.github/workflows/build-broadcast.yml'
   workflow_dispatch:
 
 permissions:
