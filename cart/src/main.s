@@ -257,7 +257,7 @@ forever:
   jsr tick_note
   jsr idle_clock_main
   jsr tk_prep
-  jsr snd_tick
+  FAR snd_tick
   jsr mus_tick
   FAR al_check
   lda sv_due               ; 값 바꾼 뒤 2초 지나면 저장(누를 때마다 ESP 에 쓰지 않음)
@@ -271,11 +271,12 @@ forever:
   sta sync_req
   jsr do_sync              ; A = 0 (자동)
   lda mode900
-  beq forever
+  beq @fv
   lda nchanged             ; 900 에서 날씨 등이 바뀌면 다시 그림
   and #64
-  beq forever
+  beq @fv
   FAR idle_redraw
+@fv:
   jmp forever
 
 ; ---------------------------------------------------------------------
@@ -1840,8 +1841,9 @@ nmi:
   and #8                   ; alt 만 남김
   sta upd
 @upd_done:
-  lda #0
+  lda orb_x                ; 900 작은 이동(그 밖에서는 0)
   sta PPUSCROLL
+  lda orb_y
   sta PPUSCROLL
   lda #%10001000
   sta PPUCTRL

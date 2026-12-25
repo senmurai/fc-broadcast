@@ -134,3 +134,70 @@ vc_q:
   lda vc_base+1
   sta kq_base+1
   rts
+
+; ---------------------------------------------------------------------
+; 900 번인 방지: 작은 이동 — 8초마다 화면 전체를 0~3픽셀(목업 ORBIT 와 같은 6곳). 스크롤만 바꿔 다시 그리지 않음
+;   큰 배치 바꾸기(10분마다, idle_minute)와 함께. 전광판 IRQ 줄도 같은 만큼 올림
+.segment "BSS"
+orb_x:    .res 1
+orb_y:    .res 1
+orb_t:    .res 1
+orb_i:    .res 1
+orb_dma:  .res 1           ; 1 = 다음 NMI 에 OAM 다시 보내기
+orb_dx:   .res 1
+.segment "MODX"
+orb_tab_x: .byte 0,2,3,3,1,0
+orb_tab_y: .byte 0,0,2,3,3,2
+orb_tick:
+  inc orb_t
+  lda orb_t
+  cmp #8
+  bcc @x
+  lda #0
+  sta orb_t
+  ldx orb_i
+  inx
+  cpx #6
+  bcc :+
+  ldx #0
+: stx orb_i
+  lda orb_tab_x,x          ; 스프라이트는 바뀐 만큼 반대로(스크롤 +면 화면은 왼쪽·위로)
+  sec
+  sbc orb_x
+  sta orb_dx
+  lda orb_tab_x,x
+  sta orb_x
+  lda orb_tab_y,x
+  sec
+  sbc orb_y
+  sta orb_t                ; (잠깐 빌려 씀, 아래에서 0)
+  lda orb_tab_y,x
+  sta orb_y
+  ldy #0
+@s:
+  lda oam,y
+  cmp #$EF
+  bcs @n
+  sec
+  sbc orb_t
+  sta oam,y
+  lda oam+3,y
+  sec
+  sbc orb_dx
+  sta oam+3,y
+@n:
+  iny
+  iny
+  iny
+  iny
+  bne @s
+  lda #0
+  sta orb_t
+  lda #1
+  sta orb_dma
+  lda #IRQ_LINE            ; 전광판이 orb_y 만큼 올라가므로 IRQ 도
+  sec
+  sbc orb_y
+  sta IRQ_LATCH
+@x:
+  rts

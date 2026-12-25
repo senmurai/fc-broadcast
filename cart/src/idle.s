@@ -179,6 +179,7 @@ idle_second:
   beq :+
   lda #1
   sta clk_dirty            ; 콜론 깜빡임
+  FAR orb_tick             ; 작은 이동(8초마다)
 : rts
 
 ; tick_clock 이 1분마다
@@ -225,6 +226,8 @@ idle_leave:
   sta mode900
   sta idle_s
   sta idle_s+1
+  sta orb_x                ; 작은 이동은 900 에서만
+  sta orb_y
   sta NT1_BANK             ; $2400 = $2000 과 같은 CIRAM
   sta NT1_CTRL
   rts
@@ -242,6 +245,9 @@ exit_900:
 ; 화면 전부 다시 그리기(화면 끔)
 .segment "MODP"
 idle_redraw:
+  lda #0                   ; 다시 그리면 작은 이동은 처음 자리부터(스프라이트·스크롤이 어긋나지 않게)
+  sta orb_x
+  sta orb_y
   sei
   sta IRQ_DIS
   lda #0
@@ -1496,7 +1502,15 @@ tk_tile_ptr:
 
 ; NMI: 900 화면 갱신(시계·전광판 열·스크롤)
 nmi_900:
-  lda clk_dirty            ; 2 = main 이 만들어 둠
+  lda orb_dma              ; 작은 이동으로 테레코 얼굴(스프라이트)도 옮김: 이 프레임은 OAM 만
+  beq :+
+  lda #0
+  sta orb_dma
+  sta OAMADDR
+  lda #>oam
+  sta OAMDMA
+  jmp @scroll
+: lda clk_dirty            ; 2 = main 이 만들어 둠
   cmp #2
   bne @tk
   jsr write_clock

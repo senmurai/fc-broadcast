@@ -51,7 +51,7 @@ sv_h:     .res 1
 sv_m:     .res 1
 sv_s:     .res 1
 
-.segment "CODE"
+.segment "MODX"            ; (12/25 코어 자리: 차임 소리·시작·진행은 MODX, 끄기(snd_stop)만 코어)
 ; [주기 아래, 주기 위(또는 SND_REST), 프레임] … [0,0,0] 끝
 snd_alarm: .byte 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,3, 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,9, 94,0,21, 0,SND_REST,36, 0,0,0
 snd_jiho:  .byte 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 126,0,72, 0,0,0
@@ -86,12 +86,14 @@ snd_start:                 ; A = 1 알람 / 2 시보
   lda #1
   sta snd_t
   rts
+.segment "CODE"
 snd_stop:
   lda #0
   sta snd_mode
   lda #$B0
   sta $4000
   rts
+.segment "MODX"
 snd_tick:
   lda snd_mode
   bne :+

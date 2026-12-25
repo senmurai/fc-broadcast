@@ -104,7 +104,7 @@ net_idle:
   jsr tick_clock
   jsr tick_note
   jsr idle_clock_main
-  jsr snd_tick
+  FAR snd_tick
   jsr mus_tick              ; 받는 동안에도 곡이 끊기지 않게
   lda in_sync               ; 받는 동안에도 메뉴를 움직일 수 있게(통신을 쓰는 일은 받기가 끝난 뒤)
   beq :+                    ; 받기 밖(설정 저장 등)에서는 버튼을 main 에 남겨 둠
