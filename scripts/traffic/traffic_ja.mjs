@@ -1,4 +1,4 @@
-// 300 交通情報: ODPT(公共交通オープンデータセンター) 운행정보 → 카트용 파일
+// 300 交通情報: ODPT(公共交通オープンデータセンター) 운행정보 → 카트용 파일 (10분마다, realtime-ja)
 //   dist/realtime/ja/traffic.json   사람이 읽는 결과(노선별 상태·원문)
 //   dist/rt/ja/traffic.rt           카트용(kind 4): 노선 수, 시각, 노선마다 상태 번호 1바이트
 //   dist/rt/ja/tNN.st               전광판 조각(kind 3, key = 노선 번호). 평상시가 아닌 노선만, 평상시면 지움

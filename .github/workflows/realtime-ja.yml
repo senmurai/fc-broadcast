@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: '*/10 * * * *'   # 지진
     - cron: '17 * * * *'     # 날씨 (매시 17분, UTC 기준이지만 매시라 상관없음)
+  push:                        # 교통 스크립트를 고치면 한 번 바로 돌려 봄
+    paths: ['scripts/traffic/**']
   workflow_dispatch:
     inputs:
       what:
@@ -46,7 +48,7 @@ jobs:
       - name: 교통 (ODPT 운행정보) — 떼어낼 때는 이 단계와 scripts/traffic/ 을 지움(docs/traffic.md)
         id: traffic
         continue-on-error: true
-        if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both'
+        if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both' || github.event_name == 'push'
         env:
           ODPT_KEY: ${{ secrets.ODPT_KEY }}
         run: node scripts/traffic/traffic_ja.mjs
