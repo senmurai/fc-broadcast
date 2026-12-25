@@ -31,6 +31,8 @@ mus_on:   .res 1              ; 1 = 곡 재생 중
 mus_song: .res 1
 mus_pg:   .res 1              ; 1 = 660 화면(미터 스프라이트 갱신)
 mus_t:    .res 3              ; 미터 계산용
+mus_fc:   .res 2              ; 재생한 프레임(첫 바퀴 세기)
+mus_bgm:  .res 1              ; 1 = 반복부터 리드·에코(2A03 펄스) 끔
 mus_lock: .res 1              ; ≠0: 메인이 엔진을 만지는 중 → NMI 는 건너뜀
 mus_nb:   .res 1              ; NMI 안에서 엔진이 도는 중(겹침 방지)
 
@@ -53,6 +55,12 @@ mus_play_m:
   pla
   sta mus_song
   jsr famistudio_music_play
+  lda #%00001111            ; 펄스 다시 켜기(반복 구간에서 껐을 수 있음)
+  sta $4015
+  lda #0                    ; 첫 바퀴는 리드 있음
+  sta mus_fc
+  sta mus_fc+1
+  sta mus_bgm
   lda #1
   sta mus_on
   dec mus_lock
@@ -65,6 +73,32 @@ mus_stop_m:
   jsr famistudio_music_stop
   jsr famistudio_update     ; 멈춘 뒤 한 번 더 돌려야 음량 0 이 실제로 써짐(안 그러면 마지막 음이 계속 울림)
   dec mus_lock
+  rts
+
+; NMI 에서: 엔진 한 프레임 + 「첫 바퀴만 리드」(12/25 Da.D)
+;   ムサムラのスイング 는 28패턴 × 24줄 × 5프레임 = 3360 프레임이 한 바퀴. 그 뒤(반복 구간)는 2A03 펄스 두 개(리드·에코)를 $4015 로 끔
+;   (곡을 다시 틀 때 mus_play_m 이 $4015 = $0F 로 되돌림)
+MUS_ONCE = 28*24*5
+mus_nmi_upd:
+  jsr famistudio_update
+  lda mus_bgm
+  bne @mute
+  inc mus_fc
+  bne :+
+  inc mus_fc+1
+: lda mus_fc+1
+  cmp #>MUS_ONCE
+  bcc @x
+  bne :+
+  lda mus_fc
+  cmp #<MUS_ONCE
+  bcc @x
+: lda #1
+  sta mus_bgm
+@mute:
+  lda #%00001100            ; APU 펄스 1·2 끔(삼각·노이즈는 그대로). 끈 동안은 엔진이 써도 소리 안 남
+  sta $4015
+@x:
   rts
 
 mus_frame:                  ; 메인: 660 미터만 (엔진은 NMI)
@@ -144,7 +178,11 @@ mus_meters:
   sta mus_t
   lda mus_on
   beq @lv
-  stx mus_t+1
+  cpx #2                    ; 반복 구간: 리드·에코 미터는 0
+  bcs :+
+  lda mus_bgm
+  bne @lv
+: stx mus_t+1
   lda met_ch,x
   tax
   lda famistudio_chn_note,x

@@ -1894,9 +1894,9 @@ nmi:
   bne @nmus
   inc mus_nb
   cli                      ; 900 전광판 IRQ 는 엔진 도중에도 제때
-  lda #<.bank(famistudio_update)
+  lda #<.bank(mus_nmi_upd)
   sta PRGC_LO
-  jsr famistudio_update
+  jsr mus_nmi_upd
   lda cur_c
   sta PRGC_LO
   sei
