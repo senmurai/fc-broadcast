@@ -1,7 +1,7 @@
 {
  "format": 1,
  "note": "manifest.bin 의 사람이 읽는 사본(카트는 쓰지 않음)",
- "generated": 1798216106,
+ "generated": 1798235396,
  "issue": 1,
  "latest": "0.1.0",
  "flags": 0,
@@ -45,37 +45,37 @@
   {
    "type": 6,
    "lang": 0,
-   "id": 1224,
-   "name": "p680ja1224.pg",
-   "size": 5560,
-   "crc": 2846808972,
-   "rev": 4
-  },
-  {
-   "type": 6,
-   "lang": 0,
-   "id": 1224,
-   "name": "p683ja1224.pg",
-   "size": 5020,
-   "crc": 3732631307,
+   "id": 1231,
+   "name": "p680ja1231.pg",
+   "size": 5432,
+   "crc": 463146933,
    "rev": 1
   },
   {
    "type": 6,
    "lang": 0,
-   "id": 1225,
-   "name": "p680ja1225.pg",
-   "size": 5560,
-   "crc": 2846808972,
-   "rev": 4
+   "id": 1231,
+   "name": "p683ja1231.pg",
+   "size": 4700,
+   "crc": 1792151211,
+   "rev": 1
   },
   {
    "type": 6,
    "lang": 0,
-   "id": 1225,
-   "name": "p683ja1225.pg",
-   "size": 4812,
-   "crc": 423540615,
+   "id": 101,
+   "name": "p680ja0101.pg",
+   "size": 5336,
+   "crc": 2620918063,
+   "rev": 1
+  },
+  {
+   "type": 6,
+   "lang": 0,
+   "id": 101,
+   "name": "p683ja0101.pg",
+   "size": 4060,
+   "crc": 3679027720,
    "rev": 1
   },
   {

@@ -2,30 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2026-12-24",
-   "ja": {
-    "event": "xmaseve",
-    "name": "クリスマスイブ",
-    "pic": "xmas",
-    "file": "content/special/pics/xmas.png",
-    "title": "クリスマスツリー",
-    "say": "今夜はクリスマスイブ"
-   },
-   "ko": null
-  },
-  {
-   "date": "2026-12-25",
-   "ja": {
-    "event": "xmas",
-    "name": "クリスマス",
-    "pic": "xmas",
-    "file": "content/special/pics/xmas.png",
-    "title": "クリスマスツリー",
-    "say": "メリークリスマス"
-   },
-   "ko": null
-  },
-  {
    "date": "2026-12-26",
    "ja": null,
    "ko": null
@@ -48,6 +24,30 @@
   {
    "date": "2026-12-30",
    "ja": null,
+   "ko": null
+  },
+  {
+   "date": "2026-12-31",
+   "ja": {
+    "event": "omisoka",
+    "name": "大晦日",
+    "pic": "omisoka",
+    "file": "content/special/pics/omisoka.png",
+    "title": "除夜の鐘",
+    "say": "今年もありがとうございました"
+   },
+   "ko": null
+  },
+  {
+   "date": "2027-01-01",
+   "ja": {
+    "event": "ganjitsu",
+    "name": "元日",
+    "pic": "ganjitsu",
+    "file": "content/special/pics/ganjitsu.png",
+    "title": "初日の出",
+    "say": "あけましておめでとうございます"
+   },
    "ko": null
   }
  ]
