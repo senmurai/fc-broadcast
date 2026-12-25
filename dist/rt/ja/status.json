@@ -3,11 +3,11 @@
  "note": "681 運行状況의 「自動」 값. 작성 도구에서 自動으로 둔 계통만 이 값을 씀",
  "status": {
   "clock": "ok",
-  "cloud": "ok",
+  "cloud": "late",
   "train": "prep",
   "quake": "ok",
   "tower": "ok",
   "note": "prep"
  },
- "reason": ""
+ "reason": "天気の情報が一部遅れています"
 }
