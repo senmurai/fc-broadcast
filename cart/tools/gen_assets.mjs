@@ -364,8 +364,13 @@ async function main() {
         variants.push(ent);
       }
       asm.push(`ch_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `CH_NT = ${tiles.length}`);
-      variants.forEach((e, i) => asm.push(`ch_v${i}: .byte ${e.length / 4},${hex(e)}`));
-      asm.push(`ch_v_lo: .byte ${variants.map((_, i) => `<ch_v${i}`).join(',')}`, `ch_v_hi: .byte ${variants.map((_, i) => `>ch_v${i}`).join(',')}`);
+      // 전신은 그대로, 얼굴 3가지는 자리·팔레트가 같으므로 한 벌 + 표정마다 타일 번호만 (12/26 절약)
+      asm.push(`ch_v0: .byte ${variants[0].length / 4},${hex(variants[0])}`);
+      const F = variants.slice(1), pos = e => e.filter((_, k) => k % 4 < 2).join(',');
+      if (!F.every(e => pos(e) === pos(F[0])) || tiles.length > 64) throw new Error('테레코 얼굴 3가지의 스프라이트 자리가 다름(또는 타일 64개 넘음)');
+      asm.push(`ch_fpos: .byte ${F[0].length / 4},${hex(F[0].filter((_, k) => k % 4 < 2))}`);   // [dx,dy]
+      F.forEach((e, i) => asm.push(`ch_ft${i + 1}: .byte ${hex(e.flatMap((v, k) => k % 4 === 2 ? [v | (e[k + 1] << 6)] : []))}`));   // 타일 | 팔레트<<6
+      asm.push(`ch_ft_lo: .byte ${F.map((_, i) => `<ch_ft${i + 1}`).join(',')}`, `ch_ft_hi: .byte ${F.map((_, i) => `>ch_ft${i + 1}`).join(',')}`);
       asm.push(`ch_pal: .byte ${CP.pal.map(pl => ['$0F', ...pl.map(c => '$' + CP.nes[c].toString(16).padStart(2, '0'))].join(',')).join(',')}`);
       console.log(`테레코 타일 ${tiles.length}, 스프라이트 ${variants.map(v => v.length / 4).join('/')}`);
     }

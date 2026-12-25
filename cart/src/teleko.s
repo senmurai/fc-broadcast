@@ -77,13 +77,29 @@ ch_show:
   inx
   cpx #16
   bne :-
-  ; OAM (4번부터)
+  ; OAM (4번부터). 전신(0)은 ch_v0 [dx,dy,타일,팔레트], 얼굴(1~3)은 ch_fpos [dx,dy] + ch_ftN [타일|팔레트<<6]
   pla
   tay
-  lda ch_v_lo,y
+  bne @face
+  lda #<ch_v0
   sta gp
-  lda ch_v_hi,y
+  lda #>ch_v0
   sta gp+1
+  lda #$FF                 ; 타일·팔레트가 (gp) 안에 있음
+  sta tmp
+  bne @go
+@face:
+  lda ch_ft_lo-1,y
+  sta nr
+  lda ch_ft_hi-1,y
+  sta nr+1
+  lda #<ch_fpos
+  sta gp
+  lda #>ch_fpos
+  sta gp+1
+  lda #0                   ; (nr) 의 tmp 번째
+  sta tmp
+@go:
   ldy #0
   lda (gp),y
   sta pcnt
@@ -102,14 +118,34 @@ ch_show:
   sbc #1
   sta oam,x
   iny
+  lda tmp
+  bmi @full
+  sty pw
+  tay
+  lda (nr),y
+  inc tmp
+  ldy pw
+  pha
+  rol                      ; 팔레트 = 위 2비트
+  rol
+  rol
+  and #3
+  sta oam+2,x
+  pla
+  and #$3F
+  bpl @tile
+@full:
   lda (gp),y               ; 타일
-  clc
-  adc ch_toff
-  sta oam+1,x
   iny
+  pha
   lda (gp),y               ; 팔레트
   sta oam+2,x
   iny
+  pla
+@tile:
+  clc
+  adc ch_toff
+  sta oam+1,x
   inx
   inx
   inx
@@ -120,8 +156,36 @@ ch_show:
   sta ch_on
   rts
 
-; 750 / 759 / 680 에서 (load_page 안)
+; 750 / 759 / 680 에서 (load_page 안). 그 뒤 680~683 이면 「읽음」 표시
 ch_overlay:
+  jsr ch_ov
+  lda pidx
+  sec
+  sbc #BC_IDX
+  cmp #4
+  bcs :++
+  cmp #3                   ; 683 → 今日の絵도 읽음
+  lda rd_flags
+  ora #8
+  bcc :+
+  ora #4
+: sta rd_flags
+: rts
+
+; 새 호를 아직 안 읽었으면 C = 1 (새 호 조각이 있고 680~683 을 안 열었음)
+ch_unread:
+  lda st_have
+  and #8
+  beq :+
+  lda rd_flags
+  and #8
+  bne :+
+  sec
+  rts
+: clc
+  rts
+
+ch_ov:
   lda pidx
   cmp #ALM_IDX
   bne :+
@@ -168,14 +232,19 @@ ch_overlay:
   sta ch_x
   lda #64
   sta ch_y
-  lda #3                   ; 곤란: 통신 끊김
-  ldx sig
-  cpx #1
+  jsr ch_unread            ; 기쁨: 새 호를 안 읽음 또는 오늘 기념일 (목업 eggMood)
+  lda #1
+  bcs @sh
+  jsr ch_happy
+  bcc @sh
+  lda st_have              ; 곤란: 정지 공지
+  and #2
   beq :+
-  jsr ch_happy             ; 기쁨: 오늘 기념일 판
-  bcc :+
-  lda #2
-: jmp ch_show
+  lda #3
+  bne @sh
+: lda #2
+@sh:
+  jmp ch_show
 @no:
   rts
 
@@ -190,6 +259,8 @@ ch_900:
 : lda st_have
   and #4
   bne :+
+  jsr ch_unread            ; 새 호를 안 읽음 → 기쁨
+  bcs :+
   jsr ch_happy
   lda #2                   ; 보통(늘 나옴)
   bcs @show

@@ -66,6 +66,9 @@ st_lim:   .res 1
 tk_half:  .res 1
 
 .segment "WRAM"
+st_sb:    .res NSTRIP_MAX  ; 조각마다 st_bit(읽음 숨기기용)
+rd_flags: .res 1           ; 읽음: 8 = 放送局だより(680~683 을 열었음), 4 = 今日の絵(683)
+rd_crc:   .res 8           ; 기념일·새 호 조각의 CRC(바뀌면 다시 안 읽음으로)
 clkbuf:   .res 85          ; 5줄 × 17
 clkgrid:  .res 85
 tkbuf:    .res 16          ; 위 8 + 아래 8 (1비트)
@@ -1462,11 +1465,20 @@ tk_prep:
   lda #$FC
   sta tk_c
   inc tk_seg
+  ldy st_n                 ; 읽은 조각(새 호·今日の絵)은 건너뜀 (목업 bcRead·spRead)
+@adv:
   lda tk_seg
   cmp st_n
-  bcc @blank
+  bcc :+
   lda #0
   sta tk_seg
+: ldx tk_seg
+  lda st_sb,x
+  and rd_flags
+  beq @blank
+  inc tk_seg
+  dey
+  bne @adv
 @blank:
   ldx #15
   lda #0
@@ -1733,6 +1745,42 @@ irq_900:
 ; ---------------------------------------------------------------------
 ; 전광판 조각 받기: 쓰지 않는 쪽 뱅크에 차례로. 없는 파일(404)은 건너뜀
 .segment "MODN"
+; 받은 조각 등록 때: A = st_bit. 새 호(8)·기념일(4) 조각이 바뀌었으면 「읽음」을 지움. X 는 그대로
+rd_reg:
+  stx tmp+1
+  ldx st_first
+  dex
+  sta st_sb,x
+  sta tmp
+  and #$0C
+  beq @x
+  ldx #0
+  cmp #8
+  bne :+
+  ldx #4
+: ldy #12
+  lda #0
+  sta pw
+@l:
+  lda (nr),y
+  cmp rd_crc,x
+  beq :+
+  inc pw
+  sta rd_crc,x
+: inx
+  iny
+  cpy #16
+  bne @l
+  lda pw
+  beq @x
+  lda tmp
+  eor #$FF
+  and rd_flags
+  sta rd_flags
+@x:
+  ldx tmp+1
+  rts
+
 st_fid0:                   ; pcnt → ESP 파일 번호
 .if TRAFFIC
   jmp st_fid
@@ -1852,6 +1900,8 @@ fetch_strips:
 .else
   ldx pcnt
 .endif
+  lda st_bit,x
+  jsr rd_reg
   lda st_bit,x
   ora st_hv
   sta st_hv

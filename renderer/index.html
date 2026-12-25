@@ -376,7 +376,7 @@ const CHARA_PAL=[['H','S','O'],['S','O','B'],['B','W','R'],['H','B','W']];
 /* 900 배치(번인 방지로 10분마다): [시계 행, 날씨 행, 전광판 행, 시계 열] */
 function clockLay(){return[[2,12,20,7],[10,2,20,4],[6,16,2,10],[14,6,2,7]][st.shiftOn?Math.floor(st.shift/4)%4:0]}
 /* 900 테레코: 늘 시계 옆에. 정지 공지 → 곤란, 오늘 기념일 → 기쁨, 그 밖 보통. 카트 ch_900 과 같음 */
-function clockMood(){return BC.news.status.some(x=>x.s==='stop')?'sad':special()?'happy':'normal'}   /* 늘 나옴. 표정으로 알림 */
+function clockMood(){return BC.news.status.some(x=>x.s==='stop')?'sad':(special()||!st.bcRead)?'happy':'normal'}   /* 늘 나옴. 표정으로 알림(새 호 안 읽음·기념일 = 기쁨, 12/26) */
 function charaFace(mood){const R=CHARA.map(r=>[...r]);const set=(y,x,c)=>{R[y][x]=c};
   if(mood==='happy'){for(let y=17;y<=22;y++)for(const x0 of[10,24])for(let x=x0;x<x0+6;x++)set(y,x,'S');
     for(const x0 of[10,24]){for(let x=x0+1;x<x0+5;x++)set(18,x,'O');set(19,x0,'O');set(19,x0+5,'O');set(20,x0,'O');set(20,x0+5,'O')}
