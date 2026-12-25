@@ -316,6 +316,10 @@ kn_draw:
   sta kq_base
   lda dyn+1
   sta kq_base+1
+  lda #<kchr               ; NMI 가 올릴 원본 = 입력 줄
+  sta kq_src
+  lda #>kchr
+  sta kq_src+1
   lda #0
   sta kq_n
   ldy #15

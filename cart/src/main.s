@@ -181,6 +181,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "oyasumi.s"
 .segment "CODE"
+.include "vc.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -257,8 +259,13 @@ forever:
   jsr tk_prep
   jsr snd_tick
   jsr mus_tick
-  jsr al_check
-  lda sync_req
+  FAR al_check
+  lda sv_due               ; 값 바꾼 뒤 2초 지나면 저장(누를 때마다 ESP 에 쓰지 않음)
+  beq :+
+  dec sv_due
+  bne :+
+  FAR rg_save
+: lda sync_req
   beq forever
   lda #0
   sta sync_req
@@ -282,24 +289,7 @@ load_page:
   sta PPUMASK
   lda #%10000000           ; NMI 는 켜 둠(nmi_ready = 0 이면 컨트롤러만 읽음) — 그리는 동안 누른 버튼도 놓치지 않게
   sta PPUCTRL
-  lda ch_dirty0            ; 900 테레코가 쓴 CHR 뱅크 0 (타일 64~127) 비우기 — 페이지의 빈칸이 뱅크 0 을 씀
-  beq @c0
-  lda #0
-  sta ch_dirty0
-  sta CHR0_LO
-  bit PPUSTATUS
-  lda #$04
-  sta PPUADDR
-  lda #0
-  sta PPUADDR
-  ldy #4
-  ldx #0
-: sta PPUDATA
-  inx
-  bne :-
-  dey
-  bne :-
-@c0:
+  ; (900 테레코 얼굴은 뱅크 7 이라 뱅크 0 비우기는 없앰 12/25)
   lda #0
   sta upd_note
   lda note
@@ -1233,8 +1223,12 @@ handle_input:
   ldx #6
 : stx idle_i
   jsr idle_set
-  FAR rg_save
-  jsr load_page
+  lda #120                 ; 2초 뒤 저장, 값 칸만 다시
+  sta sv_due
+  ldx #0
+  FAR vc_begin
+  FAR rg_idle_val
+  FAR vc_end
   rts
 @lr2:
   ldx pidx
@@ -1411,7 +1405,7 @@ handle_input:
 .segment "CODE"
 ; 伝言 키보드 입력 줄: kchr 의 열 kq_d0 부터 2열(타일 4개)을 CHR 에 올림. NMI(화면 켜짐)·kin_flush(꺼짐)
 kq_cols:
-  lda #2
+  lda #2                   ; 한 프레임 2열(타일 4개). 3열은 vblank 를 넘음
   sta kq_lim
 @l:
   lda kq_n
@@ -1436,10 +1430,10 @@ kq_cols:
   asl
   asl
   clc
-  adc #<kchr
+  adc kq_src               ; 원본: 伝言 입력 줄(kchr) 또는 값 칸(vcbuf)
   sta cw
   lda cw+1
-  adc #>kchr
+  adc kq_src+1
   sta cw+1
   jsr kq_tile
   inc kq_t
@@ -1705,9 +1699,13 @@ nmi:
   sta OAMADDR
   lda #>oam
   sta OAMDMA
-  lda kq_n                 ; 伝言 키보드 입력 줄(2열씩). 이 프레임은 다른 것을 쓰지 않음
+  lda kq_n                 ; 伝言 키보드 입력 줄·값 칸(3열씩). 이 프레임은 다른 것을 쓰지 않음
   beq :+
   jsr kq_cols
+  jmp @upd_done
+: lda nq_n                 ; 네임테이블 줄(750 큰 시각): 한 프레임 2줄
+  beq :+
+  jsr nq_rows
   jmp @upd_done
 : lda ent_vis              ; 페이지 번호 입력 중: 머리줄 1~3열
   beq :+++
@@ -2135,7 +2133,7 @@ reset2:
   jsr reset_act
   jsr load_page
   ; 통신: ESP 준비 → 지난번 받은 페이지 읽기 → 받기
-  jsr rg_defaults
+  FAR rg_defaults
   lda #1                   ; 받는 동안 콜론이 번갈아 깜빡임
   sta ld_blink
   jsr enter_900            ; 켜면 대기화면부터(목업과 같음). 시각은 「--:--」
@@ -2152,7 +2150,7 @@ reset2:
   FAR idle_redraw
 : jmp forever
 
-.segment "MODP"
+.segment "RODATA"           ; (12/25: MODP 자리가 모자라 코어로. 510 묻기 창도 씀)
 ; 500 테두리 타일: TL T TR L R BL B BR (각 8줄, 선은 1열/6열·1줄/6줄)
 box_tiles:
   .byte $00,$7F,$40,$40,$40,$40,$40,$40

@@ -95,6 +95,10 @@ set_color:
 
 ; 한 열(위·아래 타일) 쓰기: gp, gq → (tcol, trow), tcol += 1
 put_col:
+  bit vc_cap               ; 값 칸 모드: CHR 대신 vcbuf 에(화면을 끄지 않고 NMI 가 올림)
+  bpl :+
+  jmp vc_col
+:
   lda gp
   sta src
   lda gp+1
@@ -391,3 +395,154 @@ put_ascii:                 ; asct = 그 페이지의 ASCII 표(아래 95, 위 95
   sta gq+1
   jmp put_col
 
+
+; ---------------------------------------------------------------------
+; 값 칸(12/25): 페이지를 다시 그리지 않고 값만 바꾸기
+;   vc_rsv(MODX)가 칸마다 전용 타일을 깔아 두고, 값은 put_col 대신 vc_col 이 vcbuf(2비트)에 그림.
+;   vc_end 가 kq_* 로 NMI 에 맡김(한 프레임 3열). 색은 확장 속성($5000)에 바로 씀
+.segment "ZEROPAGE"
+vcp:      .res 2
+nqp:      .res 2           ; NMI 전용
+.segment "WRAM"
+vcbuf:    .res 23*32
+nq_buf:   .res 5*36        ; 줄마다 [주소 위, 주소 아래, 타일 17, 확장 속성 17]
+.segment "BSS"
+vc_cap:   .res 1           ; $80 = 값 칸 모드
+vc_t:     .res 1
+vc_e:     .res 1
+vc_e2:    .res 1
+vc_b:     .res 1
+vc_base:  .res 2           ; 칸 첫 타일
+vc_c0:    .res 1
+vc_n:     .res 1
+kq_src:   .res 2
+nq_n:     .res 1           ; 남은 네임테이블 줄
+nq_i:     .res 1
+sv_due:   .res 1
+.segment "CODE"
+vc_col:
+  lda tcol
+  sec
+  sbc vc_c0
+  cmp vc_n
+  bcc :+
+  inc tcol                 ; 칸 밖
+  rts
+: sta vc_t
+  asl                      ; 타일 = vc_base + 2*열 → 확장 속성 값(위·아래 타일이 뱅크 경계를 넘을 수 있어 따로)
+  clc
+  adc vc_base
+  sta vc_b
+  lda vc_base+1
+  adc #0
+  clc
+  adc #4
+  ora tpal
+  sta vc_e
+  inc vc_b
+  bne :+
+  clc
+  adc #1
+: sta vc_e2
+  lda vc_t                 ; vcbuf + 32*열
+  lsr
+  lsr
+  lsr
+  sta vcp+1
+  lda vc_t
+  asl
+  asl
+  asl
+  asl
+  asl
+  clc
+  adc #<vcbuf
+  sta vcp
+  lda vcp+1
+  adc #>vcbuf
+  sta vcp+1
+  ldy #0
+@t:
+  lda (gp),y               ; 위 8줄 → 0~7(판0)·8~15(판1)
+  sty vc_t
+  jsr @pl
+  ldy vc_t
+  lda (gq),y               ; 아래 8줄 → 16~
+  pha
+  tya
+  ora #16
+  tay
+  pla
+  jsr @pl
+  ldy vc_t
+  iny
+  cpy #8
+  bne @t
+  ; 확장 속성: (tcol, trow), (tcol, trow+1)
+  lda trow
+  lsr
+  lsr
+  lsr
+  ora #>EXT
+  sta vcp+1
+  lda trow
+  asl
+  asl
+  asl
+  asl
+  asl
+  ora tcol
+  sta vcp
+  ldy #0
+  lda vc_e
+  sta (vcp),y
+  ldy #32
+  lda vc_e2
+  sta (vcp),y
+@x:
+  inc tcol
+  rts
+@pl:                       ; A = 1비트 줄, Y = 자리 → 판0 (vcp),y / 판1 (vcp),y+8 (색 tk)
+  sta vc_b
+  lda tk
+  lsr
+  bcc :+
+  lda vc_b
+  sta (vcp),y
+: lda tk
+  and #2
+  beq :+
+  tya
+  clc
+  adc #8
+  tay
+  lda vc_b
+  sta (vcp),y
+: rts
+
+; NMI: nq_buf 의 줄을 한 프레임 한 줄 — 네임테이블 17 + 확장 속성 17 (같은 프레임이라 어긋나지 않음)
+nq_rows:
+  ldx nq_i
+  lda nq_buf,x
+  sta PPUADDR
+  and #$03
+  ora #>EXT
+  sta nqp+1
+  lda nq_buf+1,x
+  sta PPUADDR
+  sta nqp
+  ldy #0
+: lda nq_buf+2,x
+  sta PPUDATA
+  lda nq_buf+19,x
+  sta (nqp),y
+  inx
+  iny
+  cpy #17
+  bne :-
+  lda nq_i
+  clc
+  adc #36
+  sta nq_i
+  dec nq_n
+  rts

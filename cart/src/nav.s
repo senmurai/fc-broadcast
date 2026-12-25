@@ -289,13 +289,16 @@ bm_step:
   sta bm_lo,x
   lda bm_list_hi,y
   sta bm_hi,x
-  FAR rg_save
-  jmp load_page
+  lda #120                 ; 2초 뒤 저장
+  sta sv_due
+  stx pcnt                 ; 그 줄 값 칸만
+  jsr vc_begin
+  jsr bm_val
+  jmp vc_end
 
 ; load_page 안: 값 4줄(6·8·10·12행, 30열 끝에 맞춤, 하늘색) 「P681」 / 「-」
 bm_overlay:
-  lda #5
-  jsr set_color
+  jsr vc_reset
   lda #0
   sta pcnt
 @row:
@@ -304,6 +307,23 @@ bm_overlay:
   clc
   adc #6
   sta trow
+  lda #26                  ; 값 칸 26~29열
+  sta tcol
+  lda #4
+  jsr vc_rsv
+  jsr vc_begin
+  jsr bm_val
+  jsr vc_end_now
+  inc pcnt
+  lda pcnt
+  cmp #4
+  bne @row
+  rts
+
+; 840 값 칸 pcnt: 「P681」 / 「-」 (하늘, 30열 끝)
+bm_val:
+  lda #5
+  jsr set_color
   ldy pcnt
   ldx #0
   lda bm_lo,y
@@ -352,9 +372,4 @@ bm_overlay:
 @end:
   jsr tb_end
   lda #30
-  jsr put_tbuf_right
-  inc pcnt
-  lda pcnt
-  cmp #4
-  bne @row
-  rts
+  jmp put_tbuf_right

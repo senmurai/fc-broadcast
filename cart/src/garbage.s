@@ -275,6 +275,7 @@ gl_label:
   jmp tb_end
 
 ge_overlay:
+  FAR vc_reset
   jsr weekday
   sta gb_wd
   lda #14
@@ -324,44 +325,14 @@ ge_overlay:
   jsr tb_num
   jsr tb_end
   jsr put_tbuf
-  ; 오른쪽: 종류 이름(하늘)
-  lda #5
-  jsr set_color
-  lda gl_wd
-  asl
-  ora gb_n
-  tax
-  jsr gb_eff
-  sty ge_one
-  tay
-  lda gbl_lo,y
-  ldx gbl_hi,y
-  sta gb_p
-  stx gb_p+1
-  jsr ph_cols
-  sta tmp
-  sta ge_dd                ; (put_phrase 가 tmp 를 씀)
-  lda #30
-  sec
-  sbc tmp
+  ; 오른쪽: 종류 이름 + この日だけ 「1回」 = 값 칸(18~29열), 줄 번호 = 칸 번호
+  lda #18
   sta tcol
-  lda gb_p
-  ldx gb_p+1
-  jsr put_phrase
-  lda ge_one               ; この日だけ: 종류 앞에 노란 「1回」
-  beq :+
-  lda #6
-  jsr set_color
-  lda #30
-  sec
-  sbc ge_dd
-  sec
-  sbc #3                   ; 바로 앞(값 줄 ◀ 와 겹치지 않게)
-  sta tcol
-  lda #<gbo_once
-  ldx #>gbo_once
-  jsr put_phrase
-:
+  lda #12
+  FAR vc_rsv
+  FAR vc_begin
+  jsr ge_val
+  FAR vc_end_now
   inc pbase
   lda pbase
   cmp nlinks
@@ -472,8 +443,9 @@ ge_input:
   lda #GB_NT-1
   sta gb,x
 @sv:
-  FAR rg_save
-  jmp load_page
+  lda #120                 ; 2초 뒤 저장
+  sta sv_due
+  jmp ge_upd
 @b:
   lda padnew
   and #BTN_B
@@ -871,3 +843,58 @@ ge_nt:
   rts
 
 ge_zero: .byte 0,0,0,0,0,0,0,0
+
+; 510 값 칸 내용: gl_wd(요일)·gb_n(칸) 의 종류 이름(하늘, 30열 끝) + この日だけ 면 바로 앞 「1回」(노랑)
+ge_val:
+  lda #5
+  jsr set_color
+  lda gl_wd
+  asl
+  ora gb_n
+  tax
+  jsr gb_eff
+  sty ge_one
+  tay
+  lda gbl_lo,y
+  ldx gbl_hi,y
+  sta gb_p
+  stx gb_p+1
+  jsr ph_cols
+  sta tmp
+  sta ge_dd                ; (put_phrase 가 tmp 를 씀)
+  lda #30
+  sec
+  sbc tmp
+  sta tcol
+  lda gb_p
+  ldx gb_p+1
+  jsr put_phrase
+  lda ge_one               ; この日だけ: 종류 앞에 노란 「1回」
+  beq :+
+  lda #6
+  jsr set_color
+  lda #30
+  sec
+  sbc ge_dd
+  sec
+  sbc #3                   ; 바로 앞(값 줄 ◀ 와 겹치지 않게)
+  sta tcol
+  lda #<gbo_once
+  ldx #>gbo_once
+  jsr put_phrase
+:
+  rts
+
+; ←→ 뒤: 커서 줄의 값 칸만 다시 그림(화면 그대로)
+ge_upd:
+  jsr ge_cur_x
+  lda ttmp2
+  sta gl_wd
+  lda gl_idx
+  sec
+  sbc gl_top
+  tax
+  FAR vc_begin
+  jsr ge_val
+  FAR vc_end
+  rts

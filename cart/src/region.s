@@ -38,6 +38,7 @@ pow10_1:  .byte >100000, >10000, >1000, >100, >10
 pow10_2:  .byte ^100000, ^10000, ^1000, ^100, ^10
 
 ; ---------------------------------------------------------------------
+.segment "MODN"            ; (12/25 코어 자리: FAR rg_defaults)
 ; 처음 값(리셋에서): 東京地方
 rg_defaults:
   lda #<130010
@@ -79,6 +80,7 @@ rg_defaults:
   bpl :-
   jmp rg_make_name
 
+.segment "CODE"
 ; rg_code → rg_name "rt/ja/w" + 6자리 + ".rt"
 rg_make_name:
   ldx #0
@@ -612,9 +614,22 @@ rg_on_800:
   cmp ssid_len
   bne :-
 @idle:
-  ; 대기까지 시간 (16행): 「2分」 / 「OFF」
+  ; 대기까지 시간 (16행): 값 칸 26~29열
+  FAR vc_reset
+  lda #26
+  sta tcol
   lda #16
   sta trow
+  lda #4
+  FAR vc_rsv
+  FAR vc_begin
+  jsr rg_idle_val
+  FAR vc_end_now
+  jmp rg_800b
+; 「2分」 / 「OFF」 (하늘, 30열 끝)
+rg_idle_val:
+  lda #5
+  jsr set_color
   ldx #0
   ldy idle_i
   lda idle_mins,y
@@ -632,7 +647,10 @@ rg_on_800:
   jsr tb_put
 : jsr tb_end
   lda #30
-  jsr put_tbuf_right
+  jmp put_tbuf_right
+rg_800b:
+  lda #5
+  jsr set_color
   lda rg_ok
   bne :+
   rts

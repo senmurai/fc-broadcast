@@ -44,6 +44,8 @@ oy_pact:  .res 1
 oy_was900:.res 1
 oy_pmus:  .res 1
 al_hit:   .res 1           ; 이번 분에 알람·おやすみ 가 울림 → 時報 건너뜀
+alm_bb:   .res 2           ; 750 큰 시각 첫 타일(꺼짐 파랑)
+alm_bc:   .res 2           ; (켜짐 하늘)
 snd_t:    .res 1
 sv_h:     .res 1
 sv_m:     .res 1
@@ -192,7 +194,7 @@ al_minute:
   jsr snd_start
 : rts
 
-.segment "CODE"
+.segment "MODX"            ; (12/25 코어 자리: 울리기·끄기도 MODX, main 은 FAR al_check)
 ; main 루프: 울리기
 al_check:
   lda oy_close             ; おやすみ 화면 5분 → 900
@@ -345,12 +347,42 @@ alm_lr:
   pla
 : sta al_m
 @save:
-  FAR rg_save
-  jmp load_page
+  lda #120                 ; 2초 뒤 저장
+  sta sv_due
+  ; 바뀐 칸만 (0 말풍선, 1 ON/OFF, 2 시각, 3 時報, 4 音, 5 おやすみ)
+  lda sel
+  cmp #2
+  bne :+
+  ldx #3
+  jmp alm_cell
+: cmp #3
+  bne :+
+  ldx #4
+  jmp alm_cell
+: pha
+  jsr alm_bigupd           ; ON/OFF·시각: 큰 시각(색·숫자)
+  ldx #0
+  jsr alm_cell             ; 말풍선
+  pla
+  tax
+  inx                      ; sel 0 → 칸 1, sel 1 → 칸 2
+  jmp alm_cell
+
+; 칸 X 다시 그리기 (화면 그대로)
+alm_cell:
+  txa
+  pha
+  jsr vc_begin
+  pla
+  jsr alm_val
+  jmp vc_end
 
 ; ---------------------------------------------------------------------
 ; 큰 시각(목업 bigText = 900 과 같은 테두리)을 지금 페이지에: hh:mm = al_h, al_m, 위치 (11, 6)
 alm_big:
+  jsr alm_clk
+  jmp alm_big2
+alm_clk:
   ; build_clock 은 hour·min·secs 를 쓰므로 잠깐 바꿔 씀(콜론은 늘 보임)
   lda hour
   sta sv_h
@@ -371,43 +403,24 @@ alm_big:
   sta min
   lda sv_s
   sta secs
-  ; 색: 켜짐 하늘, 꺼짐 파랑
-  lda al_on
-  beq :+
-  lda #5
-  bne :++
-: lda #1
-: jsr set_color
-  ; 큰 시계 타일을 dyn 자리에 올림
+  rts
+alm_big2:
+  ; 큰 시계 타일을 두 벌(꺼짐 파랑 alm_bb, 켜짐 하늘 alm_bc) 올림 — ON/OFF 는 네임테이블만 바꾸면 됨
+  lda #1
+  jsr set_color
   lda dyn
-  sta pp
+  sta alm_bb
   lda dyn+1
-  sta pp+1                 ; pp = 첫 타일 번호
-  lda #<big_tiles
-  sta gp
-  lda #>big_tiles
-  sta gp+1
-  ldx #BIG_N
-: txa
-  pha
-  lda gp
-  sta src
-  lda gp+1
-  sta src+1
-  jsr up_tile
-  inc dyn
-  bne :+
-  inc dyn+1
-: clc
-  lda gp
-  adc #8
-  sta gp
-  bcc :+
-  inc gp+1
-: pla
-  tax
-  dex
-  bne :---
+  sta alm_bb+1
+  jsr @up
+  lda #5
+  jsr set_color
+  lda dyn
+  sta alm_bc
+  lda dyn+1
+  sta alm_bc+1
+  jsr @up
+  jsr alm_bsel             ; pp = 지금 색의 첫 타일, 색
   ; 네임테이블·확장 속성 (5줄 × 17)
   lda #5
   sta trow
@@ -443,6 +456,50 @@ alm_big:
   cpx #85
   bne @r
   rts
+@up:
+  lda #<big_tiles
+  sta gp
+  lda #>big_tiles
+  sta gp+1
+  ldx #BIG_N
+: txa
+  pha
+  lda gp
+  sta src
+  lda gp+1
+  sta src+1
+  jsr up_tile
+  inc dyn
+  bne :+
+  inc dyn+1
+: clc
+  lda gp
+  adc #8
+  sta gp
+  bcc :+
+  inc gp+1
+: pla
+  tax
+  dex
+  bne :---
+  rts
+
+; 지금 색: 켜짐 하늘(alm_bc), 꺼짐 파랑(alm_bb) → pp, set_color
+alm_bsel:
+  lda al_on
+  beq :+
+  lda alm_bc
+  sta pp
+  lda alm_bc+1
+  sta pp+1
+  lda #5
+  jmp set_color
+: lda alm_bb
+  sta pp
+  lda alm_bb+1
+  sta pp+1
+  lda #1
+  jmp set_color
 
 ; nt_put 과 같지만 타일 번호 = tmp2 (16비트)
 nt_put_t:
@@ -482,25 +539,69 @@ tb_onoff:
 ; 750 그리기 (load_page 안, 750 ROM 뱅크가 $8000)
 alm_overlay:
   jsr alm_big
-  ; 말풍선 줄 (노랑)
+  jsr vc_reset
+  ldx #0
+@s:
+  lda alm_sc0,x            ; 칸 깔기
+  sta tcol
+  lda alm_srow,x
+  sta trow
+  txa
+  pha
+  lda alm_sn,x
+  jsr vc_rsv
+  jsr vc_begin
+  pla
+  pha
+  jsr alm_val
+  jsr vc_end_now
+  pla
+  tax
+  inx
+  cpx #6
+  bne @s
+  rts
+; 칸: 0 말풍선, 1 アラーム, 2 時刻, 3 時報, 4 音, 5 おやすみ
+alm_sc0:  .byte 9, 27, 25, 27, 12, 25
+alm_srow: .byte 11, 14, 16, 18, 20, 24
+alm_sn:   .byte 22, 3, 5, 3, 18, 5
+
+; 칸 A 의 내용 (vc_begin 뒤, tcol·trow 는 칸 자리)
+alm_val:
+  cmp #0
+  beq @bub
+  cmp #2
+  bne :+
+  jmp @tm
+: cmp #3
+  bne :+
+  jmp @jh
+: cmp #4
+  bne :+
+  jmp @snd
+: cmp #5
+  bne :+
+  jmp @oya
+: ; 1: アラーム ON/OFF (하늘)
+  lda #5
+  jsr set_color
+  lda al_on
+  jsr tb_onoff
+  lda #30
+  jmp put_tbuf_right
+@bub:                      ; 말풍선 (노랑)
   lda #6
   jsr set_color
-  lda #9
-  sta tcol
-  lda #11
-  sta trow
   lda act
   bne :+
   lda #<ph750_0
   ldx #>ph750_0
-  jsr put_phrase
-  jmp @vals
+  jmp put_phrase
 : lda al_on
   bne :+
   lda #<ph750_1
   ldx #>ph750_1
-  jsr put_phrase
-  jmp @vals
+  jmp put_phrase
 : ldx #0
   lda al_h
   clc
@@ -511,8 +612,7 @@ alm_overlay:
   jsr put_tbuf
   lda #<ph750_2            ; 「時に起こすね！」
   ldx #>ph750_2
-  jsr put_phrase
-  jmp @vals
+  jmp put_phrase
 : lda #G_JI
   jsr tb_put
   lda al_m
@@ -522,37 +622,10 @@ alm_overlay:
   jsr put_tbuf
   lda #<ph750_3            ; 「分に起こすね！」
   ldx #>ph750_3
-  jsr put_phrase
-@vals:
-  ; 오른쪽 값 (하늘)
+  jmp put_phrase
+@tm:
   lda #5
   jsr set_color
-  lda #24                  ; おやすみ: 시각 / OFF
-  sta trow
-  lda oy_on
-  beq :+
-  ldx #0
-  lda oy_h
-  sec
-  jsr tb_num
-  lda #G_COLON
-  jsr tb_put
-  lda oy_m
-  sec
-  jsr tb_num
-  jsr tb_end
-  jmp :++
-: jsr tb_onoff
-: lda #30
-  jsr put_tbuf_right
-  lda #14
-  sta trow
-  lda al_on
-  jsr tb_onoff
-  lda #30
-  jsr put_tbuf_right
-  lda #16
-  sta trow
   ldx #0
   lda al_h
   sec
@@ -564,16 +637,17 @@ alm_overlay:
   jsr tb_num
   jsr tb_end
   lda #30
-  jsr put_tbuf_right
-  lda #18
-  sta trow
+  jmp put_tbuf_right
+@jh:
+  lda #5
+  jsr set_color
   lda al_jiho
   jsr tb_onoff
   lda #30
-  jsr put_tbuf_right
-  ; 音: 「チャイム」 / 곡 이름 (오른쪽 맞춤)
-  lda #20
-  sta trow
+  jmp put_tbuf_right
+@snd:                      ; 「チャイム」 / 곡 이름 (오른쪽 맞춤)
+  lda #5
+  jsr set_color
   lda al_snd
   bne :+
   lda #30
@@ -590,6 +664,83 @@ alm_overlay:
   lda #<ph750_5
   ldx #>ph750_5
   jmp put_phrase
+@oya:                      ; おやすみ: 시각 / OFF
+  lda #5
+  jsr set_color
+  lda oy_on
+  beq :+
+  ldx #0
+  lda oy_h
+  sec
+  jsr tb_num
+  lda #G_COLON
+  jsr tb_put
+  lda oy_m
+  sec
+  jsr tb_num
+  jsr tb_end
+  jmp :++
+: jsr tb_onoff
+: lda #30
+  jmp put_tbuf_right
+
+; ←→ 뒤 큰 시각: 숫자(네임테이블 → NMI nq)·색(확장 속성 → 바로)
+alm_bigupd:
+  jsr alm_clk              ; clkbuf
+  jsr alm_bsel             ; pp = 타일 벌, tpal = 색
+  ldx #0                   ; clkbuf 위치
+  ldy #0                   ; nq_buf 위치 (줄마다 [주소 위, 아래, 타일 17, 확장 속성 17])
+  lda #5
+  sta trow
+@r:
+  lda trow                 ; $2000 + trow*32 + 11
+  lsr
+  lsr
+  lsr
+  ora #$20
+  sta nq_buf,y
+  lda trow
+  asl
+  asl
+  asl
+  asl
+  asl
+  ora #11
+  sta nq_buf+1,y
+  iny
+  iny
+  lda #17
+  sta pcnt
+@c:
+  lda clkbuf,x
+  sec
+  sbc #T_BIG
+  clc
+  adc pp
+  sta nq_buf,y
+  lda pp+1
+  adc #0
+  clc
+  adc #4
+  ora tpal
+  sta nq_buf+17,y
+  iny
+  inx
+  dec pcnt
+  bne @c
+  tya
+  clc
+  adc #17
+  tay
+  inc trow
+  lda trow
+  cmp #10
+  bne @r
+  lda #0
+  sta nq_i
+  lda #5
+  sta nq_n
+  rts
 
 ; 759 그리기: 「7時30分です！」 (노랑)
 ring_overlay:

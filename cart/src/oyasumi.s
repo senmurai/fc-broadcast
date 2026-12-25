@@ -126,8 +126,22 @@ oy_lr:
   pla
 : sta oy_m
 @save:
-  FAR rg_save
-  jmp load_page
+  lda #120                 ; 2초 뒤 저장
+  sta sv_due
+  lda sel                  ; 말풍선 + 바뀐 줄만 (sel 0 → 칸 1, sel 1 → 칸 2)
+  pha
+  ldx #0
+  jsr oy_cell
+  pla
+  tax
+  inx
+oy_cell:
+  txa
+  pha
+  jsr vc_begin
+  pla
+  jsr oy_val
+  jmp vc_end
 
 oy_a:
   lda sel
@@ -173,52 +187,29 @@ oy_hhmm:
   jsr tb_num
   jmp tb_end
 
-; 751 그리기 (load_page 안, 751 ROM 뱅크가 $8000)
+; 751 그리기 (load_page 안, 751 ROM 뱅크가 $8000): 칸 0 말풍선, 1 ON/OFF, 2 시각 + 알람 주의
 oye_overlay:
-  ; 말풍선 (노랑): 「23時に声をかけるね」 / 「23時半に声をかけるね」 / 「おやすみ通知はオフだよ」
-  lda #6
-  jsr set_color
-  lda #9
+  jsr vc_reset
+  ldx #0
+@s:
+  lda oy_sc0,x
   sta tcol
-  lda #13
+  lda oy_srow,x
   sta trow
-  lda oy_on
-  bne :+
-  lda #<ph751_2
-  ldx #>ph751_2
-  jsr put_phrase
-  jmp @vals
-: ldx #0
-  lda oy_h
-  clc
-  jsr tb_num
-  lda oy_m
-  bne :+
-  jsr tb_end
-  jsr put_tbuf
-  lda #<ph751_0
-  ldx #>ph751_0
-  jsr put_phrase
-  jmp @vals
-: jsr tb_end              ; 30분: 「23時半に声をかけるね」
-  jsr put_tbuf
-  lda #<ph751_1
-  ldx #>ph751_1
-  jsr put_phrase
-@vals:
-  lda #5                   ; 오른쪽 값 (하늘)
-  jsr set_color
-  lda #16
-  sta trow
-  lda oy_on
-  jsr oy_onoff
-  lda #30
-  jsr put_tbuf_right
-  lda #18
-  sta trow
-  jsr oy_hhmm
-  lda #30
-  jsr put_tbuf_right
+  txa
+  pha
+  lda oy_sn,x
+  jsr vc_rsv
+  jsr vc_begin
+  pla
+  pha
+  jsr oy_val
+  jsr vc_end_now
+  pla
+  tax
+  inx
+  cpx #3
+  bne @s
   ; 알람이 켜져 있으면 「※オフ中はアラームも鳴りません」 (빨강)
   lda al_on
   beq @x
@@ -233,6 +224,49 @@ oye_overlay:
   jmp put_phrase
 @x:
   rts
+oy_sc0:  .byte 9, 27, 25
+oy_srow: .byte 13, 16, 18
+oy_sn:   .byte 22, 3, 5
+
+; 칸 A 의 내용
+oy_val:
+  cmp #1
+  bne :+
+  lda #5                   ; ON/OFF (하늘)
+  jsr set_color
+  lda oy_on
+  jsr oy_onoff
+  lda #30
+  jmp put_tbuf_right
+: cmp #2
+  bne :+
+  lda #5
+  jsr set_color
+  jsr oy_hhmm
+  lda #30
+  jmp put_tbuf_right
+: ; 0: 말풍선 (노랑) 「23時に声をかけるね」 / 「23時半に声をかけるね」 / 「おやすみ通知はオフだよ」
+  lda #6
+  jsr set_color
+  lda oy_on
+  bne :+
+  lda #<ph751_2
+  ldx #>ph751_2
+  jmp put_phrase
+: ldx #0
+  lda oy_h
+  clc
+  jsr tb_num
+  jsr tb_end
+  jsr put_tbuf
+  lda oy_m
+  bne :+
+  lda #<ph751_0
+  ldx #>ph751_0
+  jmp put_phrase
+: lda #<ph751_1            ; 30분: 「時半に…」
+  ldx #>ph751_1
+  jmp put_phrase
 
 ; 758 그리기: 알람이 켜져 있으면 주의 2줄, 24행 안내
 oya_overlay:
