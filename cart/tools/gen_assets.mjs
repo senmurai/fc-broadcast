@@ -147,8 +147,8 @@ async function main() {
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
       let texts;
-      if (no === 750) { fill(11, 5, 18, 5); fill(9, 11, 23, 2); fill(22, 14, 8, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(12, 20, 18, 2); fill(22, 24, 8, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！', 'チャイム', ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
-      else if (no === 751) { fill(9, 13, 23, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(0, 24, 32, 2); texts = ['時に声をかけるね', '時半に声をかけるね', 'おやすみ通知はオフだよ', '※オフ中はアラームも鳴りません']; }
+      if (no === 750) { fill(11, 5, 18, 5); fill(9, 11, 22, 2); fill(22, 14, 8, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(12, 20, 18, 2); fill(22, 24, 8, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！', 'チャイム', ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
+      else if (no === 751) { fill(9, 13, 22, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(0, 24, 32, 2); texts = ['時に声をかけるね', '時半に声をかけるね', 'おやすみ通知はオフだよ', '※オフ中はアラームも鳴りません']; }
       else if (no === 758) { fill(9, 18, 22, 4); fill(0, 24, 32, 2); texts = ['※オフ中はアラームも', '　鳴らないよ', 'Aで閉じる　Bで30分後', 'ボタンで閉じる']; }   // 알람이 켜졌을 때만 주의 2줄, 24행 안내는 카트가
       else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); fill(0, 24, 32, 2); texts = ['分です！', 'Aで止める　Bで5分後', 'ボタンで止める']; }   // 24행 안내는 카트가(テスト 때는 5分後 없음)
       body = packPage(T, no, 0, no === 751 || no === 758 ? [1 << 7, 1 << 6, 1 << 5, 1 << 2, 1 << 4] : [1 << 7, 1 << 6, 1 << 5, 1 << 1, 1 << 4]);   // 751·758 은 빨간 주의 글
