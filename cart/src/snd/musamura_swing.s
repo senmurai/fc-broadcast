@@ -63,7 +63,7 @@ music_data_musamura_no_swing:
 @env13:
 	.byte $00,$ca,$c9,$c8,$c7,$c6,$c6,$c5,$c5,$c4,$c4,$c3,$02,$c2,$00,$0d
 @env14:
-	.byte $00,$cb,$cc,$cb,$ca,$ca,$c9,$02,$c8,$02,$c7,$00,$0a
+	.byte $00,$c9,$ca,$c9,$c8,$c8,$c7,$02,$c6,$02,$c5,$00,$0a
 @env15:
 	.byte $00,$c4,$02,$c3,$02,$c2,$00,$05
 

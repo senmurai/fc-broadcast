@@ -59,7 +59,7 @@ def inst(name, envs, exp=None, **kw):
     line(1, 'Instrument', Name=name, Expansion=exp, **kw)
     for t, vals, *loop in envs:
         line(2, 'Envelope', Type=t, Length=len(vals.split(',')), Loop=(loop[0] if loop else None), Values=vals)
-inst('Lead',  [('Volume', '11,12,11,10,10,9,9,9,8,8,8,7'), ('DutyCycle', '2'), ('Pitch', VIB, 16)])
+inst('Lead',  [('Volume', '9,10,9,8,8,7,7,7,6,6,6,5'), ('DutyCycle', '2'), ('Pitch', VIB, 16)])
 inst('Echo',  [('Volume', '4,4,4,3,3,3,2'), ('DutyCycle', '2'), ('Pitch', VIB, 16)])
 inst('Bass',  [('Volume', '15')])
 inst('Ride',  [('Volume', '6,5,5,4,4,3,3,3,2,2,2,1,1,1,0')])

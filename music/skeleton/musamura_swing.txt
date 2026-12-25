@@ -1,6 +1,6 @@
 Project TempoMode="FamiStudio" Name="Musamura no Swing" Author="Da.D" Expansions="VRC6"
 	Instrument Name="Lead"
-		Envelope Type="Volume" Length="12" Values="11,12,11,10,10,9,9,9,8,8,8,7"
+		Envelope Type="Volume" Length="12" Values="9,10,9,8,8,7,7,7,6,6,6,5"
 		Envelope Type="DutyCycle" Length="1" Values="2"
 		Envelope Type="Pitch" Length="26" Loop="16" Values="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,0,-1,-2,-2,-1"
 	Instrument Name="Echo"
