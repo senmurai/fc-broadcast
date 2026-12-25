@@ -118,11 +118,25 @@ idle_tick:
   jmp exit_900
 : rts
 @normal:
-  lda pidx                 ; 알람·おやすみ 화면은 버튼을 따로 받고, 대기화면으로 넘어가지 않음
+  lda pidx                 ; 알람·おやすみ·時報 화면, 글자 입력 중(키보드)은 대기화면으로 넘어가지 않음(목업과 같음)
   cmp #RING_IDX
   beq @x
   cmp #OYA_IDX
   beq @x
+  cmp #JH_IDX
+  beq @x
+  cmp #KB_IDX
+  beq @kb
+  cmp #KN_IDX
+  beq @kb
+  cmp #KN2_IDX
+  bne @kb2
+@kb:
+  lda padnew               ; 키보드: 버튼은 받되 시간은 세지 않음(SELECT 대기화면은 그대로)
+  and #BTN_SELECT
+  beq @x
+  jmp enter_900
+@kb2:
   lda padnew
   ora padnew2
   beq :+
@@ -1034,6 +1048,63 @@ cur_pop:
   bne @l
 @end:
   lda ttmp2
+  rts
+
+; 알람·時報 화면 줄: 「東京　曇り 7℃」(흰). tcol·trow 는 부르는 쪽이. → A = 지금 강수확률(없으면 255)
+wx_ring_line:
+  lda #7
+  jsr set_color
+  lda rg_ok
+  beq @wx
+  jsr rg_prep
+  jsr cur_short
+  lda nt
+  ldx nt+1
+  jsr put_str
+  jsr map_rom_cur
+  inc tcol                 ; 전각 한 칸 띄움
+  inc tcol
+@wx:
+  lda #7
+  jsr set_color
+  jsr find_today
+  cmp #$FF
+  beq @none
+  cmp wxbuf+18
+  bcs @none
+  sta tmp
+  asl
+  clc
+  adc tmp
+  asl
+  clc
+  adc #20
+  tax
+  lda wxbuf+2,x            ; 아이콘 → 날씨 글자
+  cmp #6
+  bcc :+
+  lda #0
+: asl
+  tax
+  lda cond_tab,x
+  sta tbuf
+  lda cond_tab+1,x
+  sta tbuf+1
+  lda #$FF
+  sta tbuf+2
+  lda tbuf
+  cmp #$FF
+  beq :+
+  jsr put_tbuf
+  inc tcol
+: ldx #0                   ; 지금 기온
+  lda wxbuf+16
+  jsr tb_temp
+  jsr tb_end
+  jsr put_tbuf
+  jmp cur_pop
+@none:
+  lda #255
   rts
 
 ; ---------------------------------------------------------------------

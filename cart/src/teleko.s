@@ -133,6 +133,8 @@ ch_overlay:
   jmp ch_show
 : cmp #RING_IDX
   beq @ring
+  cmp #JH_IDX
+  beq @ring
   cmp #OYA_IDX
   bne :+
 @ring:

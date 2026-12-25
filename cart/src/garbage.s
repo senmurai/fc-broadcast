@@ -25,6 +25,8 @@ ge_one:   .res 1
 ge_dd:    .res 1
 ge_ry:    .res 1
 ge_t0:    .res 2
+gr_j:     .res 1
+gr_n:     .res 1
 
 .segment "MODP"
 gb_cx:    .byte 23,2,9,16,2,9,16           ; 요일(0 = 日) → 칸 왼쪽 열 (목업 GB_WEEK)
@@ -901,3 +903,59 @@ ge_upd:
   FAR vc_end
   rts
 .segment "MODP"
+
+; 알람 화면(759) 줄: 「きょうは可燃・生ごみの日」(초록). tcol·trow 는 부르는 쪽이. 오늘 없으면 C = 0
+gb_ring_line:
+  jsr weekday
+  sta gb_wd
+  asl
+  tax
+  jsr gb_eff
+  bne @y
+  lda gb_wd
+  asl
+  ora #1
+  tax
+  jsr gb_eff
+  bne @y
+  clc
+  rts
+@y:
+  lda #4
+  jsr set_color
+  lda #<ph759_3            ; 「きょうは」
+  ldx #>ph759_3
+  jsr put_phrase
+  lda #0
+  sta gr_j
+  sta gr_n
+@j:
+  lda gb_wd
+  asl
+  ora gr_j
+  tax
+  jsr gb_eff
+  beq @n
+  pha
+  lda gr_n
+  beq :+
+  lda #<ph759_5            ; 「・」
+  ldx #>ph759_5
+  jsr put_phrase
+: pla
+  tay
+  lda gbs_lo,y
+  ldx gbs_hi,y
+  jsr put_phrase
+  inc gr_n
+@n:
+  inc gr_j
+  lda gr_j
+  cmp #2
+  bne @j
+  lda #<ph759_4            ; 「の日」
+  ldx #>ph759_4
+  jsr put_phrase
+  sec
+  rts
+

@@ -733,7 +733,7 @@ function bootPage(){
 function boardEntries(){const e=[{write:true,y:4}];st.board[st.lang].slice(0,8).forEach((m,i)=>e.push({m,y:7+i*2}));return e}
 function alarmPage(){const a=st.alarm,d=new Date(),els=[],R=reg(0),key=st.reg[st.lang][0],w=wx(key,0);
   const oy=a.mode==='oyasumi';
-  els.push({type:'rect',x:0,y:2,w:32,h:2,color:oy?'B':'R'},T(1,2,L(oy?J('おやすみ','잘 자'):a.mode==='jiho'?J('時報','시보'):J('アラーム','알람')),'W'),T(25,2,two(d.getHours())+':'+two(d.getMinutes()),'W'));
+  els.push({type:'rect',x:0,y:2,w:32,h:2,color:oy?'B':'R'},T(1,2,L(oy?J('おやすみ','잘 자'):a.mode==='jiho'?J('時報','시보'):J('アラーム','알람')),'W'),...header({page:0}).slice(3));   // 날짜·시각·전파는 다른 화면과 같은 자리(카트와 같게)
   els.push(T(1,17,L(J('テレ子','텔레코')),'Y'));
   const jh=a.mode==='jiho',bb=jh?103:a.mode==='oyasumi'?183:175;
   els.push({type:'pixels',x:60,y:40,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:bb,rows:['W'.repeat(190)]},{type:'pixels',x:60,y:40,rows:Array(bb-39).fill('W')},{type:'pixels',x:249,y:40,rows:Array(bb-39).fill('W')},
@@ -1039,6 +1039,7 @@ window.FC_EXPORT={
   board(){return{presets:PRESETS.ja,senders:CART_SENDERS_OLD,def:st.board.ja.map(m=>({from:m.from,text:m.text}))}},
   kana(){return{tab:KANA,marks:KMARK,fkeys:KANAF.map(f=>f.ja),max:KANA_MAX,presets:PRESETS.ja}},
   gb(){return{short:GBS.ja,long:GBT.ja,col:GBCL.ja,def:st.gb.ja}},
+  rasterJiho(lang){st.lang=lang;st.alarm={mode:'jiho'};const r=raster(alarmPage());st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   rasterOya(lang){st.lang=lang;st.alarm={mode:'oyasumi'};const sv=st.alarmSet.on;st.alarmSet.on=true;const r=raster(alarmPage());st.alarmSet.on=sv;st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   rasterAlarm(lang){st.lang=lang;st.alarm={mode:'alarm'};const r=raster(alarmPage());st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   luck(){return{signs:SIGNS.map(L),colors:LUCKC.map(([c,n])=>[c,L(n)]),items:LUCKI.map(L),msgs:LUCKM.map(L)}},

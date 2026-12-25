@@ -44,6 +44,8 @@ oy_pact:  .res 1
 oy_was900:.res 1
 oy_pmus:  .res 1
 al_hit:   .res 1           ; 이번 분에 알람·おやすみ 가 울림 → 時報 건너뜀
+jh_req:   .res 1           ; 時報 화면 띄우기
+jh_t:     .res 1           ; 時報 화면 남은 프레임
 alm_bb:   .res 2           ; 750 큰 시각 첫 타일(꺼짐 파랑)
 alm_bc:   .res 2           ; (켜짐 하늘)
 snd_t:    .res 1
@@ -192,8 +194,7 @@ al_minute:
   beq :+
   lda mode900
   beq :+
-  lda #2
-  jsr snd_start
+  inc jh_req               ; 時報 화면(757)을 6초 (목업과 같음)
 : rts
 
 .segment "MODX"            ; (12/25 코어 자리: 울리기·끄기도 MODX, main 은 FAR al_check)
@@ -225,7 +226,25 @@ al_check:
   sta oy_test
   FAR oy_fire
 @x:
-  rts
+  lda jh_req               ; 時報: 900 에 있을 때만
+  beq :+
+  lda #0
+  sta jh_req
+  lda mode900
+  beq :+
+  FAR jh_fire
+: lda mode900              ; 時報 화면 6초 뒤 900
+  bne :+
+  lda pidx
+  cmp #JH_IDX
+  bne :+
+  lda frames               ; 2프레임에 1씩
+  lsr
+  bcc :+
+  dec jh_t
+  bne :+
+  FAR jh_close
+: rts
 @al:
   lda #0
   sta al_req
@@ -766,6 +785,32 @@ ring_overlay:
   lda #<ph759_0
   ldx #>ph759_0
   jsr put_phrase
+  ; 오늘 쓰레기·날씨·우산 (목업 alarmPage 와 같은 순서, 12행부터)
+  lda #9
+  sta tcol
+  lda #12
+  sta trow
+  FAR gb_ring_line
+  bcc :+
+  inc trow
+  inc trow
+: lda #9
+  sta tcol
+  FAR wx_ring_line
+  cmp #50
+  bcc @nou
+  cmp #101
+  bcs @nou
+  inc trow
+  inc trow
+  lda #9
+  sta tcol
+  lda #5
+  jsr set_color
+  lda #<ph759_6            ; 「傘を忘れずにね」
+  ldx #>ph759_6
+  jsr put_phrase
+@nou:
   ; 안내(초록): 진짜 알람 「Aで止める　Bで5分後」 / テスト 「ボタンで止める」
   lda #4
   jsr set_color

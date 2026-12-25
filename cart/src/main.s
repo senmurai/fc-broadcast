@@ -523,7 +523,17 @@ load_page:
 :
   ; 날짜·시각·아이콘 자리 확장 속성 = 뱅크 3, 팔레트 0
   lda #3
-  ldx #18
+  ldx pidx                 ; 757 時報: 시각 칸도 빨강 띠(빨강·노랑·흰 팔레트)
+  cpx #JH_IDX
+  beq @redt
+  cpx #RING_IDX
+  bne :+
+@redt:
+  lda #2
+  jsr set_color
+  lda tpal
+  ora #3
+: ldx #18
 : sta EXT+64,x
   sta EXT+96,x
   inx
@@ -619,6 +629,10 @@ load_page:
   cmp #OYA_IDX
   bne :+
   FAR oya_overlay
+: lda pidx
+  cmp #JH_IDX
+  bne :+
+  FAR jh_overlay
 : lda pidx
   cmp #ST_IDX
   bne :+
@@ -1048,6 +1062,8 @@ handle_input:
   beq :+
   cmp #OYA_IDX
   beq :+
+  cmp #JH_IDX
+  beq :+
   jsr ent_input
   bcc :+
   rts
@@ -1085,6 +1101,11 @@ handle_input:
   cmp #OYA_IDX
   bne :+
   FAR oy_input
+  rts
+: lda pidx                 ; 時報 화면: 아무 버튼이나 → 900
+  cmp #JH_IDX
+  bne :+
+  FAR jh_input
   rts
 : lda pidx                 ; 821·823 지역 고르기는 따로
   cmp #RL_IDX

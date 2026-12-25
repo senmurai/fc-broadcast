@@ -304,3 +304,63 @@ oya_overlay:
 : lda #<ph758_3
   ldx #>ph758_3
   jmp put_phrase
+
+; ---------------------------------------------------------------------
+; 時報 화면(757): 900 에서 정각에 6초. 버튼이나 6초 뒤 900 으로 (목업 fireAlarm('jiho'))
+jh_fire:
+  jsr idle_leave
+  lda #JH_IDX
+  sta pidx
+  lda #0
+  sta sel
+  jsr reset_act
+  jsr load_page
+  lda #180                 ; 2프레임에 1씩 줄어 6초
+  sta jh_t
+  lda #2
+  jmp snd_start
+jh_input:
+  lda padnew
+  ora padnew2
+  bne jh_close
+  rts
+jh_close:
+  jsr snd_stop
+  jmp enter_900
+
+; 757 그리기: 「7時をお知らせします」(노랑), 날씨 줄, 화면 조정 그림 속 「07:00」(흰)
+jh_overlay:
+  lda #6
+  jsr set_color
+  lda #9
+  sta tcol
+  lda #6
+  sta trow
+  ldx #0
+  lda hour
+  clc
+  jsr tb_num
+  jsr tb_end
+  jsr put_tbuf
+  lda #<ph757_0
+  ldx #>ph757_0
+  jsr put_phrase
+  lda #9
+  sta tcol
+  sta trow
+  FAR wx_ring_line
+  lda #7
+  jsr set_color
+  lda #17
+  sta tcol
+  lda #16
+  sta trow
+  ldx #0
+  lda hour
+  sec
+  jsr tb_num
+  jsr tb_end
+  jsr put_tbuf
+  lda #<ph757_1
+  ldx #>ph757_1
+  jmp put_phrase
