@@ -21,7 +21,7 @@ forder:   .res 12
 ft_back:  .res 1
 
 .segment "CODE"
-.segment "MODP"
+.segment "MODY"
 star_col: .byte 6,3,4,6           ; 総合 노랑, 恋愛 분홍, 仕事 초록, 金運 노랑
 
 ; 16비트 xorshift → A

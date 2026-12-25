@@ -267,7 +267,8 @@ async function main() {
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
   const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
-  let nbank = Math.max(2, SB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const YB = banks[bi + 4];                         // 모듈 뱅크 2: MODY·MODZ (12/25, 코드가 늘어 추가)
+  let nbank = Math.max(2, YB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   for (const p of pages) {
@@ -511,6 +512,11 @@ async function main() {
     if (b === SB) {
       mem.push(`  MODS: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2};`, `  MODS2: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2 + 1};`);
       seg.push(`  MODS: load = MODS, type = ro;`, `  MODS2: load = MODS2, type = ro, optional = yes;`);
+      continue;
+    }
+    if (b === YB) {
+      mem.push(`  MODY: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${YB * 2};`, `  MODZ: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${YB * 2 + 1};`);
+      seg.push(`  MODY: load = MODY, type = ro, optional = yes;`, `  MODZ: load = MODZ, type = ro, optional = yes;`);
       continue;
     }
     if (b === AB) {

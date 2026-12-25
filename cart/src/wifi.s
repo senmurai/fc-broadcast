@@ -172,7 +172,7 @@ wifi_register:
 : jmp tx_send
 
 ; ---------------------------------------------------------------------
-.segment "MODX"
+.segment "MODY"
 kb_low:  .byte "1234567890qwertyuiopasdfghjkl-zxcvbnm_.@"
 kb_symc: .byte "!#$%&*+=?/()[]{}<>:;~^|'",$22,"`,          "
 
@@ -644,7 +644,7 @@ kb_connect:
   rts
 
 
-.segment "MODX"
+.segment "MODY"
 ; 810 ↑↓: 쪽(7개 + 「再検索」) 단위. 쪽을 넘을 때만 다시 그림(줄마다 그리면 깜빡여서)
 wn_ud:
   lda padnew
