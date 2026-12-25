@@ -2019,6 +2019,14 @@ reset2:
   sta FPGA_BANK
   lda #%00000011
   sta NT0_CTRL
+  ; $2800·$2C00 (세로로 넘친 줄)은 $2000·$2400 와 같게 — 900 작은 이동으로 위로 올라갈 때 맨 아래에 비침(12/25)
+  sta NT0_CTRL+2           ; NT2_CTRL = NT0 과 같음
+  lda #0
+  sta NT0_BANK+2           ; NT2_BANK
+  lda #1
+  sta NT0_BANK+3           ; NT3_BANK = 900 의 $2400 과 같음(CIRAM 2쪽)
+  lda #%00000111
+  sta NT0_CTRL+3           ; NT3_CTRL
 
   ; --- CHR-RAM 전부 0 (4K 뱅크 8개)
   lda #0

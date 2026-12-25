@@ -819,6 +819,7 @@ ge_box:
   sta sel
   rts
 
+.segment "CODE"            ; (12/25 MODP 자리: 작은 도우미는 코어로)
 ge_inc:
   inc dyn
   bne :+
@@ -843,6 +844,7 @@ ge_nt:
   rts
 
 ge_zero: .byte 0,0,0,0,0,0,0,0
+.segment "MODP"
 
 ; 510 값 칸 내용: gl_wd(요일)·gb_n(칸) 의 종류 이름(하늘, 30열 끝) + この日だけ 면 바로 앞 「1回」(노랑)
 ge_val:
@@ -898,3 +900,4 @@ ge_upd:
   jsr ge_val
   FAR vc_end
   rts
+.segment "MODP"
