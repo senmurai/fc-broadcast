@@ -78,7 +78,6 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
     <label><input type="checkbox" id="oSpecial"> 오늘을 기념일로(만월 미리보기)</label>
     <label><input type="checkbox" id="oEgg"> 680 테레코 등장(평소 1/6 확률)</label>
     <label><input type="checkbox" id="oShift" checked> 대기화면 번인 방지 이동</label>
-    <button id="bootBtn" type="button">전원 켜기(부팅)</button>
     <button id="alarmBtn" type="button">알람 시험</button>
     <button id="jihoBtn" type="button">시보 시험</button>
   </div>
@@ -230,7 +229,7 @@ const SYS={station:J('FC文字放送','FC문자방송'),wk:J('日月火水木金
   miss:J('ページがありません','페이지가 없습니다'),hint:J('↑↓←→で選び　Aで決定','방향키로 고르고 A로 결정'),lhint:J('↑↓で選び　Aで決定','↑↓로 고르고 A로 결정'),
   recv:J('受信しました','수신했습니다'),flash:J('速報','속보'),idle:J('ボタンを押すとメニュー','버튼을 누르면 메뉴'),
   kbTitle:J('Wi-Fi設定','Wi-Fi 설정'),pw:J('パスワード','비밀번호'),kbHint:J('A 入力　B 消す　START 接続','A 입력  B 지움  START 연결'),
-  conn:J('接続しました','연결했습니다'),off:J('未接続','미연결'),boot1:J('ファミコン文字放送','패미컴 문자방송'),boot2:J('受信中…','수신 중…'),boot3:J('受信完了','수신 완료'),
+  conn:J('接続しました','연결했습니다'),off:J('未接続','미연결'),
   sub:J('↑↓で次の画面','↑↓로 다음 화면'),now:J('いま','지금'),eve:J('夕方18時','저녁 6시'),night:J('夜21時','밤 9시'),tom:J('あす','내일'),today:J('きょう','오늘'),rainp:J('降水','강수'),
   week:J('週間予報','주간 예보')};
 
@@ -241,7 +240,6 @@ const rain=cloud.slice(0,10).concat(["..C....C....C...",".C....C....C....","....
 const sunc=["..Y.............","...Y.YY.........","....YYYY........","..YYYYYYWWWW....","...YYYWWWWWWW...","..YYYWWWWWWWWW..","....WWWWWWWWWWW.","...WWWWWWWWWWWWW","..WWWWWWWWWWWWWW","..WWWWWWWWWWWWW.","................","................","................","................","................","................"];
 const snow=cloud.slice(0,10).concat(["..W....W....W...","................","....W....W....W.","................","..W....W....W...","................"]);
 const ICON={sun,cloud,rain,sunc,snow};
-const tv=["..W.......W.............","...W.....W..............","....W...W...............",".....W.W................","WWWWWWWWWWWWWWWWWWWWWWWW","W......................W","W.BBBBBBBBBBBBBBBB..RR.W","W.BYYYYYYYYYYYYYYB.....W","W.B..............B..RR.W","W.BWWWWWWWWWW....B.....W","W.B..............B..GG.W","W.BWWWWWWWW......B.....W","W.B..............B..GG.W","W.BBBBBBBBBBBBBBBB.....W","W......................W","WWWWWWWWWWWWWWWWWWWWWWWW"];
 const BIG={0:["111","101","101","101","111"],1:["010","110","010","010","111"],2:["111","001","111","100","111"],3:["111","001","111","001","111"],4:["101","101","111","001","001"],
   5:["111","100","111","001","111"],6:["111","100","111","101","111"],7:["111","001","010","010","010"],8:["111","101","111","101","111"],9:["111","101","111","001","111"]};
 const T=(x,y,text,color)=>({type:'text',x,y,text,color});
@@ -721,15 +719,6 @@ function footer(p,els){
   else{const lst=getList(p);if(lst&&(!p.gated||st.act[p.page])){const m=lst[sel];tgt=m&&m.to||null}else tgt=p.link||null}
   if(tgt&&byNo(tgt)){const lb='A:'+tgt,g0=2+colsOf(pv),g1=30-colsOf(nx),w=colsOf(lb);if(g1-g0>=w)els.push(T(g0+((g1-g0-w)>>1),26,lb,'W'))}
 }
-function bootPage(){
-  const t=Math.min(1,(Date.now()-st.boot)/2600),els=[];
-  els.push({type:'pixels',x:116,y:48,rows:tv});
-  const t1=L(SYS.boot1);els.push(T(16-strCols(t1)/2|0,10,t1,'Y'),T(10,13,'FC TELETEXT','W'));
-  els.push({type:'rect',x:6,y:18,w:20,h:1,color:'K'},{type:'rect',x:6,y:18,w:Math.max(1,Math.round(20*t)),h:1,color:'G'});
-  els.push({type:'pixels',x:47,y:143,rows:[ 'W'.repeat(162) ]},{type:'pixels',x:47,y:152,rows:['W'.repeat(162)]});
-  const s=L(t<1?SYS.boot2:SYS.boot3);els.push(T(16-strCols(s)/2|0,21,s,t<1?'C':'G'));
-  return{page:0,title:'boot',elements:els,_boot:true};
-}
 function boardEntries(){const e=[{write:true,y:4}];st.board[st.lang].slice(0,8).forEach((m,i)=>e.push({m,y:7+i*2}));return e}
 function alarmPage(){const a=st.alarm,d=new Date(),els=[],R=reg(0),key=st.reg[st.lang][0],w=wx(key,0);
   const oy=a.mode==='oyasumi';
@@ -914,7 +903,6 @@ function systemElements(p){
     if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));
     footer(p,els);
   }
-  if(st.msg&&!p.clock){const my=p.keyboard?26:24;els.push({type:'rect',x:0,y:my,w:32,h:2,color:'K'},T(1,my,st.msg,'Y'))}
   return els;
 }
 function chime(mode){try{const ac=new(window.AudioContext||window.webkitAudioContext)(),seq=mode==='save'?[[1319,0,.06],[1760,.08,.1]]:mode==='jiho'?[[440,0,.12],[440,1,.12],[440,2,.12],[880,3,1.2]]:[[988,0,.1],[784,.15,.1],[988,.3,.1],[784,.45,.1],[1175,.7,.35]];
@@ -924,7 +912,7 @@ function fireAlarm(mode,test){st.boot=null;st.alarm={mode,test:!!test,t0:Date.no
   const sn=st.alarmSet.snd|0;if(mode==='oyasumi'){chime('jiho');rebuild();return}if(mode==='alarm'&&sn)playSong(sn-1,{from:'alarm'});else if(st.snd!==1||mode)chime(mode);rebuild();
   if(mode==='jiho')setTimeout(()=>{if(st.alarm&&st.alarm.mode==='jiho'){st.alarm=null;resumeSong();rebuild()}},6000)}
 function resumeSong(){const r=MUS.resume;MUS.resume=null;if(r&&!MUS.now&&r.off<renderSong(SONGS[r.i]).sec)playSong(r.i,{off:r.off})}
-let msgT=0;function say(t,ms=2500){st.msg=t;rebuild();clearTimeout(msgT);msgT=setTimeout(()=>{st.msg=null;rebuild()},ms)}
+function say(){}   // 24행 토스트 알림은 쓰지 않음(12/26 Da.D 결정, 카트에도 없음)
 function contentElements(p){if(p.subs)return p.subs[st.sub[p.page]|0]||[];if(p.bc)return bcElements(p);if(p.quake||p.quakeList)return quakeElements(p);return p.elements||[]}
 
 /* ===== 7. 줄바꿈 규칙 (조판기와 같은 규칙) ===== */
@@ -1114,7 +1102,7 @@ const $=id=>document.getElementById(id);
 const scr=$('scr'),ctx=scr.getContext('2d'),ov=$('ov'),octx=ov.getContext('2d');
 let C=null,SP=null,FB=null,lineMax=0;
 const opts=()=>({crop:$('oCrop').checked,par:$('oPar').checked,scale:+$('oScale').value,tile:$('oTile').checked,attr:$('oAttr').checked,safe:$('oSafe').checked,viol:$('oViol').checked,scan:$('oScan').checked});
-const view=()=>st.boot?bootPage():st.alarm?alarmPage():(byNo(st.cur)||pages[0]);
+const view=()=>st.alarm?alarmPage():(byNo(st.cur)||pages[0]);
 const cur=()=>byNo(st.cur)||pages[0];
 function rebuild(){const p=view();C=compile(p,st.mode);lineMax=0;refresh();overlay();stats();chrView();$('pgLabel').textContent=`P${cur().page} ${L(cur().title)}`;gallery()}
 function refresh(){st.shiftActive=!st.boot&&!!view().clock;SP=sprites(view(),C);const r=ppu(C,SP,st.tick);FB=r.out;lineMax=Math.max(lineMax,r.lineMax);paint()}
@@ -1314,7 +1302,7 @@ $('bankNext').onclick=()=>{st.bank++;chrView()};
 $('oShift').addEventListener('change',e=>{st.shiftOn=e.target.checked;refresh();stats()});
 $('alarmBtn').onclick=()=>fireAlarm('alarm');
 $('jihoBtn').onclick=()=>fireAlarm('jiho');
-$('bootBtn').onclick=()=>{st.boot=Date.now();st.last=Date.now();rebuild()};
+
 addEventListener('resize',()=>C&&overlay());
 
 /* 시간 흐름: 커서 깜빡임 · 자막 스크롤 · 부팅 · 대기 시계 */
@@ -1377,7 +1365,7 @@ document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{const k=b.datas
   a.href=URL.createObjectURL(blob);a.download=k==='all'?'pages.json':`p${cur().page}.${k}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
 let tt=0;function toast(s){const t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,1800)}
 
-$('oMode').value=st.mode;st.boot=Date.now();
+$('oMode').value=st.mode;st.cur=900;   // 켜면 바로 900(카트와 같게, 부팅 화면 없음 12/26)
 loadJson();rebuild();budget();requestAnimationFrame(loop);
 }
 </script>
