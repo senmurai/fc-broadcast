@@ -7,8 +7,8 @@ on:
   schedule:
     - cron: '*/10 * * * *'   # 지진
     - cron: '17 * * * *'     # 날씨 (매시 17분, UTC 기준이지만 매시라 상관없음)
-  push:                        # 교통 스크립트를 고치면 한 번 바로 돌려 봄
-    paths: ['scripts/traffic/**']
+  push:                        # 교통 스크립트·이 워크플로를 고치면 한 번 전부 돌려 봄
+    paths: ['scripts/traffic/**', '.github/workflows/realtime-ja.yml']
   workflow_dispatch:
     inputs:
       what:
@@ -36,13 +36,13 @@ jobs:
       - name: 지진 (気象庁防災情報XML)
         id: quake
         continue-on-error: true
-        if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both'
+        if: github.event.schedule == '*/10 * * * *' || inputs.what == 'quake' || inputs.what == 'both' || github.event_name == 'push'
         run: node scripts/realtime/quake_ja.mjs
 
       - name: 날씨 (気象庁 forecast / amedas)
         id: weather
         continue-on-error: true
-        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
+        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both' || github.event_name == 'push'
         run: node scripts/realtime/weather_ja.mjs
 
       - name: 교통 (ODPT 운행정보) — 떼어낼 때는 이 단계와 scripts/traffic/ 을 지움(docs/traffic.md)
@@ -54,7 +54,7 @@ jobs:
         run: node scripts/traffic/traffic_ja.mjs
 
       - name: 기념일 그림 (앞으로 7일)
-        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both'
+        if: github.event.schedule == '17 * * * *' || inputs.what == 'weather' || inputs.what == 'both' || github.event_name == 'push'
         run: node scripts/special/upcoming.mjs
 
       - name: 카트용 바이너리 (dist/rt/ja)
@@ -77,6 +77,7 @@ jobs:
           git add -A dist/realtime dist/special dist/rt state dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "realtime(ja): $(date -u +%Y-%m-%dT%H:%MZ)"
+          git stash -u -q || true   # 커밋하지 않는 나머지를 치워야 pull --rebase 가 됨
           for i in 1 2 3; do
             git pull --rebase -q && git push -q && exit 0
             sleep 5
