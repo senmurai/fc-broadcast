@@ -174,6 +174,8 @@ vm_tab:
   .byte ALM_IDX, 1, 190    ; 時刻
   .byte ALM_IDX, 2, 206    ; 時報
   .byte ALM_IDX, 3, 86     ; 音
+  .byte OYE_IDX, 0, 206    ; おやすみ通知
+  .byte OYE_IDX, 1, 190    ; お知らせ時刻
   .byte GE_IDX, $FF, 140   ; 510 収集日の設定(모든 줄)
   .byte BM_IDX, $FF, 198   ; 840 2Pブックマーク(모든 줄)
   .byte $FF

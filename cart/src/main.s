@@ -179,6 +179,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "kana.s"
 .segment "CODE"
+.include "oyasumi.s"
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -619,6 +621,14 @@ load_page:
   bne :+
   FAR ring_overlay
 : lda pidx
+  cmp #OYE_IDX
+  bne :+
+  FAR oye_overlay
+: lda pidx
+  cmp #OYA_IDX
+  bne :+
+  FAR oya_overlay
+: lda pidx
   cmp #ST_IDX
   bne :+
   FAR st_overlay
@@ -1045,6 +1055,8 @@ handle_input:
   beq @kb
   cmp #RING_IDX
   beq :+
+  cmp #OYA_IDX
+  beq :+
   jsr ent_input
   bcc :+
   rts
@@ -1078,6 +1090,11 @@ handle_input:
   cmp #RING_IDX
   bne :+
   jmp ring_input
+: lda pidx                 ; おやすみ 화면
+  cmp #OYA_IDX
+  bne :+
+  FAR oy_input
+  rts
 : lda pidx                 ; 821·823 지역 고르기는 따로
   cmp #RL_IDX
   beq :+
@@ -1185,6 +1202,11 @@ handle_input:
   bne :+
   FAR alm_lr
   rts
+: lda pidx                 ; 751 おやすみ通知
+  cmp #OYE_IDX
+  bne :+
+  FAR oy_lr
+  rts
 : lda pidx                 ; 840 2P 북마크
   cmp #BM_IDX
   bne :+
@@ -1284,7 +1306,14 @@ handle_input:
 @alm_v:
   cmp #1
   beq :+
+  cmp #5                   ; おやすみ → 751 (아래 링크로)
+  beq :+
   FAR alm_lr
+  rts
+: lda pidx                 ; 751 おやすみ通知: テスト 는 띄우기, ON/OFF 는 A 로도
+  cmp #OYE_IDX
+  bne :+
+  FAR oy_a
   rts
 : lda pidx                 ; 650 운세 메뉴: 고른 별자리로 값 만들기
   cmp #FM_IDX
@@ -1565,7 +1594,7 @@ tick_clock:
   inc frames
   lda frames
   cmp #60
-  bcc @done
+  jcc @done
   lda #0
   sta frames
   inc secs
@@ -1622,7 +1651,7 @@ tick_clock:
   lda upd
   ora #1
   sta upd
-  jsr al_minute            ; 알람·시보
+  FAR al_minute            ; 알람·おやすみ·시보
 @done:
   rts
 

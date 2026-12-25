@@ -59,6 +59,12 @@ rg_defaults:
   sta al_snd
   lda #7
   sta al_h
+  lda #1                   ; おやすみ通知 23:00 켜짐
+  sta oy_on
+  lda #23
+  sta oy_h
+  lda #0
+  sta oy_m
   FAR bm_defaults          ; 2P 북마크 ↑681 ↓100 ←682 →683
   FAR bd_defaults          ; 伝言板 기본 글
   ldx #13                  ; ごみ: 목업 기본값
@@ -247,12 +253,27 @@ rg_load_saved:
   ; 설정(구역 코드)
   lda #SET_FID
   jsr file_open
-  bcs :+
-  lda #49
+  jcs @fail                ; (전에는 :+ 가 아래 북마크 줄로 가던 것을 바로잡음)
+  lda #52
   jsr file_read
-  bcs :+
+  jcs @fail
   cmp #4
   jcc @ack
+  pha
+  cmp #52                  ; おやすみ通知(49~51바이트)
+  bcc :+
+  lda RXBUF+3+49
+  and #1
+  sta oy_on
+  lda RXBUF+3+50
+  cmp #24
+  bcs :+
+  sta oy_h
+  lda RXBUF+3+51
+  cmp #60
+  bcs :+
+  sta oy_m
+: pla
   pha
   cmp #49
   bcc :++
@@ -318,6 +339,7 @@ rg_load_saved:
   bpl @cp
 @ack:
   jsr rx_ack
+@fail:
 : jsr file_close
   jsr rg_make_name
   ; 지역 목록
@@ -1008,6 +1030,12 @@ rg_save:
   sta TXBUF+43,x
   dex
   bpl :-
-  ldx #51
+  lda oy_on
+  sta TXBUF+51
+  lda oy_h
+  sta TXBUF+52
+  lda oy_m
+  sta TXBUF+53
+  ldx #54
   jsr tx_send
   jmp file_close

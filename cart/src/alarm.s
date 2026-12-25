@@ -4,6 +4,7 @@
 ;   - 정한 시각이 되면 759 화면 + 차임 반복. A 끄기, B 5분 뒤 다시
 ;   - 時報: 켜 두면 900 待受画面에서 매시 정각에 「삐 삐 삐 삐-」
 ;   - 설정은 ESP 파일 22 (region.s 의 rg_save) 에 함께 저장
+;   - 751 おやすみ通知 / 758 おやすみ 화면 (oyasumi.s). 우선순위 アラーム > おやすみ > 時報
 ; =====================================================================
 
 G_N = 58
@@ -28,7 +29,21 @@ al_pact:  .res 1
 al_test:  .res 1
 al_pmus:  .res 1           ; 울리기 전에 곡이 나오고 있었음           ; 1 = 750 テスト(「5分後」 없음)
 al_was900:.res 1
-snd_mode: .res 1           ; 0 없음, 1 알람(반복), 2 시보(한 번)
+snd_mode: .res 1           ; 0 없음, 1 알람, 2 시보, 3 おやすみ (모두 한 번)
+oy_on:    .res 1           ; おやすみ通知
+oy_h:     .res 1
+oy_m:     .res 1
+oy_req:   .res 1           ; 1 = 띄워야 함(알람이 울리는 중이면 기다림)
+oy_snooze:.res 1           ; B 「30分後」 남은 분
+oy_tmo:   .res 1           ; 화면이 떠 있는 분(5 → 저절로 닫기)
+oy_close: .res 1
+oy_test:  .res 1
+oy_prev:  .res 1
+oy_psel:  .res 1
+oy_pact:  .res 1
+oy_was900:.res 1
+oy_pmus:  .res 1
+al_hit:   .res 1           ; 이번 분에 알람·おやすみ 가 울림 → 時報 건너뜀
 snd_t:    .res 1
 sv_h:     .res 1
 sv_m:     .res 1
@@ -38,6 +53,7 @@ sv_s:     .res 1
 ; [주기 아래, 주기 위(또는 SND_REST), 프레임] … [0,0,0] 끝
 snd_alarm: .byte 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,3, 112,0,6, 0,SND_REST,3, 142,0,6, 0,SND_REST,9, 94,0,21, 0,SND_REST,36, 0,0,0
 snd_jiho:  .byte 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 253,0,7, 0,SND_REST,53, 126,0,72, 0,0,0
+snd_oya:   .byte 142,0,14, 0,SND_REST,6, 169,0,14, 0,SND_REST,6, 213,0,48, 0,0,0   ; ソ ミ ド (부드럽게 한 번)
 
 ; ---------------------------------------------------------------------
 ; 소리
@@ -55,6 +71,11 @@ snd_start:                 ; A = 1 알람 / 2 시보
   bne :+
   lda #<snd_alarm
   ldx #>snd_alarm
+  bne :+++
+: cmp #3
+  bne :+
+  lda #<snd_oya
+  ldx #>snd_oya
   bne :++
 : lda #<snd_jiho
   ldx #>snd_jiho
@@ -108,24 +129,18 @@ snd_tick:
 : rts
 
 ; ---------------------------------------------------------------------
-; tick_clock 이 매분(초 = 0)
+; tick_clock 이 매분(초 = 0) — FAR (코어 자리가 모자라 MODX)
+.segment "MODX"
 al_minute:
-  ; 시보: 900 에서 정각
-  lda min
-  bne :+
-  lda al_jiho
-  beq :+
-  lda mode900
-  beq :+
-  lda #2
-  jsr snd_start
-: ; 5분 뒤 다시
+  lda #0
+  sta al_hit
+  ; アラーム: 5분 뒤 다시 / 정한 시각
   lda al_snooze
   beq :+
   dec al_snooze
   bne :+
   inc al_req
-  rts
+  inc al_hit
 : lda al_on
   beq :+
   lda hour
@@ -135,20 +150,89 @@ al_minute:
   cmp al_m
   bne :+
   inc al_req
+  inc al_hit
+: ; おやすみ: 30분 뒤 다시 / 정한 시각
+  lda oy_snooze
+  beq :+
+  dec oy_snooze
+  bne :+
+  inc oy_req
+  inc al_hit
+: lda oy_on
+  beq :+
+  lda hour
+  cmp oy_h
+  bne :+
+  lda min
+  cmp oy_m
+  bne :+
+  inc oy_req
+  inc al_hit
+: ; おやすみ 화면이 5분 떠 있으면 저절로 닫기
+  lda mode900
+  bne :+
+  lda pidx
+  cmp #OYA_IDX
+  bne :+
+  inc oy_tmo
+  lda oy_tmo
+  cmp #5
+  bcc :+
+  inc oy_close
+: ; 時報: 900 에서 정각, 이번 분에 다른 알림이 없을 때만
+  lda al_hit
+  bne :+
+  lda min
+  bne :+
+  lda al_jiho
+  beq :+
+  lda mode900
+  beq :+
+  lda #2
+  jsr snd_start
 : rts
 
+.segment "CODE"
 ; main 루프: 울리기
 al_check:
-  lda al_req
+  lda oy_close             ; おやすみ 화면 5분 → 900
+  beq :+
+  lda #0
+  sta oy_close
+  lda mode900              ; (900 에서는 pidx 가 남아 있으므로 함께 확인)
   bne :+
+  lda pidx
+  cmp #OYA_IDX
+  bne :+
+  FAR oy_timeout
   rts
-: lda #0
+: lda al_req
+  bne @al
+  lda oy_req               ; おやすみ: 알람이 울리는 중이면 끈 뒤에
+  beq @x
+  ldx mode900
+  bne @oy
+  lda pidx
+  cmp #RING_IDX
+  beq @x
+@oy:
+  lda #0
+  sta oy_req
+  sta oy_test
+  FAR oy_fire
+@x:
+  rts
+@al:
+  lda #0
   sta al_req
   sta al_test
 al_fire:
   lda pidx
+  ldx mode900              ; 900 이면 pidx 가 지난 화면 그대로라 「울리는 중」 아님
+  bne :+
   cmp #RING_IDX
   beq @snd                 ; 이미 울리는 중
+:
   sta al_prev
   lda mus_on               ; 울리기 전에 곡이 나오고 있었으면 끈 뒤 다시 틀기
   sta al_pmus
@@ -325,7 +409,7 @@ alm_big:
   dex
   bne :---
   ; 네임테이블·확장 속성 (5줄 × 17)
-  lda #6
+  lda #5
   sta trow
   ldx #0
 @r:
@@ -403,7 +487,7 @@ alm_overlay:
   jsr set_color
   lda #9
   sta tcol
-  lda #12
+  lda #11
   sta trow
   lda act
   bne :+
@@ -443,13 +527,31 @@ alm_overlay:
   ; 오른쪽 값 (하늘)
   lda #5
   jsr set_color
-  lda #15
+  lda #24                  ; おやすみ: 시각 / OFF
+  sta trow
+  lda oy_on
+  beq :+
+  ldx #0
+  lda oy_h
+  sec
+  jsr tb_num
+  lda #G_COLON
+  jsr tb_put
+  lda oy_m
+  sec
+  jsr tb_num
+  jsr tb_end
+  jmp :++
+: jsr tb_onoff
+: lda #30
+  jsr put_tbuf_right
+  lda #14
   sta trow
   lda al_on
   jsr tb_onoff
   lda #30
   jsr put_tbuf_right
-  lda #17
+  lda #16
   sta trow
   ldx #0
   lda al_h
@@ -463,14 +565,14 @@ alm_overlay:
   jsr tb_end
   lda #30
   jsr put_tbuf_right
-  lda #19
+  lda #18
   sta trow
   lda al_jiho
   jsr tb_onoff
   lda #30
   jsr put_tbuf_right
   ; 音: 「チャイム」 / 곡 이름 (오른쪽 맞춤)
-  lda #21
+  lda #20
   sta trow
   lda al_snd
   bne :+

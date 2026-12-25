@@ -127,15 +127,26 @@ ch_overlay:
   bne :+
   lda #8
   sta ch_x
-  lda #80
+  lda #72
   sta ch_y
   lda #0
   jmp ch_show
 : cmp #RING_IDX
+  beq @ring
+  cmp #OYA_IDX
   bne :+
+@ring:
   lda #8
   sta ch_x
   lda #40
+  sta ch_y
+  lda #0
+  jmp ch_show
+: cmp #OYE_IDX
+  bne :+
+  lda #8
+  sta ch_x
+  lda #96
   sta ch_y
   lda #0
   jmp ch_show

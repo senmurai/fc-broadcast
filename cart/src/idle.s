@@ -118,6 +118,11 @@ idle_tick:
   jmp exit_900
 : rts
 @normal:
+  lda pidx                 ; 알람·おやすみ 화면은 버튼을 따로 받고, 대기화면으로 넘어가지 않음
+  cmp #RING_IDX
+  beq @x
+  cmp #OYA_IDX
+  beq @x
   lda padnew
   ora padnew2
   beq :+
@@ -141,6 +146,8 @@ idle_tick:
 @go9:
   jmp enter_900
 : rts
+@x:
+  rts
 
 ; 대기까지 시간(800): idle_i 0~6 → idle_lim(초)
 idle_mins: .byte 0,1,2,3,5,10,30
