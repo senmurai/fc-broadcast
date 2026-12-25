@@ -4,7 +4,7 @@
  "status": {
   "clock": "ok",
   "cloud": "late",
-  "train": "prep",
+  "train": "ok",
   "quake": "ok",
   "tower": "ok",
   "note": "prep"
