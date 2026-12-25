@@ -1245,7 +1245,7 @@ handle_input:
   lda sel
   cmp #5
   jeq @idle_step
-  lda pidx                 ; 660 音楽室: 재생 / 정지
+: lda pidx                 ; 660 音楽室: 재생 / 정지
   cmp #MUS_IDX
   bne :+
   FAR mus_toggle
