@@ -20,11 +20,18 @@ if (KEY) {
     for (const x of ti.data) { const o = x['odpt:operator'] || '?'; ops[o] = (ops[o] || 0) + 1; }
     out.trainInformation.count = ti.data.length;
     out.trainInformation.operators = ops;
+    out.trainInformation.items = ti.data.map(x => ({ railway: x['odpt:railway'] || null, operator: x['odpt:operator'], status: x['odpt:trainInformationStatus'] || null, text: x['odpt:trainInformationText'] || null, cause: x['odpt:trainInformationCause'] || null, date: x['dc:date'] || null, valid: x['dct:valid'] || null, keys: Object.keys(x) }));
     out.trainInformation.seibu = ti.data.filter(x => /Seibu/.test(x['odpt:operator'] || '')).map(x => ({ railway: x['odpt:railway'] || null, text: x['odpt:trainInformationText']?.ja || null }));
   }
   const rw = await get('odpt:Railway', 'odpt:operator=odpt.Operator:Seibu');
   out.seibuRailway = { status: rw.status };
   if (rw.data) out.seibuRailway.lines = rw.data.map(x => ({ id: x['owl:sameAs'], title: x['dc:title'] }));
+  const rws = {};
+  for (const o of ['TokyoMetro', 'Toei', 'YokohamaMunicipal', 'TamaMonorail', 'TWR', 'MIR']) {
+    const r = await get('odpt:Railway', `odpt:operator=odpt.Operator:${o}`);
+    rws[o] = r.data ? r.data.map(x => ({ id: x['owl:sameAs'], title: x['dc:title'], code: x['odpt:lineCode'] || null, color: x['odpt:color'] || null })) : r.status;
+  }
+  out.railways = rws;
   const op = await get('odpt:Operator');
   out.operator = { status: op.status };
   if (op.data) out.operator.list = op.data.map(x => ({ id: x['owl:sameAs'], title: x['dc:title'] }));
