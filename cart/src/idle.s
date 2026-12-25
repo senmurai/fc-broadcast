@@ -72,7 +72,6 @@ rd_crc:   .res 8           ; 기념일·새 호 조각의 CRC(바뀌면 다시 �
 clkbuf:   .res 85          ; 5줄 × 17
 clkgrid:  .res 85
 tkbuf:    .res 16          ; 위 8 + 아래 8 (1비트)
-st_name_buf: .res 1
 
 .segment "CODE"
 

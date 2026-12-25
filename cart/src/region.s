@@ -359,14 +359,12 @@ rg_load_saved:
 @noal:
   pla
   cmp #4
-  beq :+++                 ; 옛 4바이트 판
+  beq :+                   ; 옛 4바이트 판
   lda RXBUF+3+4
   cmp #7
-  bcs :+++
+  bcs :+
   sta idle_i
   jsr idle_set
-: 
-: 
 : ldx #3
 @cp:
   lda RXBUF+3,x
@@ -376,7 +374,7 @@ rg_load_saved:
 @ack:
   jsr rx_ack
 @fail:
-: jsr file_close
+  jsr file_close
   jsr rg_make_name
   ; 지역 목록
   lda #RG_FID
@@ -599,9 +597,9 @@ rg_on_800:
   jsr set_color
   ; Wi-Fi (10행): SSID 를 30열 끝에 맞춤
   lda #<asc800
-  sta asct
+  sta z:asct
   lda #>asc800
-  sta asct+1
+  sta z:asct+1
   lda #10
   sta trow
   lda ssid_len

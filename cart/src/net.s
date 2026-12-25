@@ -97,6 +97,33 @@ retry_tab_lo: .byte <30, <60, <120, <300
 retry_tab_hi: .byte >30, >60, >120, >300
 mdays:    .byte 31,28,31,30,31,30,31,31,30,31,30,31
 
+; 자정에 하루 넘기기 (tick_clock). 윤년은 year % 4 (2000~2099)
+.segment "MODN"
+day_next:
+  inc day_d
+  ldx day_m
+  lda mdays-1,x
+  cpx #2
+  bne :+
+  lda year
+  and #3
+  bne :+
+  lda #29
+: cmp day_d
+  bcs @x
+  lda #1
+  sta day_d
+  inc day_m
+  lda day_m
+  cmp #13
+  bcc @x
+  lda #1
+  sta day_m
+  inc year
+@x:
+  rts
+.segment "CODE"
+
 ; ---------------------------------------------------------------------
 ; 기다리는 동안 한 프레임: 시계·알림만 (MODN 에서만 부름, 12/26 코어 정리)
 .segment "MODN"

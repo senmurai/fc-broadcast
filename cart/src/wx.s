@@ -530,9 +530,9 @@ wx_overlay:
   jsr place
   ; 「週間予報　」 뒤 지역 이름: 글자 타일은 조각 타일 뒤에
   lda #<(WX_BASE+WX_N)
-  sta dyn
+  sta z:dyn
   lda #>(WX_BASE+WX_N)
-  sta dyn+1
+  sta z:dyn+1
   jmp rg_on_200
 
 ; 주간 칸: col = pbase + 1, row = Y

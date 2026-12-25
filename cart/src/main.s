@@ -1677,6 +1677,7 @@ tick_clock:
   bcc @show
   lda #0
   sta hour
+  FAR day_next             ; 자정: 날짜도 넘김(받기가 늦거나 끊겨도 날짜가 맞게, 12/26 점검)
 @show:
   jsr build_time
   lda upd

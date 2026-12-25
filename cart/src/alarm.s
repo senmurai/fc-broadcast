@@ -140,6 +140,10 @@ snd_tick:
 al_minute:
   lda #0
   sta al_hit
+  lda clock_ok             ; 시각을 아직 못 맞췄으면(SNTP 전 임시 시각) 알람·おやすみ·時報 모두 쉼 (12/26 점검)
+  bne :+
+  rts
+:
   ; アラーム: 5분 뒤 다시 / 정한 시각
   lda al_snooze
   beq :+
