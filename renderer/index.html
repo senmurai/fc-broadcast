@@ -604,7 +604,7 @@ function thumbOf(rows,at,w=64,h=48){if(at)return rows.slice(at[1],at[1]+h).map(r
 function bcElements(p){const e=[],P=BC.pic.rows;
   if(p.bc==='top'){
     e.push(T(1,4,L(J(BC.month+'月号',BC.month+'월호')),'W'),T(25,4,L(J('第'+BC.issue+'号','제'+BC.issue+'호')),'C'),PX(0,52,256,1,'C'));
-    ['681','682','683'].forEach((n,i)=>{e.push(T(4,7+i*2,n,'C'));if((BC.newp||{681:true})[n])e.push(T(17,7+i*2,'NEW','R'))});
+    ['681','682','683'].forEach((n,i)=>{e.push(T(4,7+i*2,n,'C'))});
     {const sp=special(),th=sp?thumbOf(sp.rows,sp.thumb):thumbOf(P,BC.pic.thumb);e.push(...FRAME(183,55,66,50,sp?'Y':'W'),{type:'pixels',x:184,y:56,rows:th})}
     e.push(...FRAME(8,112,240,60,'M'),PX(12,104,colsOf(L(J('ひとこと','한마디')))*8+8,16,'K'),PT(16,104,L(J('ひとこと','한마디')),'M'));
     BC.hito.forEach((t,i)=>e.push(PT(16,120+i*16,L(t),'W')));e.push(PT(168,152,BC.hitoUpd+L(J('更新','갱신')),'C'));
@@ -997,7 +997,7 @@ function compile(p,mode){
 window.FC_EXPORT={
   apply(ij,picRows,illRows){const I=ij.issue,N=ij.notice,C=ij.chat,P=ij.picture,jk=o=>J(o.ja||'',o.ko||'');
     BC.issue=I.no;BC.month=I.month;BC.pub=I.issued;BC.hitoUpd=I.updated;BC.hito=[0,1].map(i=>J(I.hitokoto.ja[i]||'',(I.hitokoto.ko||[])[i]||''));
-    BC.newp={681:!!I.new681,682:!!I.new682,683:!!I.new683};
+    
     const nm=Object.fromEntries(BC.news.status.map(x=>[x.k,x.n]));
     BC.news.status=N.status.map(x=>({k:x.k,n:nm[x.k]||J(x.k,x.k),s:x.s==='auto'?'ok':x.s}));
     BC.news.reason=jk(N.reason);BC.news.items=N.items.filter(it=>it.t&&it.t.ja).map(it=>({d:it.d,tag:it.tag,t:jk(it.t)}));

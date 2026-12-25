@@ -1,6 +1,7 @@
 ; =====================================================================
 ;  음악 (main.s 에서 .include)  — FamiStudio 사운드 엔진 4.5.5 (MIT, src/snd/LICENSE_FamiStudio.txt)
-;   엔진 + 내장 곡은 소리 뱅크 MODS($C000)에. 매 프레임 메인 루프에서 FAR mus_update.
+;   엔진 + 내장 곡은 소리 뱅크 MODS($C000)에. 엔진은 NMI 끝에서 매 프레임(mus_nmi) — 메인이 바빠도(화면 그리기·받기) 박자가 늘어지지 않음.
+;   메인에서 곡을 시작·정지하는 동안은 mus_lock 으로 NMI 쪽 엔진을 쉬게 함. 미터(660)는 메인.
 ;   확장음은 Rainbow 내장 VRC6 호환 음원($41A0~$41A8, FAMISTUDIO_EXP_RAINBOW). 출력은 $41A9 로 켬.
 ;   내장 곡: 0 = ムサムラのスイング (music/skeleton/musamura_swing.txt → FamiStudio Music Code ca65)
 ;   알람 차임(alarm.s snd_*)과 같은 2A03 펄스를 쓰므로, 곡을 틀면 차임을 끄고 차임을 울리면 곡을 끈다.
@@ -30,6 +31,8 @@ mus_on:   .res 1              ; 1 = 곡 재생 중
 mus_song: .res 1
 mus_pg:   .res 1              ; 1 = 660 화면(미터 스프라이트 갱신)
 mus_t:    .res 3              ; 미터 계산용
+mus_lock: .res 1              ; ≠0: 메인이 엔진을 만지는 중 → NMI 는 건너뜀
+mus_nb:   .res 1              ; NMI 안에서 엔진이 도는 중(겹침 방지)
 
 .segment "MODS"
 mus_init:
@@ -44,6 +47,7 @@ mus_init:
 
 ; A = 곡 번호
 mus_play_m:
+  inc mus_lock
   pha
   jsr snd_stop              ; 차임 끄기
   pla
@@ -51,19 +55,20 @@ mus_play_m:
   jsr famistudio_music_play
   lda #1
   sta mus_on
+  dec mus_lock
   rts
 
 mus_stop_m:
+  inc mus_lock
   lda #0
   sta mus_on
   jsr famistudio_music_stop
-  jmp famistudio_update     ; 멈춘 뒤 한 번 더 돌려야 음량 0 이 실제로 써짐(안 그러면 마지막 음이 계속 울림)
+  jsr famistudio_update     ; 멈춘 뒤 한 번 더 돌려야 음량 0 이 실제로 써짐(안 그러면 마지막 음이 계속 울림)
+  dec mus_lock
+  rts
 
-mus_frame:
-  lda mus_on
-  beq :+
-  jsr famistudio_update
-: lda mus_pg
+mus_frame:                  ; 메인: 660 미터만 (엔진은 NMI)
+  lda mus_pg
   beq :+
   jsr mus_meters
 : rts
@@ -212,8 +217,7 @@ mus_toggle:
 .segment "CODE"
 ; 매 프레임 (메인 루프)
 mus_tick:
-  lda mus_on
-  ora mus_pg
+  lda mus_pg
   beq :+
   FAR mus_frame
 : rts

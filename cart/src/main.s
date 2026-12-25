@@ -1860,6 +1860,21 @@ nmi:
   sta pad_latch2
   lda nmi_pad2
   sta nmi_prev2
+  lda mus_on               ; 음악 엔진(화면 일은 위에서 끝남). 뱅크는 cur_c 로 되돌림
+  beq @nmus
+  lda mus_lock
+  ora mus_nb
+  bne @nmus
+  inc mus_nb
+  cli                      ; 900 전광판 IRQ 는 엔진 도중에도 제때
+  lda #<.bank(famistudio_update)
+  sta PRGC_LO
+  jsr famistudio_update
+  lda cur_c
+  sta PRGC_LO
+  sei
+  dec mus_nb
+@nmus:
   pla
   tay
   pla
