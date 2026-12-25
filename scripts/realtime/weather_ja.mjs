@@ -70,6 +70,12 @@ function build(r, fc, am) {
   let now = null;
   const s = am?.map?.[r.amedas];
   if (s?.temp && s.temp[1] === 0) now = { temp: num(s.temp[0]), time: am.time };
+  // 6) 오늘 최저: 기상청은 오늘 아침 최저를 이미 지난 뒤(5시 이후 발표)에는 내지 않고, 그 자리에 최고와 같은 값을 넣음
+  //    (그래서 「17℃/17℃」). 발표일 = 오늘이고 최저 = 최고이면 버리고, 아메다스의 오늘 관측 최저로 채움(없으면 「-」)
+  const today = dayKey(short.reportDatetime);
+  if (temps[today] && temps[today].lo != null && temps[today].lo === temps[today].hi) temps[today].lo = null;
+  if (temps[today] && temps[today].lo == null && s?.minTemp && s.minTemp[1] === 0) temps[today].lo = Math.round(num(s.minTemp[0]));
+  for (const d of weekDays) if (d.date === today && temps[today]) d.lo = temps[today].lo;
   return {
     format: 1,
     source: '気象庁ホームページより加工',
