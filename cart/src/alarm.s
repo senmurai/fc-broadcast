@@ -290,7 +290,7 @@ ring_input:
   jmp load_page
 
 ; 750 ←→ (sel 0 ON/OFF, 1 시각, 2 시보). A 는 sel 4 테스트
-.segment "MODP"
+.segment "MODX"                ; (12/25: MODP 자리가 모자라 750 그리기·←→ 를 MODX 로)
 alm_lr:
   lda sel
   bne :+

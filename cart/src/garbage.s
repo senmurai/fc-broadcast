@@ -2,6 +2,8 @@
 ;  500 ごみ収集 / 510 収集日の設定 / 900 날짜 줄의 오늘 종류  (main.s 에서 .include, 페이지 모듈)
 ;   gb[요일*2 + j] = 종류 번호(0 없음 … GB_NT-1). 설정 파일(ESP 22)에 함께 저장
 ;   짧은 이름(gbs_*, 색 gbs_col)은 MODP, 510 의 긴 이름(gbl_*)은 510 페이지 뱅크
+;   「この日だけ」(12/25): go_m/go_d/go_t[요일*2 + j] = 그 날짜(월·일)에만 쓰는 종류. go_d = 0 이면 없음.
+;     오늘부터 7일 안의 그 요일 날짜와 월·일이 같을 때만 쓰고, 다르면(날짜가 지남) 지움. 510 에서 A → 「毎週くり返す / この日だけ」
 ; =====================================================================
 
 .segment "BSS"
@@ -12,6 +14,17 @@ gb_wd:    .res 1
 gb_n:     .res 1
 gl_wd:    .res 1
 gb_p:     .res 2
+go_m:     .res 14
+go_d:     .res 14
+go_t:     .res 14
+ge_ask:   .res 1           ; 1 = 510 묻기 창
+ge_asel:  .res 1           ; 0 毎週, 1 この日だけ
+ge_x:     .res 1
+ge_r:     .res 1
+ge_one:   .res 1
+ge_dd:    .res 1
+ge_ry:    .res 1
+ge_t0:    .res 2
 
 .segment "MODP"
 gb_cx:    .byte 23,2,9,16,2,9,16           ; 요일(0 = 日) → 칸 왼쪽 열 (목업 GB_WEEK)
@@ -41,7 +54,7 @@ gb_overlay:
   asl
   ora pcnt
   tax
-  lda gb,x
+  jsr gb_eff
   beq @next
   pha
   tay
@@ -196,6 +209,7 @@ gl_on_go:
   lda #0
   sta gl_idx
   sta gl_top
+  sta ge_ask
 : rts
 
 ; 항목 k(A) → 요일 X, 칸 j(Y), 날짜 A
@@ -317,13 +331,16 @@ ge_overlay:
   asl
   ora gb_n
   tax
-  ldy gb,x
+  jsr gb_eff
+  sty ge_one
+  tay
   lda gbl_lo,y
   ldx gbl_hi,y
   sta gb_p
   stx gb_p+1
   jsr ph_cols
   sta tmp
+  sta ge_dd                ; (put_phrase 가 tmp 를 씀)
   lda #30
   sec
   sbc tmp
@@ -331,6 +348,20 @@ ge_overlay:
   lda gb_p
   ldx gb_p+1
   jsr put_phrase
+  lda ge_one               ; この日だけ: 종류 앞에 노란 「1回」
+  beq :+
+  lda #6
+  jsr set_color
+  lda #30
+  sec
+  sbc ge_dd
+  sec
+  sbc #3                   ; 바로 앞(값 줄 ◀ 와 겹치지 않게)
+  sta tcol
+  lda #<gbo_once
+  ldx #>gbo_once
+  jsr put_phrase
+:
   inc pbase
   lda pbase
   cmp nlinks
@@ -361,11 +392,27 @@ ge_overlay:
   lda #22
   sta trow
   jsr put_tbuf
+: lda ge_ask
+  beq :+
+  jmp ge_box
 : rts
 
 ; 510 버튼: ↑↓ 이동(14칸, 돌아감), ←→ 종류 바꾸기, B 500
 ge_input:
-  lda padnew
+  lda ge_ask
+  beq @norm
+  jmp ge_ask_input
+@norm:
+  lda padnew               ; A: 「毎週くり返す / この日だけ」 묻기
+  and #BTN_A
+  beq :+
+  jsr ge_cur_x
+  jsr gb_eff
+  sty ge_asel              ; 지금 この日だけ 면 그쪽에 커서
+  lda #1
+  sta ge_ask
+  jmp load_page
+: lda padnew
   and #BTN_UP
   beq @dn
   ldx gl_idx
@@ -389,17 +436,27 @@ ge_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @b
-  jsr weekday
-  sta gb_wd
-  lda gl_idx
-  jsr gl_item
-  stx ttmp2
-  tya
-  sta gb_n
-  lda ttmp2
-  asl
-  ora gb_n
-  tax
+  jsr ge_cur_x
+  jsr gb_eff               ; この日だけ 가 있으면 그것을 바꿈
+  ldx ge_x
+  cpy #0
+  beq @wk
+  lda padnew
+  and #BTN_RIGHT
+  beq :+
+  inc go_t,x
+  lda go_t,x
+  cmp #GB_NT
+  bcc @sv
+  lda #0
+  sta go_t,x
+  jmp @sv
+: dec go_t,x
+  bpl @sv
+  lda #GB_NT-1
+  sta go_t,x
+  jmp @sv
+@wk:
   lda padnew
   and #BTN_RIGHT
   beq :+
@@ -462,7 +519,8 @@ gb_date_line:
   asl
   ora gb_n
   tax
-  ldy gb,x
+  jsr gb_eff
+  tay
   beq :++
   lda gbs_lo,y
   ldx gbs_hi,y
@@ -497,7 +555,8 @@ gb_date_line:
   asl
   ora gb_n
   tax
-  ldy gb,x
+  jsr gb_eff
+  tay
   beq @tn
   sty pw
   lda gbs_col,y
@@ -513,3 +572,302 @@ gb_date_line:
   cmp #2
   bne @t
   rts
+
+; ---------------------------------------------------------------------
+; 그날 종류: X = 요일*2 + j → A = 종류(Z 맞춤), Y = 1 이면 この日だけ. gb_wd(오늘 요일)가 맞아 있어야 함
+;   pcnt·tmp 는 그대로 둠(부르는 쪽이 씀)
+gb_eff:
+  stx ge_x
+  lda go_d,x
+  bne :+
+  ldy #0
+  lda gb,x
+  rts
+: lda pcnt
+  pha
+  lda tmp
+  pha
+  lda tmp+1
+  pha
+  txa                      ; 며칠 뒤 = (요일 - 오늘) mod 7 → 항목 k = 며칠*2 + j
+  lsr
+  sec
+  sbc gb_wd
+  bcs :+
+  adc #7
+: asl
+  sta ge_r
+  txa
+  and #1
+  ora ge_r
+  jsr gl_item              ; A = 날짜
+  sta ge_dd
+  ldx ge_x
+  cmp go_d,x
+  bne @old
+  ldy day_m                ; 달: 오늘보다 날짜가 작으면 다음 달
+  lda ge_dd
+  cmp day_d
+  bcs :+
+  iny
+  cpy #13
+  bcc :+
+  ldy #1
+: tya
+  cmp go_m,x
+  bne @old
+  lda go_t,x
+  sta ge_r
+  lda #1
+  bne @ret
+@old:
+  lda #0                   ; 지난 날짜: 지움(다음 저장 때 반영)
+  sta go_d,x
+  lda gb,x
+  sta ge_r
+  lda #0
+@ret:
+  sta ge_one
+  pla
+  sta tmp+1
+  pla
+  sta tmp
+  pla
+  sta pcnt
+  ldx ge_x
+  ldy ge_one
+  lda ge_r
+  rts
+
+; 510 커서 줄 → X = 요일*2 + j (gb_wd 도 맞춤)
+ge_cur_x:
+  jsr weekday
+  sta gb_wd
+  lda gl_idx
+  jsr gl_item
+  stx ttmp2
+  sty gb_n
+  lda ttmp2
+  asl
+  ora gb_n
+  tax
+  rts
+
+; 묻기 창 버튼: ↑↓ 고르기, A 결정, B 그만
+ge_ask_input:
+  lda padnew
+  and #(BTN_UP|BTN_DOWN)
+  beq :+
+  lda ge_asel
+  eor #1
+  sta ge_asel
+  sta sel
+  jmp cursor_moved
+: lda padnew
+  and #BTN_B
+  beq :+
+  lda #0
+  sta ge_ask
+  jmp load_page
+: lda padnew
+  and #BTN_A
+  bne :+
+  rts
+: lda #0
+  sta ge_ask
+  jsr ge_cur_x
+  jsr gb_eff               ; Y = 지금 この日だけ 인가
+  ldx ge_x
+  lda ge_asel
+  beq @weekly
+  cpy #0                   ; この日だけ: 이미 있으면 그대로
+  bne @sv
+  lda gb,x
+  sta go_t,x
+  lda gl_idx
+  jsr gl_item              ; A = 날짜
+  ldx ge_x
+  sta go_d,x
+  ldy day_m
+  cmp day_d
+  bcs :+
+  iny
+  cpy #13
+  bcc :+
+  ldy #1
+: tya
+  sta go_m,x
+  jmp @sv
+@weekly:
+  cpy #0                   ; 毎週: この日だけ 의 종류를 매주 설정으로
+  beq @sv
+  lda go_t,x
+  sta gb,x
+  lda #0
+  sta go_d,x
+@sv:
+  FAR rg_save
+  jmp load_page
+
+; 묻기 창 그리기 (ge_overlay 끝에서). 17열 × 6줄, 고른 줄 아래(아래쪽이면 위)
+ge_box:
+  lda gl_idx
+  sec
+  sbc gl_top
+  asl
+  clc
+  adc #8
+  cmp #17
+  bcc :+
+  sbc #8
+: sta ge_ry
+  lda #7
+  jsr set_color
+  ; 타일: 빈칸 1 + 테두리 8 (box_tiles: TL T TR L R BL B BR)
+  lda dyn
+  sta ge_t0
+  lda dyn+1
+  sta ge_t0+1
+  lda #<ge_zero
+  sta src
+  lda #>ge_zero
+  sta src+1
+  jsr up_tile
+  jsr ge_inc
+  lda #<box_tiles
+  sta src
+  lda #>box_tiles
+  sta src+1
+  ldx #8
+: txa
+  pha
+  jsr up_tile
+  jsr ge_inc
+  clc
+  lda src
+  adc #8
+  sta src
+  bcc :+
+  inc src+1
+: pla
+  tax
+  dex
+  bne :--
+  ; 네임테이블: 줄 r(0~5), 열 c(0~16)
+  lda #0
+  sta pw                   ; r
+@r:
+  lda ge_ry
+  clc
+  adc pw
+  sta trow
+  lda #0
+  sta pcnt                 ; c
+@c:
+  lda pcnt
+  clc
+  adc #13
+  sta tcol
+  ; 타일 번호(빈칸 0, TL 1 T 2 TR 3 L 4 R 5 BL 6 B 7 BR 8)
+  ldy #0
+  lda pw
+  bne :+
+  ldy #2
+  bne @h
+: cmp #5
+  bne @mid
+  ldy #7
+@h:
+  lda pcnt
+  bne :+
+  dey
+  jmp @put
+: cmp #16
+  bne @put
+  iny
+  jmp @put
+@mid:
+  lda pcnt
+  bne :+
+  ldy #4
+  bne @put
+: cmp #16
+  bne @put
+  ldy #5
+@put:
+  tya
+  clc
+  adc ge_t0
+  sta tmp2
+  lda ge_t0+1
+  adc #0
+  sta tmp2+1
+  jsr ge_nt
+  inc pcnt
+  lda pcnt
+  cmp #17
+  bne @c
+  inc pw
+  lda pw
+  cmp #6
+  bne @r
+  ; 글: 「毎週くり返す」 「この日だけ」 (흰)
+  lda #7
+  jsr set_color
+  lda #16
+  sta tcol
+  ldx ge_ry
+  inx
+  stx trow
+  lda #<gbo_w
+  ldx #>gbo_w
+  jsr put_phrase
+  lda #16
+  sta tcol
+  lda ge_ry
+  clc
+  adc #3
+  sta trow
+  lda #<gbo_d
+  ldx #>gbo_d
+  jsr put_phrase
+  ; 커서: 링크 2개를 창 안으로
+  lda #14
+  sta links
+  sta links+4
+  ldx ge_ry
+  inx
+  stx links+1
+  inx
+  inx
+  stx links+5
+  lda #2
+  sta nlinks
+  lda ge_asel
+  sta sel
+  rts
+
+ge_inc:
+  inc dyn
+  bne :+
+  inc dyn+1
+: rts
+
+; nt_put 이지만 타일 번호 = tmp2 (16비트)
+ge_nt:
+  lda dyn
+  pha
+  lda dyn+1
+  pha
+  lda tmp2
+  sta dyn
+  lda tmp2+1
+  sta dyn+1
+  jsr nt_put
+  pla
+  sta dyn+1
+  pla
+  sta dyn
+  rts
+
+ge_zero: .byte 0,0,0,0,0,0,0,0

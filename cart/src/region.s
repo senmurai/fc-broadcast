@@ -67,6 +67,11 @@ rg_defaults:
   sta oy_m
   FAR bm_defaults          ; 2P 북마크 ↑681 ↓100 ←682 →683
   FAR bd_defaults          ; 伝言板 기본 글
+  ldx #13                  ; ごみ この日だけ 없음
+  lda #0
+: sta go_d,x
+  dex
+  bpl :-
   ldx #13                  ; ごみ: 목업 기본값
 : lda gb_def,x
   sta gb,x
@@ -254,11 +259,29 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   jcs @fail                ; (전에는 :+ 가 아래 북마크 줄로 가던 것을 바로잡음)
-  lda #52
+  lda #94
   jsr file_read
   jcs @fail
   cmp #4
   jcc @ack
+  pha
+  cmp #94                  ; ごみ この日だけ(52~93바이트: 월 14·일 14·종류 14)
+  bcc @nogo
+  ldx #13
+: lda RXBUF+3+52,x
+  sta go_m,x
+  lda RXBUF+3+66,x
+  sta go_d,x
+  lda RXBUF+3+80,x
+  cmp #GB_NT
+  bcc :+
+  lda #0
+  sta go_d,x
+: sta go_t,x
+  dex
+  bpl :--
+@nogo:
+  pla
   pha
   cmp #52                  ; おやすみ通知(49~51바이트)
   bcc :+
@@ -1036,6 +1059,15 @@ rg_save:
   sta TXBUF+52
   lda oy_m
   sta TXBUF+53
-  ldx #54
+  ldx #13                  ; ごみ この日だけ
+: lda go_m,x
+  sta TXBUF+54,x
+  lda go_d,x
+  sta TXBUF+68,x
+  lda go_t,x
+  sta TXBUF+82,x
+  dex
+  bpl :-
+  ldx #96
   jsr tx_send
   jmp file_close

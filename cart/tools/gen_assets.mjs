@@ -183,6 +183,7 @@ async function main() {
           const lines = [], lo = [], hi = [];
           for (let i = 0; i < GB.long.length; i++) { lines.push(`gbl_${i}: .byte ${hex(await phraseBytes(GB.long[i]))}`); lo.push(`<gbl_${i}`); hi.push(`>gbl_${i}`); }
           lines.push(`gbl_lo: .byte ${lo.join(',')}`, `gbl_hi: .byte ${hi.join(',')}`);
+          lines.push(`gbo_once: .byte ${hex(await phraseBytes('1回'))}`, `gbo_w: .byte ${hex(await phraseBytes('毎週くり返す'))}`, `gbo_d: .byte ${hex(await phraseBytes('この日だけ'))}`);   // この日だけ 표시·묻기 창
           extraAsm = lines;
         }
       }

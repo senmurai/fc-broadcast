@@ -187,6 +187,12 @@ val_marks:
   lda oam                  ; 커서가 안 보이면 없음
   cmp #$F0
   bcs @x
+  lda pidx                 ; 510 묻기 창이 떠 있으면 없음
+  cmp #GE_IDX
+  bne :+
+  lda ge_ask
+  bne @x
+:
   ldx #0
 @lp:
   lda vm_tab,x
