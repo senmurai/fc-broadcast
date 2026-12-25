@@ -25,7 +25,8 @@ al_snooze:.res 1           ; 남은 분(0 = 없음)
 al_prev:  .res 1           ; 울리기 전 페이지
 al_psel:  .res 1           ; 그때 커서
 al_pact:  .res 1
-al_test:  .res 1           ; 1 = 750 テスト(「5分後」 없음)
+al_test:  .res 1
+al_pmus:  .res 1           ; 울리기 전에 곡이 나오고 있었음           ; 1 = 750 テスト(「5分後」 없음)
 al_was900:.res 1
 snd_mode: .res 1           ; 0 없음, 1 알람(반복), 2 시보(한 번)
 snd_t:    .res 1
@@ -78,13 +79,8 @@ snd_tick:
 : ldy #2
   lda (snd_p),y
   bne @note
-  ; 끝: 알람이면 처음부터, 시보면 멈춤
-  lda snd_mode
-  cmp #1
-  beq :+
+  ; 끝: 알람 차임도 시보도 한 번만(12/25 Da.D). 곡으로 울릴 때는 곡의 반복 설정대로
   jmp snd_stop
-: lda #1
-  jmp snd_start
 @note:
   sta snd_t
   ldy #1
@@ -154,6 +150,8 @@ al_fire:
   cmp #RING_IDX
   beq @snd                 ; 이미 울리는 중
   sta al_prev
+  lda mus_on               ; 울리기 전에 곡이 나오고 있었으면 끈 뒤 다시 틀기
+  sta al_pmus
   lda sel
   sta al_psel
   lda act
@@ -190,7 +188,13 @@ ring_input:
   sta al_snooze
 : jsr snd_stop
   jsr mus_stop
-  lda al_was900
+  lda al_pmus              ; 울리기 전에 듣던 곡 다시
+  beq :+
+  lda #0
+  sta al_pmus
+  lda mus_song
+  jsr mus_play
+: lda al_was900
   beq :+
   jmp enter_900
 : lda al_prev              ; 울리기 전 페이지·커서 그대로

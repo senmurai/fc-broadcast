@@ -88,11 +88,13 @@ mus_overlay:
   lda #<ph660_s0
   ldx #>ph660_s0
   jsr put_phrase
-  lda #7                    ; 목록 줄 앞 ♪ (흰색)
+  lda #7                    ; 목록 줄 앞 ♪ (흰색) — 곡 이름 앞 빈칸(커서 오른쪽, 목업 label 의 첫 글자 자리)
   jsr set_color
-  lda #1
+  lda links                 ; 링크 0 의 커서 열 + 2
+  clc
+  adc #2
   sta tcol
-  lda #16
+  lda links+1
   sta trow
   lda #<ph660_note
   ldx #>ph660_note

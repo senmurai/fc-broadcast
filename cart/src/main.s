@@ -1061,6 +1061,14 @@ handle_input:
   bne :++
 : FAR bd_input
   rts
+: lda pidx                 ; 810 Wi-Fi 목록: ↑↓ 는 쪽 단위
+  cmp #WN_IDX
+  bne :+
+  lda padnew
+  and #(BTN_UP|BTN_DOWN)
+  beq :+
+  FAR wn_ud
+  rts
 : lda pidx                 ; 510 ごみ 설정
   cmp #GE_IDX
   bne :+

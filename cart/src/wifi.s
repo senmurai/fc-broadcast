@@ -10,7 +10,31 @@ C_NETWORK_GET_SCANNED_DETAILS = 33
 C_NETWORK_REGISTER = 36
 R_NETWORK_SCAN_RESULT = 14
 R_NETWORK_SCANNED_DETAILS = 15
-WN_MAX = 7
+WN_MAX = 21                ; 7줄 × 3쪽
+
+; X = 네트워크 번호 → wnp = wn_ssid + 32*X (X 그대로). MODN·MODX 둘 다 써서 매크로
+.macro WN_PTR
+  txa
+  lsr
+  lsr
+  lsr
+  sta wnp+1
+  txa
+  asl
+  asl
+  asl
+  asl
+  asl
+  clc
+  adc #<wn_ssid
+  sta wnp
+  lda wnp+1
+  adc #>wn_ssid
+  sta wnp+1
+.endmacro
+
+.segment "ZEROPAGE"
+wnp:      .res 2
 
 .segment "BSS"
 wn_n:     .res 1
@@ -24,6 +48,8 @@ kb_sym:   .res 1
 kb_len:   .res 1
 wn_i:     .res 1
 wn_cnt:   .res 1
+wn_top:   .res 1           ; 지금 쪽의 첫 네트워크(0·7·14)
+wn_rows:  .res 1           ; 지금 쪽의 네트워크 줄 수(그 아래 「再検索」)
 
 .segment "WRAM"
 wn_ssid:  .res WN_MAX*32
@@ -35,6 +61,7 @@ kb_text:  .res 64
 wifi_scan:
   lda #0
   sta wn_n
+  sta wn_top
   lda #C_NETWORK_SCAN
   jsr tx_cmd1
   jcs @end
@@ -49,7 +76,7 @@ wifi_scan:
   jsr rx_ack
   pla
   cmp #$80
-  bcs @end                 ; 실패(-2)
+  jcs @end                 ; 실패(-2)
   cmp #WN_MAX+1
   bcc :+
   lda #WN_MAX
@@ -87,20 +114,12 @@ wifi_scan:
   beq @skip                ; 이름 없는(숨은) 네트워크
   ; 이름 → wn_ssid + 32*n
   sta tmp2+1               ; 길이
-  txa
-  asl
-  asl
-  asl
-  asl
-  asl
-  sta tmp2                 ; 위치
+  WN_PTR
   ldx #0
 : txa
-  clc
-  adc tmp2
   tay
   lda RXBUF+10,x
-  sta wn_ssid,y
+  sta (wnp),y
   inx
   cpx tmp2+1
   bne :-
@@ -124,21 +143,13 @@ wifi_register:
   lda wn_len,x
   sta TXBUF+4
   sta tmp+1
-  txa
-  asl
-  asl
-  asl
-  asl
-  asl
-  sta tmp                  ; SSID 위치
+  WN_PTR
   ldx #0
 : cpx tmp+1
   beq :+
   txa
-  clc
-  adc tmp
   tay
-  lda wn_ssid,y
+  lda (wnp),y
   sta TXBUF+5,x
   inx
   jmp :-
@@ -195,9 +206,18 @@ wn_overlay:
   sta asct+1
   lda #0
   sta pbase
+  lda wn_n                 ; 이 쪽 줄 수 = min(7, wn_n - wn_top)
+  sec
+  sbc wn_top
+  bcs :+
+  lda #0
+: cmp #7
+  bcc :+
+  lda #7
+: sta wn_rows
 @row:
   lda pbase
-  cmp wn_n
+  cmp wn_rows
   bne :+
   jmp @rescan
 : asl
@@ -210,13 +230,12 @@ wn_overlay:
   jsr set_color
   ; 이름(최대 20자)
   lda pbase
-  asl
-  asl
-  asl
-  asl
-  asl
-  sta pw                   ; SSID 위치
-  ldx pbase
+  clc
+  adc wn_top
+  tax
+  WN_PTR
+  lda #0
+  sta pw                   ; SSID 안 위치
   lda wn_len,x
   cmp #21
   bcc :+
@@ -225,7 +244,7 @@ wn_overlay:
 : lda pcnt
   beq :+
   ldy pw
-  lda wn_ssid,y
+  lda (wnp),y
   jsr put_ascii
   inc pw
   dec pcnt
@@ -233,7 +252,10 @@ wn_overlay:
 : ; 세기: RSSI 절댓값 < 60 強, < 75 中, 그 밖 弱
   lda #5
   jsr set_color
-  ldx pbase
+  lda pbase
+  clc
+  adc wn_top
+  tax
   lda wn_rssi,x
   ldy #G_KYOU
   cmp #60
@@ -296,8 +318,10 @@ wn_overlay:
 ; 810 에서 A: 네트워크면 기억(→ 811), 再検索이면 다시 찾고 다시 그림. 처리했으면 C = 1
 wn_on_a:
   lda sel
-  cmp wn_n
+  cmp wn_rows
   bcs :+
+  clc
+  adc wn_top
   sta wn_sel
   clc
   rts
@@ -346,14 +370,10 @@ kb_overlay:
   sta tcol
   lda #6
   sta trow
-  lda wn_sel
-  asl
-  asl
-  asl
-  asl
-  asl
-  sta pw
   ldx wn_sel
+  WN_PTR
+  lda #0
+  sta pw
   lda wn_len,x
   cmp #25
   bcc :+
@@ -362,7 +382,7 @@ kb_overlay:
 : lda pcnt
   beq :+
   ldy pw
-  lda wn_ssid,y
+  lda (wnp),y
   jsr put_ascii
   inc pw
   dec pcnt
@@ -622,3 +642,71 @@ kb_connect:
   sta sync_req             ; 곧 받기(연결 확인)
 @x:
   rts
+
+
+.segment "MODX"
+; 810 ↑↓: 쪽(7개 + 「再検索」) 단위. 쪽을 넘을 때만 다시 그림(줄마다 그리면 깜빡여서)
+wn_ud:
+  lda padnew
+  and #BTN_UP
+  beq @dn
+  lda sel
+  beq :+
+  dec sel
+  jmp cursor_moved
+: lda wn_top               ; 첫 줄에서 ↑: 앞 쪽의 마지막 네트워크(첫 쪽이면 마지막 쪽의 再検索)
+  bne :++
+  jsr wn_last_top
+  bne :+
+  lda wn_rows              ; 한 쪽뿐: 다시 그리지 않고 再検索 줄로
+  sta sel
+  jmp cursor_moved
+: sta wn_top
+  jsr wn_rows_of
+  sta sel                  ; 再検索 줄
+  jmp @load
+: sec
+  sbc #7
+  sta wn_top
+  lda #6
+  sta sel
+  jmp @load
+@dn:
+  lda sel
+  cmp wn_rows
+  bcs :+
+  inc sel
+  jmp cursor_moved
+: lda wn_top               ; 再検索에서 ↓: 다음 쪽 첫 줄(마지막 쪽이면 첫 쪽)
+  clc
+  adc #7
+  cmp wn_n
+  bcc :+
+  lda #0
+: ldx #0
+  stx sel
+  cmp wn_top
+  bne :+
+  jmp cursor_moved         ; 한 쪽뿐: 다시 그리지 않음
+: sta wn_top
+@load:
+  lda #1
+  sta act
+  jmp load_page
+wn_last_top:               ; 마지막 쪽 첫 번호 → A
+  lda #0
+: clc
+  adc #7
+  cmp wn_n
+  bcc :-
+  sec
+  sbc #7
+  rts
+wn_rows_of:                ; wn_top 쪽의 줄 수 → A
+  lda wn_n
+  sec
+  sbc wn_top
+  cmp #7
+  bcc :+
+  lda #7
+: rts

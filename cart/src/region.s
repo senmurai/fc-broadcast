@@ -836,22 +836,12 @@ dl_on_go:
 @no:
   rts
 
-; dl_idx 가 보이게 dl_top 맞추기
-dl_fix_top:
+; dl_idx 가 보이게 dl_top 맞추기(쪽 단위)
+dl_fix_top:                ; 한 쪽(8줄)씩: dl_top = dl_idx 를 8 로 내림 (줄마다 다시 그리면 깜빡여서)
   lda dl_idx
-  cmp dl_top
-  bcs :+
+  and #$F8
   sta dl_top
   rts
-: sec
-  sbc dl_top
-  cmp #8
-  bcc :+
-  lda dl_idx
-  sec
-  sbc #7
-  sta dl_top
-: rts
 
 ; 821 / 823 버튼
 dl_input:
