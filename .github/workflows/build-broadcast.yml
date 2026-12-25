@@ -41,6 +41,7 @@ jobs:
           git add -A dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json dist/special
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "build: 방송국 카트용 파일 갱신"
+          git stash -u -q || true   # 커밋하지 않는 나머지(npm 이 만든 package-lock.json 등)를 치워야 pull --rebase 가 됨(12/25~ 실패 원인)
           for i in 1 2 3; do
             git pull --rebase -q && git push -q && exit 0
             sleep 5
