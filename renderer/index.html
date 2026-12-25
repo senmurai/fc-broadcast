@@ -220,7 +220,7 @@ const strCols=s=>[...s].reduce((n,c)=>n+cols(c),0);
 /* 2P 북마크로 고를 수 있는 페이지(0 = なし). 카트 nav.s bm_list 와 같은 순서 */
 const BM_LIST=[0,100,200,300,400,401,500,510,650,651,660,680,681,682,683,700,701,750,800,810,821,830,850,900];
 const st={note:null,cur:100,hist:[],entry:null,mode:'rainbow',bank:0,paint:false,col:7,miss:null,lang:'ja',sel:{},sub:{},blink:true,
-  tick:0,boot:null,shiftOn:true,bm:[681,100,682,683],last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['sb_shinjuku','jr_yamanote','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},gbOne:{ja:{},ko:{}},gbAsk:null,gbStyle:'mark',oya:{on:true,h:23,m:0},alarm:null,
+  tick:0,boot:null,shiftOn:true,bm:[681,100,682,683],last:Date.now(),kb:{r:0,c:0,shift:false,sym:false,text:''},wifi:{ssid:'FC-NET-5G',ok:true},reg:{ja:['130010','140010'],ko:['jongno','gangnam']},lines:{ja:['o_tama','m_marunouchi','t_oedo'],ko:['l1','l2','l3','l4']},op:'seibu',top:{},act:{},ncat:0,nart:0,league:'npb_c',spg:0,tsub:0,idleMin:2,sta:{ja:2,ko:0},alarmSet:{on:true,h:7,m:0,jiho:true},gbOne:{ja:{},ko:{}},gbAsk:null,gbStyle:'mark',oya:{on:true,h:23,m:0},alarm:null,
   board:{ja:[],ko:[]},pre:{ja:[],ko:[]},bdName:'',bdPick:0,kana:{r:0,c:0,mode:0,text:''},snd:0,
   gb:{ja:[[0,0],[1,0],[3,6],[1,0],[4,5],[1,8],[2,7]],ko:[[0,0],[1,2],[3,0],[1,2],[2,4],[1,3],[0,0]]},fsalt:0,shift:0};
 const J=(ja,ko)=>({ja,ko});
@@ -259,66 +259,36 @@ const WXK=['sun','sunc','cloud','rain','snow'],WXN={sun:J('晴れ','맑음'),sun
 function hashS(s){let h=7;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
 function wx(key,slot){const r=rng(hashS(key)+slot*977+new Date().getDate()),base=key.match(/jongno|gangnam|seongnam/)?-2:key==='haeundae'?6:/^01/.test(key)?-4:/^0[2-7]/.test(key)?2:/^47/.test(key)?18:9;
   const k=WXK[Math.floor(r()*(base<0?5:4))],t=Math.round(base+r()*6-(slot===1?3:slot===2?5:0));return{k,t,lo:t-3-Math.floor(r()*4),pop:[0,10,20,30,50,70,80][Math.floor(r()*7)]}}
-const OPS={ja:[["jr", "JR東日本"], ["metro", "東京メトロ"], ["toei", "都営"], ["tokyu", "東急"], ["odakyu", "小田急"], ["keio", "京王"], ["seibu", "西武"], ["tobu", "東武"], ["keisei", "京成"], ["keikyu", "京急"], ["other", "その他"]],ko:[["seoul","서울 지하철"]]};
+const OPS={ja:[["metro", "東京メトロ"], ["toei", "都営"], ["yokohama", "横浜市営"], ["other", "その他"]],ko:[["seoul","서울 지하철"]]};
 const LINES={
- jr_yamanote:{c:'ja',op:'jr',name:'JR山手線',col:'G',late:0},
- jr_keihin:{c:'ja',op:'jr',name:'JR京浜東北線',col:'C',late:0},
- jr_chuo:{c:'ja',op:'jr',name:'JR中央線快速',col:'R',late:15},
- jr_sobu:{c:'ja',op:'jr',name:'JR中央・総武線各停',col:'Y',late:0},
- jr_soburapid:{c:'ja',op:'jr',name:'JR総武快速線',col:'B',late:0},
- jr_saikyo:{c:'ja',op:'jr',name:'JR埼京線',col:'G',late:0},
- jr_shonan:{c:'ja',op:'jr',name:'JR湘南新宿ライン',col:'R',late:0},
- jr_joban:{c:'ja',op:'jr',name:'JR常磐線',col:'G',late:0},
- jr_keiyo:{c:'ja',op:'jr',name:'JR京葉線',col:'R',late:0},
- jr_tokaido:{c:'ja',op:'jr',name:'JR東海道線',col:'Y',late:0},
- jr_yokosuka:{c:'ja',op:'jr',name:'JR横須賀線',col:'B',late:0},
- jr_utsunomiya:{c:'ja',op:'jr',name:'JR宇都宮・高崎線',col:'Y',late:0},
- m_ginza:{c:'ja',op:'metro',name:'東京メトロ銀座線',col:'Y',late:0},
- m_marunouchi:{c:'ja',op:'metro',name:'東京メトロ丸ノ内線',col:'R',late:0},
- m_hibiya:{c:'ja',op:'metro',name:'東京メトロ日比谷線',col:'W',late:0},
- m_tozai:{c:'ja',op:'metro',name:'東京メトロ東西線',col:'C',late:5},
- m_chiyoda:{c:'ja',op:'metro',name:'東京メトロ千代田線',col:'G',late:0},
- m_yurakucho:{c:'ja',op:'metro',name:'東京メトロ有楽町線',col:'Y',late:0},
- m_hanzomon:{c:'ja',op:'metro',name:'東京メトロ半蔵門線',col:'M',late:0},
- m_namboku:{c:'ja',op:'metro',name:'東京メトロ南北線',col:'G',late:0},
- m_fukutoshin:{c:'ja',op:'metro',name:'東京メトロ副都心線',col:'Y',late:0},
- t_asakusa:{c:'ja',op:'toei',name:'都営浅草線',col:'R',late:0},
- t_mita:{c:'ja',op:'toei',name:'都営三田線',col:'B',late:10},
- t_shinjuku:{c:'ja',op:'toei',name:'都営新宿線',col:'G',late:0},
- t_oedo:{c:'ja',op:'toei',name:'都営大江戸線',col:'M',late:0},
- t_arakawa:{c:'ja',op:'toei',name:'東京さくらトラム',col:'M',late:0},
- t_nippori:{c:'ja',op:'toei',name:'日暮里舎人ライナー',col:'M',late:0},
- tk_toyoko:{c:'ja',op:'tokyu',name:'東急東横線',col:'R',late:0},
- tk_denen:{c:'ja',op:'tokyu',name:'東急田園都市線',col:'G',late:0},
- tk_meguro:{c:'ja',op:'tokyu',name:'東急目黒線',col:'C',late:0},
- tk_ikegami:{c:'ja',op:'tokyu',name:'東急池上線',col:'M',late:0},
- tk_oimachi:{c:'ja',op:'tokyu',name:'東急大井町線',col:'Y',late:0},
- tk_tamagawa:{c:'ja',op:'tokyu',name:'東急多摩川線',col:'R',late:0},
- tk_setagaya:{c:'ja',op:'tokyu',name:'東急世田谷線',col:'Y',late:0},
- od_odawara:{c:'ja',op:'odakyu',name:'小田急小田原線',col:'B',late:0},
- ko_keio:{c:'ja',op:'keio',name:'京王線',col:'M',late:0},
- ko_inokashira:{c:'ja',op:'keio',name:'京王井の頭線',col:'B',late:0},
- sb_ikebukuro:{c:'ja',op:'seibu',name:'西武池袋線',col:'Y',late:0},
- sb_shinjuku:{c:'ja',op:'seibu',name:'西武新宿線',col:'B',late:0},
- sb_yurakucho:{c:'ja',op:'seibu',name:'西武有楽町線',col:'Y',late:0},
- sb_toshima:{c:'ja',op:'seibu',name:'西武豊島線',col:'Y',late:0},
- tb_tojo:{c:'ja',op:'tobu',name:'東武東上線',col:'B',late:0},
- tb_isesaki:{c:'ja',op:'tobu',name:'東武伊勢崎線',col:'R',late:0},
- tb_kameido:{c:'ja',op:'tobu',name:'東武亀戸線',col:'R',late:0},
- tb_daishi:{c:'ja',op:'tobu',name:'東武大師線',col:'R',late:0},
- ks_main:{c:'ja',op:'keisei',name:'京成本線',col:'B',late:0},
- ks_oshiage:{c:'ja',op:'keisei',name:'京成押上線',col:'B',late:0},
- ks_kanamachi:{c:'ja',op:'keisei',name:'京成金町線',col:'B',late:0},
- kk_main:{c:'ja',op:'keikyu',name:'京急本線',col:'R',late:0},
- kk_airport:{c:'ja',op:'keikyu',name:'京急空港線',col:'R',late:0},
- o_rinkai:{c:'ja',op:'other',name:'りんかい線',col:'C',late:0},
- o_yurikamome:{c:'ja',op:'other',name:'ゆりかもめ',col:'B',late:0},
- o_monorail:{c:'ja',op:'other',name:'東京モノレール',col:'B',late:0},
- o_tx:{c:'ja',op:'other',name:'つくばエクスプレス',col:'R',late:0},
+ /* 300 交通: ODPT(公共交通オープンデータセンター)이 운행정보를 주는 6사 21노선. 순서 = 카트 번호(traffic.rt·tNN.st). s = 상태(아래 TSTAT, 목업 예시값) */
+ m_ginza:{c:'ja',op:'metro',name:'東京メトロ銀座線',col:'Y',odpt:'TokyoMetro.Ginza',s:0},
+ m_marunouchi:{c:'ja',op:'metro',name:'東京メトロ丸ノ内線',col:'R',odpt:'TokyoMetro.Marunouchi',s:0},
+ m_marunouchib:{c:'ja',op:'metro',name:'丸ノ内線方南町支線',col:'R',odpt:'TokyoMetro.MarunouchiBranch',s:0},
+ m_hibiya:{c:'ja',op:'metro',name:'東京メトロ日比谷線',col:'W',odpt:'TokyoMetro.Hibiya',s:1},
+ m_tozai:{c:'ja',op:'metro',name:'東京メトロ東西線',col:'C',odpt:'TokyoMetro.Tozai',s:1},
+ m_chiyoda:{c:'ja',op:'metro',name:'東京メトロ千代田線',col:'G',odpt:'TokyoMetro.Chiyoda',s:0},
+ m_yurakucho:{c:'ja',op:'metro',name:'東京メトロ有楽町線',col:'Y',odpt:'TokyoMetro.Yurakucho',s:2},
+ m_hanzomon:{c:'ja',op:'metro',name:'東京メトロ半蔵門線',col:'M',odpt:'TokyoMetro.Hanzomon',s:0},
+ m_namboku:{c:'ja',op:'metro',name:'東京メトロ南北線',col:'G',odpt:'TokyoMetro.Namboku',s:0},
+ m_fukutoshin:{c:'ja',op:'metro',name:'東京メトロ副都心線',col:'Y',odpt:'TokyoMetro.Fukutoshin',s:0},
+ t_asakusa:{c:'ja',op:'toei',name:'都営浅草線',col:'R',odpt:'Toei.Asakusa',s:3},
+ t_mita:{c:'ja',op:'toei',name:'都営三田線',col:'B',odpt:'Toei.Mita',s:0},
+ t_shinjuku:{c:'ja',op:'toei',name:'都営新宿線',col:'G',odpt:'Toei.Shinjuku',s:0},
+ t_oedo:{c:'ja',op:'toei',name:'都営大江戸線',col:'M',odpt:'Toei.Oedo',s:0},
+ t_arakawa:{c:'ja',op:'toei',name:'東京さくらトラム',col:'M',odpt:'Toei.Arakawa',s:0},
+ t_nippori:{c:'ja',op:'toei',name:'日暮里舎人ライナー',col:'M',odpt:'Toei.NipporiToneri',s:0},
+ y_blue:{c:'ja',op:'yokohama',name:'横浜ブルーライン',col:'B',odpt:'YokohamaMunicipal.Blue',s:0},
+ y_green:{c:'ja',op:'yokohama',name:'横浜グリーンライン',col:'G',odpt:'YokohamaMunicipal.Green',s:0},
+ o_tama:{c:'ja',op:'other',name:'多摩モノレール',col:'C',odpt:'TamaMonorail.TamaMonorail',s:0},
+ o_rinkai:{c:'ja',op:'other',name:'りんかい線',col:'C',odpt:'TWR.Rinkai',s:0},
+ o_tx:{c:'ja',op:'other',name:'つくばエクスプレス',col:'R',odpt:'MIR.TsukubaExpress',s:0},
  l1:{c:'ko',op:'seoul',name:'1호선',col:'B',sta:'서울역',min:3},l2:{c:'ko',op:'seoul',name:'2호선',col:'G',sta:'강남',min:0},l3:{c:'ko',op:'seoul',name:'3호선',col:'Y',sta:'교대',min:5},
  l4:{c:'ko',op:'seoul',name:'4호선',col:'C',sta:'명동',min:2},l5:{c:'ko',op:'seoul',name:'5호선',col:'M',sta:'광화문',min:4},l6:{c:'ko',op:'seoul',name:'6호선',col:'Y',sta:'이태원',min:6},
  l7:{c:'ko',op:'seoul',name:'7호선',col:'G',sta:'건대입구',min:1},l8:{c:'ko',op:'seoul',name:'8호선',col:'R',sta:'잠실',min:7}};
 const lineKeys=()=>Object.keys(LINES).filter(k=>LINES[k].c===st.lang);
+/* 300 상태: 번호 = traffic.rt 값. [화면 글(최대 5자), 색, 전광판 글] — ODPT trainInformationStatus 를 수집 스크립트가 이 번호로 바꿈 */
+const TSTAT=[['平常運転','G',''],['遅延','Y','遅延'],['ダイヤ乱れ','Y','ダイヤ乱れ'],['一部見合せ','R','一部運転見合わせ'],['見合わせ','R','運転見合わせ'],['運休','R','運休'],['情報あり','Y','運行情報あり']];
 /* 쓰레기 종류: 이름 / 요일표용 두 글자 / 색. 하루 최대 2종류 */
 const GBT={ja:['―','可燃ごみ','不燃ごみ','プラ','かん・金属','ペット','びん','紙','生ごみ'],ko:['―','종량제','음식물','재활용','대형폐기물']};
 const GBS={ja:['','可燃','不燃','プラ','かん','ペット','びん','紙','生ごみ'],ko:['','종량제','음식물','재활용','대형']};
@@ -436,7 +406,6 @@ const DEFAULT_PAGES=[
  {page:200,title:J('天気予報','날씨'),foot:'wx',weather:true},
  {page:300,title:J('運行情報','지하철 정보'),link:310,foot:'jt',traffic:true},
  {page:310,title:J('路線の設定','노선 설정'),parent:300,opPick:true},
- {page:312,title:J('最寄り駅','가까운 역'),parent:310,staPick:true},
  {page:311,title:J('路線を選ぶ','노선 선택'),parent:310,linePick:true},
  {page:400,title:J('災害情報','재난정보'),foot:'eq',quake:true,link:401},
  {page:401,title:J('これまでの地震','지난 지진'),parent:400,foot:'eq',quakeList:true},
@@ -506,7 +475,7 @@ function getList(p){
   if(p.oyaEdit){const o=st.oya,oo=v=>v?'ON':'OFF';return[{label:J('おやすみ通知','잘 자 알림'),right:oo(o.on),k:'oon'},{label:J('お知らせ時刻','알림 시각'),right:two(o.h)+':'+two(o.m),k:'oh'},{label:J('テスト','테스트'),action:'oyaTest'}]}
   if(p.boardAct)return[{label:J('消す','지우기'),action:'del'},{label:J('もどる','돌아가기'),action:'back'}];
   if(p.boardWrite)return[{label:J('＋ 文句を作る','＋ 문구 만들기'),action:'mkphrase'},...bdPre().map((t,i)=>({label:t,action:'post:'+i}))];
-  if(p.opPick)return[{label:J('最寄り駅','가까운 역'),to:312,right:STA[st.lang].stations[st.sta[st.lang]]},...OPS[st.lang].map(([k,n])=>{const c=st.lines[st.lang].filter(x=>LINES[x]&&LINES[x].op===k).length;return{label:n,to:311,op:k,right:c?String(c):''}})];
+  if(p.opPick)return[...OPS[st.lang].map(([k,n])=>{const c=st.lines[st.lang].filter(x=>LINES[x]&&LINES[x].op===k).length;return{label:n,to:311,op:k,right:c?String(c):''}})];
   if(p.linePick)return lineKeys().filter(k=>LINES[k].op===st.op).map(k=>({label:LINES[k].name,action:'line:'+k,mark:st.lines[st.lang].includes(k),markOff:true}));
   if(p.garbageEdit){const wk=L(SYS.wk),now=new Date();/* 오늘부터 7일, 날짜 순서. 설정은 요일별로 남아서 다음 주에도 이어짐(바뀌는 날만 고치면 됨) */
     return [0,1,2,3,4,5,6].map(k=>(now.getDay()+k)%7).flatMap(i=>{const dd=new Date(now.getTime()+((i-now.getDay()+7)%7)*864e5),dn=dd.getDate(),lb=st.lang==='ja'?`${dn}日（${wk[i]}）`:`${dn}일(${wk[i]})`;
@@ -735,7 +704,7 @@ function alarmPage(){const a=st.alarm,d=new Date(),els=[],R=reg(0),key=st.reg[st
   else{lines.push([L(J(`${d.getHours()}時${two(d.getMinutes())}分です！`,`${d.getHours()}시 ${two(d.getMinutes())}분이에요!`)),'Y'],[L(J('おはようございます','좋은 아침이에요')),'W'],['','']);
     if(gbDay(d.getDay()).length)lines.push([L(J('きょうは','오늘은 '))+gbDay(d.getDay()).map(t=>GBS[st.lang][t]).join('・')+L(J('の日','의 날')),'G']);
     lines.push([L(R.short)+'　'+L(WXN[w.k])+' '+w.t+'℃','W']);if(w.pop>=50)lines.push([L(J('傘を忘れずにね','우산 챙기세요')),'C']);
-    const l0=LINES[st.lines[st.lang][0]];if(l0&&l0.c==='ja')lines.push([l0.name+(l0.late?' 遅れ'+l0.late+'分':' 平常運転'),l0.late?'R':'G']);}
+}
   lines.slice(0,oy?8:6).forEach(([t,c],i)=>{if(t)els.push(T(9,oy?6+i*2:(6+i*(jh?1.5:2)|0),t.slice(0,11),c))});
   /* 시보: 말풍선 아래에 화면 조정 그림 (문자방송 8색, 8px 칸 단위) */
   if(jh){const X=8,W=23,bars='WYCGMRB',low='BKMKCKW';
@@ -823,8 +792,6 @@ function systemElements(p){
       else els.push(tx(w.t+'℃',yw+4,'Y'));
       const rp=L(SYS.rainp)+w.pop+'%';els.push(tx(rp,yw+6,'G'));
       if(i)els.push({type:'pixels',x:sx-2,y:yw*8,rows:Array(56).fill('B')})});
-    {const S=STA[st.lang],sta=S.stations[st.sta[st.lang]],dp=S.dirs[0][1][0],t=st.lang==='ja'?`${sta}→${dp[2]} ${dp[0]}分後`:`${sta} → ${dp[2]} ${dp[0]}분 후`;
-     els.push({type:'rect',x:1,y:yi,w:1,h:2,color:LINES[S.line].col},T(3,yi,t,'W'))}
     {const m=st.board[st.lang][0];if(m)els.push({type:'pixels',x:8,y:(yi+2)*8+4,rows:ENV.map(r=>r.replace(/W/g,'M'))},T(3,yi+2,m.text+' - '+m.from,'W'))}
   }else if(p.weather){
     const k1=st.reg[st.lang][0],wk=L(SYS.wk);
@@ -839,21 +806,14 @@ function systemElements(p){
     els.push({type:'rect',x:0,y:21,w:32,h:2,color:'B'},T(1,21,L(J('いまの天気','지금 날씨')),'W'),{type:'pixels',x:104,y:168,rows:ICON[w2.k]},T(16,21,w2.t+'℃','Y'),T(22,21,L(SYS.rainp)+w2.pop+'%','C'));
     els.push(T(1,24,L(SRC.wx),'G'));footer(p,els);
   }else if(p.traffic){
-    if((st.tsub|0)===0){
-      els.push(T(1,4,L(p.title),'Y'),T(27,4,'1/2','Y'));
-      st.lines[st.lang].slice(0,6).forEach((k,i)=>{const ln=LINES[k],y=7+i*2;if(!ln)return;
-        els.push({type:'rect',x:1,y,w:1,h:2,color:ln.col},T(3,y,ln.name,'W'));
-        if(ln.c==='ja'){if(!ln.late)els.push(T(22,y,'平常運転','G'));else els.push(T(22,y,'遅れ','R'),T(26,y,ln.late+'分','R'))}
-        else els.push(T(10,y,ln.sta,'C'),T(22,y,ln.min?ln.min+'분 후':'곧 도착',ln.min?'W':'Y'))});
-    }else{
-      const S=STA[st.lang],ln=LINES[S.line],sta=S.stations[st.sta[st.lang]];
-      els.push(T(1,4,L(J('次の電車','다음 열차'))+'　'+sta,'Y'),T(27,4,'2/2','Y'),{type:'rect',x:1,y:6,w:1,h:2,color:ln.col},T(3,6,ln.name,'W'));
-      S.dirs.forEach(([dn,deps],di)=>{const y0=9+di*6;els.push(T(1,y0,dn,'C'));
-        deps.forEach(([off,kind,dest],j)=>{const y=y0+2+j*2,t=new Date(d.getTime()+off*6e4);
-          els.push(T(2,y,two(t.getHours())+':'+two(t.getMinutes()),'W'));if(kind)els.push(T(8,y,kind,kind==='急行'?'R':'G'));
-          els.push(T(kind?13:8,y,dest+(st.lang==='ja'?'行':'행'),'W'),T(off<10?25:24,y,st.lang==='ja'?off+'分後':off+'분 후','Y'))})});
-    }
-    els.push(T(1,22,L(J('↑↓で切替　Aで設定','↑↓로 전환  A로 설정')),'G'),T(1,24,L(SRC.jt),'G'));footer(p,els);
+    /* 고른 노선(최대 6) 운행 상황. 상태 글은 오른쪽 맞춤(30열까지) */
+    els.push(T(1,4,L(p.title),'Y'));
+    st.lines[st.lang].slice(0,6).forEach((k,i)=>{const ln=LINES[k],y=7+i*2;if(!ln)return;
+      els.push({type:'rect',x:1,y,w:1,h:2,color:ln.col},T(3,y,ln.name,'W'));
+      if(ln.c==='ja'){const S=TSTAT[ln.s|0]||['－','W'];els.push(T(31-strCols(S[0]),y,S[0],S[1]))}
+      else els.push(T(10,y,ln.sta,'C'),T(22,y,ln.min?ln.min+'분 후':'곧 도착',ln.min?'W':'Y'))});
+    if(!st.lines[st.lang].length)els.push(T(3,7,L(J('路線をえらんでね','노선을 골라 줘')),'W'));
+    els.push(T(1,22,L(J('Aで路線を設定','A로 노선 설정')),'G'),T(1,24,L(SRC.jt),'G'));footer(p,els);
   }else if(p.board){
     els.push(T(25,4,L(p.title),'Y'));
     els.push({type:'pixels',x:6,y:46,rows:Array(2).fill('Y'.repeat(244))},{type:'pixels',x:6,y:186,rows:Array(2).fill('Y'.repeat(244))},
@@ -969,7 +929,7 @@ const pc=m=>{let n=0;while(m){n+=m&1;m>>=1}return n};
 const LIM={std:256,rainbow:2048};
 function compile(p,mode){
   const r=raster(p),bg=r.bg,A=mode==='std'?16:8,planes=[{L:r.L,w:W,h:H}];
-  const tl=(st.lines[st.lang]||[]).map(k=>LINES[k]).filter(l=>l&&l.late).map(l=>({t:L(J('◆【交通】','◆[교통] '))+l.name+L(J(' 遅れ',' 지연 '))+l.late+L(J('分','분')),c:6}));const stp=BC.news.status.filter(x=>x.s==='stop').map(x=>({t:L(J('◆【お知らせ】','◆[공지] '))+L(x.n)+L(J(' 停止中',' 정지 중')),c:2}));const segs=p.ticker==='$mix'?[{t:L(J('◆【地震】','◆[지진] '))+L(QUAKE),c:2},...stp,...tl,...(special()&&!st.spRead?[{t:L(J('◆【今日の絵】','◆[오늘의 그림] '))+L(special().name)+'　'+L(special().say)+'　P683',c:5}]:[]),...(st.bcRead?[]:[{t:L(J('◆【放送局だより】第'+BC.issue+'号が届きました　P680','◆[방송국 소식] 제'+BC.issue+'호가 도착했어요  P680')),c:5}]),{t:L(J('◆【ひとこと】','◆[한마디] '))+BC.hito.map(h=>L(h)).join(' '),c:5}]:[{t:L(p.ticker),c:6}];const tk=p.ticker?rasterTicker(segs):null;if(tk)planes.push({L:tk.L,w:tk.w,h:16});
+  const tl=(st.lines[st.lang]||[]).map(k=>LINES[k]).filter(l=>l&&l.c==='ja'&&l.s).map(l=>({t:'◆【交通】'+l.name+'　'+TSTAT[l.s][2],c:TSTAT[l.s][1]==='R'?2:6}));const stp=BC.news.status.filter(x=>x.s==='stop').map(x=>({t:L(J('◆【お知らせ】','◆[공지] '))+L(x.n)+L(J(' 停止中',' 정지 중')),c:2}));const segs=p.ticker==='$mix'?[{t:L(J('◆【地震】','◆[지진] '))+L(QUAKE),c:2},...stp,...tl,...(special()&&!st.spRead?[{t:L(J('◆【今日の絵】','◆[오늘의 그림] '))+L(special().name)+'　'+L(special().say)+'　P683',c:5}]:[]),...(st.bcRead?[]:[{t:L(J('◆【放送局だより】第'+BC.issue+'号が届きました　P680','◆[방송국 소식] 제'+BC.issue+'호가 도착했어요  P680')),c:5}]),{t:L(J('◆【ひとこと】','◆[한마디] '))+BC.hito.map(h=>L(h)).join(' '),c:5}]:[{t:L(p.ticker),c:6}];const tk=p.ticker?rasterTicker(segs):null;if(tk)planes.push({L:tk.L,w:tk.w,h:16});
   planes.forEach(pl=>{pl.aw=pl.w/A;pl.ah=Math.ceil(pl.h/A);pl.masks=new Uint16Array(pl.aw*pl.ah);pl.cnt=[];pl.bad=new Set();
     for(let y=0;y<pl.h;y++)for(let x=0;x<pl.w;x++){const c=pl.L[y*pl.w+x];if(c!==bg){const a=((y/A)|0)*pl.aw+((x/A)|0);pl.masks[a]|=1<<c;(pl.cnt[a]||(pl.cnt[a]=new Uint32Array(8)))[c]++}}
     for(let a=0;a<pl.masks.length;a++)if(pc(pl.masks[a])>3){pl.bad.add(a);const o=[...Array(8).keys()].filter(c=>pl.masks[a]>>c&1).sort((i,j)=>pl.cnt[a][j]-pl.cnt[a][i]);pl.masks[a]=o.slice(0,3).reduce((m,c)=>m|1<<c,0)}});
@@ -1037,6 +997,8 @@ window.FC_EXPORT={
     const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||(m.fortune!=null?651:0)}}):p.link?[{x:0,y:30,to:p.link}]/* 커서 없이 A로 이동(y 30 = 화면 밖) */:list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
     return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
+  lines(){return{lines:Object.keys(LINES).filter(k=>LINES[k].c==='ja').map(k=>({key:k,...LINES[k]})),ops:OPS.ja,tstat:TSTAT,def:['o_tama','m_marunouchi','t_oedo']}},   // 300 交通(수집 스크립트·gen_assets 가 씀)
+  setLines(keys,stat,op){st.lang='ja';if(op)st.op=op;st.lines.ja=keys.slice();if(stat)Object.keys(LINES).forEach((k,i)=>{if(LINES[k].c==='ja')LINES[k].s=stat[k]|0})},
   special(sp){window.__SP=sp?{name:J(sp.name,sp.name),say:J(sp.say,sp.say),rows:sp.rows,thumb:sp.thumb&&(sp.thumb[0]||sp.thumb[1])?sp.thumb:null,md:sp.md}:null},
   qproj(lat,lon){st.lang='ja';return qProj(lat,lon)},
   colors:()=>TT.map(t=>t.nes)};
@@ -1267,14 +1229,13 @@ function press(k){
   if(lst&&p.gated&&!st.act[p.page]){if(k==='a'){st.act[p.page]=true;st.blink=true;return rebuild()}if(lr)return nav();if(k==='b')return back();return}
   if(lst&&p.gated&&k==='b'){st.act[p.page]=false;return rebuild()}
   if(lst){const n=lst.length;let s=st.sel[p.page]|0;
-    if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[p.page]=s;let w=st.top[p.page]|0;if(p.garbageEdit)w=Math.floor(s/8)*8;else{if(s<w)w=s;if(s>=w+8)w=s-7}st.top[p.page]=w;st.blink=true;return rebuild()}
+    if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[p.page]=s;let w=st.top[p.page]|0;if(p.garbageEdit||p.linePick)w=Math.floor(s/8)*8;   /* 311 노선 목록도 쪽 단위(카트와 같게) */else{if(s<w)w=s;if(s>=w+8)w=s-7}st.top[p.page]=w;st.blink=true;return rebuild()}
     const it=lst[s];
     if(p.garbageEdit&&k==='a'&&it){st.gbAsk={sel:it.one?1:0,i:it.i,j:it.j};return rebuild()}   /* 510: A = くり返し 묻기 */
     if(lr||k==='a'){const d=k==='left'?-1:1;if(valueStep(p,it,d,k==='a'))return;if(k==='a')return openItem(p,it)}
     if(lr){if(!sub&&!p.gated)return nav();return}
     if(k==='b')return back();return}
   if(lr)return nav();
-  if(ud&&p.traffic){st.tsub=(st.tsub|0)^1;return rebuild()}
   if(ud&&p.standings){const lg=LEAGUES[st.league],np=Math.ceil(lg.rows.length/7);st.spg=((st.spg|0)+(k==='up'?np-1:1))%np;return rebuild()}
   if(ud&&p.subs){const n=p.subs.length,s=st.sub[p.page]|0;st.sub[p.page]=(s+(k==='up'?n-1:1))%n;return rebuild()}
   if(k==='a'){if(p.link)go(p.link);return}

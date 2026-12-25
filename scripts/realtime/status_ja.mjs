@@ -3,9 +3,10 @@
 // 연속 실패 횟수(state/health_ja.json, 바뀔 때만 씀)로 램프 색을 정하고 dist/rt/ja/status.json 에 쓴다.
 //   지진(10분마다): 실패 1~5회 = 遅れ(노랑), 6회 이상(약 1시간) = 停止(빨강)
 //   날씨(매시): 실패 1~2회 = 遅れ, 3회 이상 = 停止. 예보 발표가 13시간 넘게 그대로여도 遅れ
-//   時計 = 정상(카트가 NTP로 직접), 交通 = 準備中, 放送 = 정상, 音楽 = 곡이 없으면 準備中
+//   時計 = 정상(카트가 NTP로 직접), 交通 = traffic.rt 가 있으면 정상(실패 1~2회 遅れ, 3회 이상 停止), 없으면 準備中, 放送 = 정상, 音楽 = 곡이 없으면 準備中
 import { readJSON, writeIfChanged } from './lib.mjs';
 import { unlink, writeFile, readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { openRenderer, packStrip } from '../build/broadcast.mjs';
 
 const H = 'state/health_ja.json', OUT = 'dist/rt/ja';
@@ -14,7 +15,7 @@ const NAME = { clock: '時計', cloud: '天気', train: '交通', quake: '地震
 async function main() {
   const h = await readJSON(H, { quake: 0, weather: 0 });
   const upd = (k, o) => { if (o === 'success') h[k] = 0; else if (o === 'failure') h[k] = (h[k] || 0) + 1; };
-  upd('quake', process.env.OUTCOME_QUAKE); upd('weather', process.env.OUTCOME_WEATHER);
+  upd('quake', process.env.OUTCOME_QUAKE); upd('weather', process.env.OUTCOME_WEATHER); upd('traffic', process.env.OUTCOME_TRAFFIC);
   await writeIfChanged(H, h);
 
   const wx = await readJSON('dist/realtime/ja/wx_130010.json', null);
@@ -23,7 +24,7 @@ async function main() {
   const st = {
     clock: 'ok',
     cloud: h.weather >= 3 ? 'stop' : (h.weather >= 1 || wxOld) ? 'late' : 'ok',
-    train: 'prep',
+    train: h.traffic >= 3 ? 'stop' : h.traffic >= 1 ? 'late' : existsSync('dist/rt/ja/traffic.rt') ? 'ok' : 'prep',   // 交通: 실패 1~2회 遅れ, 3회(30분) 이상 停止
     quake: h.quake >= 6 ? 'stop' : h.quake >= 1 ? 'late' : 'ok',
     tower: 'ok',
     note: songs ? 'ok' : 'prep'
