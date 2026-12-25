@@ -183,6 +183,10 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "vc.s"
 .segment "CODE"
+.if TRAFFIC
+.include "traffic.s"       ; 300 交通(떼어낼 수 있게 따로)
+.endif
+.segment "CODE"
 .segment "CODE"
 .segment "CODE"
 
@@ -655,7 +659,11 @@ load_page:
   cmp #AL_IDX
   bne :++
 : FAR dl_overlay
-: jsr place_cursor
+:
+.if TRAFFIC
+  FAR tr_pages             ; 300·310·311 (traffic.s 가 pidx 를 봄)
+.endif
+  jsr place_cursor
   ; 다시 켜기
   bit PPUSTATUS
 : bit PPUSTATUS
@@ -1114,7 +1122,14 @@ handle_input:
   bne :++
 : FAR dl_input
   rts
-: ldx pidx
+:
+.if TRAFFIC
+  FAR tr_input             ; 311 은 여기서 끝(C = 1), 310 의 A 는 회사만 기억하고 보통 링크로
+  bcc :+
+  rts
+:
+.endif
+  ldx pidx
   lda t_flags,x
   and #2
   beq @active

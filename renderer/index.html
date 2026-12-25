@@ -476,7 +476,7 @@ function getList(p){
   if(p.boardAct)return[{label:J('消す','지우기'),action:'del'},{label:J('もどる','돌아가기'),action:'back'}];
   if(p.boardWrite)return[{label:J('＋ 文句を作る','＋ 문구 만들기'),action:'mkphrase'},...bdPre().map((t,i)=>({label:t,action:'post:'+i}))];
   if(p.opPick)return[...OPS[st.lang].map(([k,n])=>{const c=st.lines[st.lang].filter(x=>LINES[x]&&LINES[x].op===k).length;return{label:n,to:311,op:k,right:c?String(c):''}})];
-  if(p.linePick)return lineKeys().filter(k=>LINES[k].op===st.op).map(k=>({label:LINES[k].name,action:'line:'+k,mark:st.lines[st.lang].includes(k),markOff:true}));
+  if(p.linePick)return lineKeys().filter(k=>LINES[k].op===st.op).map(k=>({label:LINES[k].name,action:'line:'+k,mark:st.lines[st.lang].includes(k),markOff:true,rcol:'C'}));   /* ●○ 모두 하늘색(카트 값 칸이 한 팔레트) */
   if(p.garbageEdit){const wk=L(SYS.wk),now=new Date();/* 오늘부터 7일, 날짜 순서. 설정은 요일별로 남아서 다음 주에도 이어짐(바뀌는 날만 고치면 됨) */
     return [0,1,2,3,4,5,6].map(k=>(now.getDay()+k)%7).flatMap(i=>{const dd=new Date(now.getTime()+((i-now.getDay()+7)%7)*864e5),dn=dd.getDate(),lb=st.lang==='ja'?`${dn}日（${wk[i]}）`:`${dn}일(${wk[i]})`;
       return[0,1].map(j=>{const one=gbOne(i,j)!=null;return{label:(j?' '.repeat(colsOf(lb)):lb)+' '+(j+1),right:GBT[st.lang][gbVal(i,j)],rcol:one&&st.gbStyle==='color'?'Y':undefined,one,k:'gb',i,j,today:i===now.getDay()}})})}

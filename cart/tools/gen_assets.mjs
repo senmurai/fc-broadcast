@@ -11,7 +11,8 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
-const EXTRA = [401, 510, 651, 701, 702, 703, 704, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759, 751, 758, 757];   // 751 おやすみ通知 설정, 758 おやすみ 알림 화면(목업 rasterOya)   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
+const TRAFFIC = process.env.TRAFFIC !== '0';   // 300 交通(ODPT). 떼어낼 때 TRAFFIC=0 (docs/traffic.md)
+const EXTRA = [...(TRAFFIC ? [310, 311] : []), 401, 510, 651, 701, 702, 703, 704, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759, 751, 758, 757];   // 751 おやすみ通知 설정, 758 おやすみ 알림 화면(목업 rasterOya)   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -39,7 +40,7 @@ async function main() {
   const { sorted } = await pg.evaluate(() => FC_EXPORT.pages());
   const list = [100, ...sorted, ...EXTRA];
   const pages = [];
-  let qkBase = 0, extraAsm = null;
+  let qkBase = 0, extraAsm = null, trAsm = null;
   // 1비트 문구 조각 [열 수][열마다 위 8 + 아래 8]
   const phraseBytes = async t => {
     const G = await pg.evaluate(([x]) => FC_EXPORT.ticker(x, 7), [t]);
@@ -64,6 +65,7 @@ async function main() {
     lines.push(`asc${tag}: .byte ${lo.join(',')}`, `  .byte ${hi.join(',')}`);   // 아래 95 + 위 95
     return lines;
   };
+  if (TRAFFIC) await pg.evaluate(() => FC_EXPORT.setLines(FC_EXPORT.lines().def, null, 'metro'));   // 311 템플릿에 목록 줄(커서 자리)이 생기게
   for (const no of list) {
     const R0 = no === 759 ? await pg.evaluate(() => FC_EXPORT.rasterAlarm('ja')) : no === 758 ? await pg.evaluate(() => FC_EXPORT.rasterOya('ja')) : no === 757 ? await pg.evaluate(() => FC_EXPORT.rasterJiho('ja')) : await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
     let body, dyn = null;
@@ -141,6 +143,31 @@ async function main() {
         for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes('♪ ' + songs[i]))}`);
         lines.push(`MUS_NSONG = ${songs.length}`);
         extraAsm = lines;
+      }
+    } else if (TRAFFIC && (no === 300 || no === 310 || no === 311)) {
+      // 300 交通: 노선 줄·상태 / 310 회사별 고른 수 / 311 노선 목록을 비운 템플릿 + 이름·상태 글 조각(이 페이지 뱅크에)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      const TL = await pg.evaluate(() => FC_EXPORT.lines());
+      const CI = c => 'KBRMGCYW'.indexOf(c);
+      let texts = [];
+      if (no === 300) { fill(1, 7, 31, 12); texts = [...TL.lines.map(l => l.name), ...TL.tstat.map(t => t[0]), '路線をえらんでね', '－']; }
+      else if (no === 310) { fill(26, 6, 6, 8); texts = ['0', '1', '2', '3', '4', '5', '6']; }
+      else { fill(1, 4, 31, 2); fill(2, 6, 30, 16); fill(30, 22, 2, 2); texts = [...TL.lines.map(l => l.name), ...TL.ops.map(o => o[1]), '●', '○']; }
+      body = packPage(T, no, 0, no === 300 ? [(1 << 2) | (1 << 4) | (1 << 5), 1 << 3] : [1 << 5]);   // 300: 노선 색(B·Y·W 는 팔레트 0) R·G·C·M
+      if (!body.errs.length) {
+        const lines = [];
+        for (let i = 0; i < texts.length; i++) lines.push(`ph${no}_${i}: .byte ${hex(await phraseBytes(texts[i]))}`);
+        lines.push(`ph${no}_lo: .byte ${texts.map((_, i) => `<ph${no}_${i}`).join(',')}`, `ph${no}_hi: .byte ${texts.map((_, i) => `>ph${no}_${i}`).join(',')}`);
+        if (no === 300) lines.push(`ph300_bar: .byte 1,${Array(16).fill('$FF').join(',')}`);   // 노선 색 막대(한 칸 꽉 참)
+        extraAsm = lines;
+        if (no === 300) trAsm = [`TR_N = ${TL.lines.length}`, `TR_NST = ${TL.tstat.length}`,
+          `tr_colr: .byte ${TL.lines.map(l => CI(l.col)).join(',')}`,
+          `tr_scol: .byte ${TL.tstat.map(t => 31 - [...t[0]].length * 2).join(',')}`,   // 상태 글 시작 열(30열에서 끝나게)
+          `tr_stc: .byte ${TL.tstat.map(t => CI(t[1])).join(',')}`,
+          `tr_opst: .byte ${[...TL.ops.map(o => TL.lines.findIndex(l => l.op === o[0])), TL.lines.length].join(',')}`,
+          `TR_NOP = ${TL.ops.length}`,
+          '.segment "MODN"', `tr_def: .byte ${[...TL.def.map(k => TL.lines.findIndex(l => l.key === k) + 1), 0, 0, 0, 0, 0, 0].slice(0, 6).join(',')}`];
       }
     } else if (no === 750 || no === 759 || no === 751 || no === 758 || no === 757) {
       // 750 アラーム설정 / 759 알람 화면: 시각·문구 자리를 비운 템플릿 + 문구 조각
@@ -378,7 +405,7 @@ async function main() {
     console.log(`かな 글꼴 ${CH.length - 1}자`);
   }
   asm.push('.segment "RODATA"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, '.segment "ASSETS"');
+  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, `TRAFFIC = ${TRAFFIC ? 1 : 0}`, ...(TRAFFIC ? [`TR_IDX = ${idx(300)}`, `TO_IDX = ${idx(310)}`, `TL_IDX = ${idx(311)}`, '.segment "MODZ"', ...trAsm] : []), '.segment "ASSETS"');   // 300 交通(TRAFFIC=0 이면 빠짐)
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P';
   asm.push(`G_P = ${[...FONT].indexOf('P')}`);

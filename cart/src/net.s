@@ -558,15 +558,29 @@ net_sync:
   ldx #RX_QK
   jsr rx_mark
   bcs @err1
+.if TRAFFIC
+  jsr fetch_tr             ; 교통(실패해도 계속)
+  ldx #RX_TR
+  jsr rx_mark
+.endif
   ; 전광판 조각: 처음, 무엇이 바뀌었을 때, 매시 0~9분
   lda tk_on
   beq :+
   lda nchanged
   bne :+
+.if TRAFFIC
+  lda tr_chg               ; 교통이 바뀌었거나 고른 노선이 바뀜
+  ora tr_selchg
+  bne :+
+.endif
   lda min
   cmp #10
   bcs :++
 : jsr fetch_strips
+.if TRAFFIC
+  lda #0
+  sta tr_selchg
+.endif
 :
   jsr map_rom_cur
   lda nchanged
@@ -1298,6 +1312,14 @@ ram_page:
 
 ; 보고 있는 페이지가 이번에 바뀐 슬롯을 쓰는지 (Z = 0 이면 바뀜)
 cur_changed:
+.if TRAFFIC
+  lda pidx
+  cmp #TR_IDX
+  bne :+
+  lda tr_chg
+  rts
+:
+.endif
   lda pidx
   cmp #WX_IDX
   bne :+

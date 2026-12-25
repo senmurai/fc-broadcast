@@ -12,6 +12,7 @@ R_FILE_FS_INFO = 25
 RX_WX = 0
 RX_QK = 1
 RX_BC = 2
+RX_TR = 3                  ; 交通(TRAFFIC)
 
 .segment "ZEROPAGE"
 asct:     .res 2
@@ -20,16 +21,16 @@ asct:     .res 2
 ssid_len: .res 1
 fs_used:  .res 2           ; KB
 fs_total: .res 2
-rx_h:     .res 3
-rx_m:     .res 3
-rx_st:    .res 3           ; 0 아직, 1 OK, 2 NG
+rx_h:     .res 4
+rx_m:     .res 4
+rx_st:    .res 4           ; 0 아직, 1 OK, 2 NG
 
 .segment "WRAM"
 ssid:     .res 32
 
 .segment "CODE"
 .segment "MODP"
-st_rows:  .byte 13, 17, 19             ; 天気·地震·放送局 줄 (交通 15 은 「-」)
+st_rows:  .byte 13, 17, 19, 15         ; 天気·地震·放送局·交通 줄
 
 ; 받기 결과 기록: X = 항목, C = 0 성공 / 1 실패
 .segment "MODN"
@@ -306,9 +307,9 @@ st_overlay:
 @next:
   ldx pbase
   inx
-  cpx #3
+  cpx #3+TRAFFIC           ; 交通 줄은 TRAFFIC 일 때만(아니면 「-」)
   bne @row
-  ; 交通: 아직 없음
+.if !TRAFFIC
   lda #7
   jsr set_color
   lda #15
@@ -318,6 +319,7 @@ st_overlay:
   lda #<s_none
   ldx #>s_none
   jsr put_astr
+.endif
   ; 저장 공간 「132KB/1024KB」 (초록)
   lda fs_total
   ora fs_total+1

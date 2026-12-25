@@ -21,7 +21,7 @@ NT1_BANK  = $4127
 NT1_CTRL  = $412B
 TK_RAM0   = 13             ; 조각 저장 PRG-RAM 뱅크 13 의 앞 8K / 뒤 8K 번갈아
 ST_FID0   = 16
-NSTRIP_MAX = 5
+NSTRIP_MAX = 5+TRAFFIC*6   ; 고정 5 + 交通 6(고른 노선, traffic.s trs_prep)
 
 .segment "ZEROPAGE"
 mode900:  .res 1
@@ -89,7 +89,10 @@ wd_glyph: .byte G_HI,G_TSUKI,27,28,29,30,31     ; 日月火水木金土
 .segment "MODN"
 st_names_lo: .byte <stn0,<stn1,<stn2,<stn3,<stn4
 st_names_hi: .byte >stn0,>stn1,>stn2,>stn3,>stn4
-st_bit: .byte 1, 2, 4, 8, 16
+st_bit: .byte 1, 2, 4, 8, 16, 0, 0, 0, 0, 0, 0
+.if TRAFFIC
+st_ord: .byte 0, 1, 5, 6, 7, 8, 9, 10, 2, 3, 4   ; 받는 순서(자리가 모자라면 뒤가 빠짐)
+.endif
 stn0: .byte "rt/ja/quake.st",0
 stn1: .byte "rt/ja/stop.st",0
 stn2: .byte "rt/ja/special.st",0
@@ -1730,6 +1733,15 @@ irq_900:
 ; ---------------------------------------------------------------------
 ; 전광판 조각 받기: 쓰지 않는 쪽 뱅크에 차례로. 없는 파일(404)은 건너뜀
 .segment "MODN"
+st_fid0:                   ; pcnt → ESP 파일 번호
+.if TRAFFIC
+  jmp st_fid
+.else
+  lda pcnt
+  clc
+  adc #ST_FID0
+  rts
+.endif
 fetch_strips:
   lda #TK_RAM0
   sta st_bank
@@ -1751,18 +1763,26 @@ fetch_strips:
   sta st_hv
 @f:
   ldx pcnt
+.if TRAFFIC
+  lda st_ord,x             ; 순서: 地震·정지 → 交通 → 기념일·새 호·한마디
+  sta st_slot
+  tax
+  cpx #5
+  bcc @fixed
+  jsr trs_prep             ; 交通: 고른 노선이 평상시가 아닐 때만
+  jcs @next
+  jmp @dl
+@fixed:
+.endif
   lda st_names_lo,x
   sta src
   lda st_names_hi,x
   sta src+1
-  txa
-  clc
-  adc #ST_FID0
+@dl:
+  jsr st_fid0
   jsr download
   jcs @next                ; 없거나 실패 → 건너뜀
-  lda pcnt
-  clc
-  adc #ST_FID0
+  jsr st_fid0
   jsr file_open
   jcs @next
   lda st_bank
@@ -1775,7 +1795,7 @@ fetch_strips:
 @rd:
   lda #240
   jsr file_read
-  bcs @close
+  jcs @close
   beq @eof0
   sta ncount
   lda st_bank
@@ -1827,7 +1847,11 @@ fetch_strips:
   lda (nr),y
   sta st_colr,x
   inc st_first
+.if TRAFFIC
+  ldx st_slot
+.else
   ldx pcnt
+.endif
   lda st_bit,x
   ora st_hv
   sta st_hv

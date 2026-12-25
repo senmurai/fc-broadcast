@@ -78,9 +78,12 @@ rg_defaults:
   sta gb,x
   dex
   bpl :-
+.if TRAFFIC
+  jsr tr_defaults          ; 交通: 고른 노선 처음 값
+.endif
   jmp rg_make_name
 
-.segment "CODE"
+.segment "MODN"            ; (12/26 코어 자리: MODP 의 dl_input 은 FAR)
 ; rg_code → rg_name "rt/ja/w" + 6자리 + ".rt"
 rg_make_name:
   ldx #0
@@ -261,12 +264,20 @@ rg_load_saved:
   lda #SET_FID
   jsr file_open
   jcs @fail                ; (전에는 :+ 가 아래 북마크 줄로 가던 것을 바로잡음)
-  lda #94
+  lda #94+TRAFFIC*6        ; (交通: 94~99바이트 고른 노선)
   jsr file_read
   jcs @fail
   cmp #4
   jcc @ack
   pha
+.if TRAFFIC
+  cmp #100                 ; 交通 고른 노선(94~99바이트)
+  bcc :+
+  jsr tr_load
+:
+  pla
+  pha
+.endif
   cmp #94                  ; ごみ この日だけ(52~93바이트: 월 14·일 14·종류 14)
   bcc @nogo
   ldx #13
@@ -936,9 +947,9 @@ dl_input:
 @a:
   lda padnew
   and #BTN_A
-  beq @b
+  jeq @b
   lda dl_n
-  beq @b
+  jeq @b
   lda pidx
   cmp #RL_IDX
   bne @pick
@@ -972,7 +983,7 @@ dl_input:
   dey
   bpl :-
   jsr map_rom_cur
-  jsr rg_make_name
+  FAR rg_make_name
   FAR rg_save
   lda #0                   ; 날씨 다시 받기
   sta wx_ok
@@ -1086,6 +1097,13 @@ rg_save:
   sta TXBUF+82,x
   dex
   bpl :-
-  ldx #96
+.if TRAFFIC
+  ldx #5                   ; 交通 고른 노선
+: lda tr_sel,x
+  sta TXBUF+96,x
+  dex
+  bpl :-
+.endif
+  ldx #96+TRAFFIC*6
   jsr tx_send
   jmp file_close

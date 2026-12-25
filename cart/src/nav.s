@@ -137,6 +137,10 @@ ret_restore:
   beq @x
   cmp #FM_IDX
   beq @x
+.if TRAFFIC
+  cmp #TL_IDX
+  beq @x
+.endif
   lda rs_sel,y
   cmp nlinks
   bcc :+
