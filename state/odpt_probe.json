@@ -1,0 +1,223 @@
+{
+ "checkedAt": "2026-12-25T15:40:17.752Z",
+ "hasKey": true,
+ "trainInformation": {
+  "status": 200,
+  "count": 21,
+  "operators": {
+   "odpt.Operator:MIR": 1,
+   "odpt.Operator:TWR": 1,
+   "odpt.Operator:TamaMonorail": 1,
+   "odpt.Operator:YokohamaMunicipal": 2,
+   "odpt.Operator:Toei": 6,
+   "odpt.Operator:TokyoMetro": 10
+  },
+  "seibu": []
+ },
+ "seibuRailway": {
+  "status": 200,
+  "lines": [
+   {
+    "id": "odpt.Railway:Seibu.Haijima",
+    "title": "拝島線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.Ikebukuro",
+    "title": "池袋線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.Sayama",
+    "title": "狭山線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.SeibuChichibu",
+    "title": "西武秩父線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.SeibuYurakucho",
+    "title": "西武有楽町線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.Shinjuku",
+    "title": "新宿線"
+   },
+   {
+    "id": "odpt.Railway:Seibu.Toshima",
+    "title": "豊島線"
+   }
+  ]
+ },
+ "operator": {
+  "status": 200,
+  "list": [
+   {
+    "id": "odpt.Operator:KeioBus",
+    "title": "京王バス"
+   },
+   {
+    "id": "odpt.Operator:NishiTokyoBus",
+    "title": "西東京バス"
+   },
+   {
+    "id": "odpt.Operator:OdakyuBus",
+    "title": "小田急バス"
+   },
+   {
+    "id": "odpt.Operator:SeibuBus",
+    "title": "西武バス"
+   },
+   {
+    "id": "odpt.Operator:TokyuBus",
+    "title": "東急バス"
+   },
+   {
+    "id": "odpt.Operator:SotetsuBus",
+    "title": "相鉄バス"
+   },
+   {
+    "id": "odpt.Operator:YokohamaMunicipal",
+    "title": "横浜市交通局"
+   },
+   {
+    "id": "odpt.Operator:Toei",
+    "title": "東京都交通局"
+   },
+   {
+    "id": "odpt.Operator:ADO",
+    "title": "エア・ドゥ"
+   },
+   {
+    "id": "odpt.Operator:AJX",
+    "title": "エアージャパン"
+   },
+   {
+    "id": "odpt.Operator:ANA",
+    "title": "全日本空輸"
+   },
+   {
+    "id": "odpt.Operator:Hokuso",
+    "title": "北総鉄道"
+   },
+   {
+    "id": "odpt.Operator:IBX",
+    "title": "アイベックスエアラインズ"
+   },
+   {
+    "id": "odpt.Operator:JAL",
+    "title": "日本航空"
+   },
+   {
+    "id": "odpt.Operator:JR-Central",
+    "title": "JR東海"
+   },
+   {
+    "id": "odpt.Operator:JR-East",
+    "title": "JR東日本"
+   },
+   {
+    "id": "odpt.Operator:JTA",
+    "title": "日本トランスオーシャン航空"
+   },
+   {
+    "id": "odpt.Operator:Keikyu",
+    "title": "京急電鉄"
+   },
+   {
+    "id": "odpt.Operator:Keio",
+    "title": "京王電鉄"
+   },
+   {
+    "id": "odpt.Operator:Keisei",
+    "title": "京成電鉄"
+   },
+   {
+    "id": "odpt.Operator:MIR",
+    "title": "首都圏新都市鉄道"
+   },
+   {
+    "id": "odpt.Operator:Minatomirai",
+    "title": "横浜高速鉄道"
+   },
+   {
+    "id": "odpt.Operator:ORC",
+    "title": "オリエンタルエアブリッジ"
+   },
+   {
+    "id": "odpt.Operator:OdakyuHakone",
+    "title": "小田急箱根"
+   },
+   {
+    "id": "odpt.Operator:Odakyu",
+    "title": "小田急電鉄"
+   },
+   {
+    "id": "odpt.Operator:RAC",
+    "title": "琉球エアーコミューター"
+   },
+   {
+    "id": "odpt.Operator:SFJ",
+    "title": "スターフライヤー"
+   },
+   {
+    "id": "odpt.Operator:SNJ",
+    "title": "ソラシドエア"
+   },
+   {
+    "id": "odpt.Operator:SaitamaRailway",
+    "title": "埼玉高速鉄道"
+   },
+   {
+    "id": "odpt.Operator:Seibu",
+    "title": "西武鉄道"
+   },
+   {
+    "id": "odpt.Operator:Shibayama",
+    "title": "芝山鉄道"
+   },
+   {
+    "id": "odpt.Operator:Sotetsu",
+    "title": "相模鉄道"
+   },
+   {
+    "id": "odpt.Operator:TWR",
+    "title": "東京臨海高速鉄道"
+   },
+   {
+    "id": "odpt.Operator:TZP",
+    "title": "ジップエア"
+   },
+   {
+    "id": "odpt.Operator:TamaMonorail",
+    "title": "多摩都市モノレール"
+   },
+   {
+    "id": "odpt.Operator:Tobu",
+    "title": "東武鉄道"
+   },
+   {
+    "id": "odpt.Operator:TokyoMetro",
+    "title": "東京メトロ"
+   },
+   {
+    "id": "odpt.Operator:TokyoMonorail",
+    "title": "東京モノレール"
+   },
+   {
+    "id": "odpt.Operator:Tokyu",
+    "title": "東急電鉄"
+   },
+   {
+    "id": "odpt.Operator:KantoRailway",
+    "title": "関東鉄道"
+   },
+   {
+    "id": "odpt.Operator:ToyoRapid",
+    "title": "東葉高速鉄道"
+   },
+   {
+    "id": "odpt.Operator:Yurikamome",
+    "title": "ゆりかもめ"
+   }
+  ]
+ }
+}
