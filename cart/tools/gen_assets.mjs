@@ -320,11 +320,11 @@ async function main() {
     { const [nt, a1] = unrle(rom, 28, 704), [ex, a2] = unrle(rom, a1, 704);   // 되풀어 확인
       if (!nt.equals(body.buf.subarray(28, 732)) || !ex.equals(body.buf.subarray(732, 1436)) || !rom.subarray(a2).equals(body.buf.subarray(1436))) throw new Error(`p${no} rle 확인 실패`); }
     await writeFile(`${OUT}/p${no}.pg`, rom); await writeFile(`${OUT}/f${no}.chr`, chr);
-    let size = rom.length + chr.length + 128 + foots.length * 128;
+    let size = rom.length + pool.t.length * 2 + 128 + foots.length * 128;   // 머리·바닥 타일은 공용 묶음(FC_BANK)에, 페이지는 번호 목록만
     const extra = extraAsm; extraAsm = null;
     if (extra) size += extra.join('').length / 3;
     if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }
-    pages.push({ no, head, foots, ntiles: pool.t.length, size, pgKey: (k => { k[5] = k[6] = k[14] = 0; return k.toString("base64"); })(Buffer.from(body.buf)) /* 페이지 번호·OVERLAY 칸은 카트가 롬 판에서 안 읽음 */, fcKey: chr.toString('base64'), links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
+    pages.push({ no, head, foots, ntiles: pool.t.length, ftiles: pool.t, size, pgKey: (k => { k[5] = k[6] = k[14] = 0; return k.toString("base64"); })(Buffer.from(body.buf)) /* 페이지 번호·OVERLAY 칸은 카트가 롬 판에서 안 읽음 */, fcKey: chr.toString('base64'), links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
     console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
   // 뱅크 채우기(뱅크 1 = 코드)
@@ -339,7 +339,8 @@ async function main() {
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
   const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
   const YB = banks[bi + 4];                         // 모듈 뱅크 2: MODY·MODZ (12/25, 코드가 늘어 추가)
-  let nbank = Math.max(2, YB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const FB = banks[bi + 5];                         // 머리줄·바닥줄 타일 공용 묶음(12/27): 타일 한 벌 + 페이지마다 주소 목록
+  let nbank = Math.max(2, FB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   // 머리줄·바닥줄·바꿈 줄 자료: 같은 뱅크 안에서 내용이 같으면 한 벌만 두고 이름만 더함(12/26, 약 14KB 절약)
@@ -351,7 +352,7 @@ async function main() {
     const B = (name, body) => s.push(blob(p.bank, name, body));
     const F = (name, file, key) => { const m = (shared[p.bank] ||= new Map()), k = 'F' + key;
       if (m.has(k)) s.push(`${name} = ${m.get(k)}`); else { m.set(k, name); s.push(`${name}: .incbin "${file}"`); } };
-    F(`pg${p.no}`, `p${p.no}.pg`, p.pgKey); F(`fc${p.no}`, `f${p.no}.chr`, p.fcKey);   // 본문·타일이 같은 페이지(681~683 받기 전 판 등)도 한 벌
+    F(`pg${p.no}`, `p${p.no}.pg`, p.pgKey);   // 본문이 같은 페이지(681~683 받기 전 판 등)도 한 벌
     B(`fh${p.no}`, hex(p.head.map)); B(`fhp${p.no}`, p.head.pal.join(','));
     if (p.alt) for (const k of ['on', 'off']) { B(`fa${k}${p.no}`, hex(p.alt[k].map)); B(`fap${k}${p.no}`, p.alt[k].pal.join(',')); }
     if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);
@@ -369,7 +370,14 @@ async function main() {
   asm.push('.segment "RODATA"', `NPAGES = ${pages.length}`);
   T('t_no_lo', p => `<${p.no}`); T('t_no_hi', p => `>${p.no}`); T('t_bank', p => p.bank);
   T('t_pg_lo', p => `<pg${p.no}`); T('t_pg_hi', p => `>pg${p.no}`);
-  T('t_fc_lo', p => `<fc${p.no}`); T('t_fc_hi', p => `>fc${p.no}`); T('t_fn', p => p.ntiles);
+  T('t_fcl_lo', p => `<fcl${p.no}`); T('t_fcl_hi', p => `>fcl${p.no}`); T('t_fn', p => p.ntiles);
+  { const fp = new Map(), lists = [];
+    for (const p of pages) lists.push(`fcl${p.no}: .word ${p.ftiles.map(t => { const k = t.toString('hex'); if (!fp.has(k)) fp.set(k, fp.size); return `fc_pool+${fp.get(k) * 16}`; }).join(',')}`);
+    await writeFile(`${OUT}/fcpool.chr`, Buffer.concat([...fp.keys()].map(k => Buffer.from(k, 'hex'))));
+    const sz = fp.size * 16 + pages.reduce((a, p) => a + p.ntiles * 2, 0);
+    if (sz > 16384) throw new Error(`머리·바닥 타일 묶음 ${sz}B > 16K`);
+    console.log(`머리·바닥 타일 공용 ${fp.size}개(${pages.reduce((a, p) => a + p.ntiles, 0)}개 중), ${sz}B`);
+    asm.push(`.segment "BANK${FB}"`, `fc_pool: .incbin "fcpool.chr"`, ...lists, '.segment "RODATA"', `FC_BANK = ${FB}`); }
   T('t_fh_lo', p => `<fh${p.no}`); T('t_fh_hi', p => `>fh${p.no}`); T('t_fhp_lo', p => `<fhp${p.no}`); T('t_fhp_hi', p => `>fhp${p.no}`);
   T('t_nfoot', p => p.foots.length); T('t_parent', p => { const i = idx(p.parent); return i < 0 ? 255 : i; });
   T('t_flags', p => p.flags);

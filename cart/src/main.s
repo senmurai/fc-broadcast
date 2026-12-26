@@ -457,20 +457,8 @@ load_page:
   lda #0
   sta PPUADDR
   sta PPUADDR
-  ldx pidx
-  lda t_fc_lo,x
-  sta src
-  lda t_fc_hi,x
-  sta src+1
-  lda t_fn,x
-  sta cnt
-  lda #0
-  sta cnt+1
-  .repeat 4
-  asl cnt
-  rol cnt+1
-  .endrepeat
-  jsr copy_to_ppu
+  FAR load_fc              ; 공용 묶음에서 이 페이지 타일만(12/27, src/rle.s)
+  jsr map_rom_cur
   ; 머리줄(2~3행) 배치
   ldx pidx
   lda t_fh_lo,x

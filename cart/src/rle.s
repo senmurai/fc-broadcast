@@ -94,3 +94,45 @@ rl_put:
   dec cnt+1
 : dec cnt
   rts
+
+; ---------------------------------------------------------------------
+; 머리줄·바닥줄 타일(12/27): FC_BANK 의 공용 묶음에서 페이지 목록(.word 타일 주소 × t_fn)대로 PPU 에
+;  in: PPUADDR·CHR 뱅크는 load_page 가 맞춰 둠. $8000 을 FC_BANK 로 바꾸므로 뒤에 map_rom_cur
+load_fc:
+  lda #FC_BANK
+  sta prg_lo
+  sta PRG8_LO
+  lda #0
+  sta prg_hi
+  sta PRG8_HI
+  ldx pidx
+  lda t_fcl_lo,x
+  sta tmp
+  lda t_fcl_hi,x
+  sta tmp+1
+  lda t_fn,x
+  tax
+  beq @d
+@l:
+  ldy #0
+  lda (tmp),y
+  sta src
+  iny
+  lda (tmp),y
+  sta src+1
+  ldy #0
+: lda (src),y
+  sta PPUDATA
+  iny
+  cpy #16
+  bne :-
+  lda tmp
+  clc
+  adc #2
+  sta tmp
+  bcc :+
+  inc tmp+1
+: dex
+  bne @l
+@d:
+  rts
