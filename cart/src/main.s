@@ -270,8 +270,11 @@ forever:
   dec sv_due
   bne :+
   FAR rg_save
+: lda sg_dlreq             ; 660 에서 고른 새 곡 받기(song.s)
+  beq :+
+  FAR sg_dl_run
 : lda sync_req
-  beq forever
+  jeq forever
   lda #0
   sta sync_req
   jsr do_sync              ; A = 0 (자동)

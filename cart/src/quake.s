@@ -73,7 +73,7 @@ fetch_quake:
   bcc :+
   inc qk_len+1
 : lda qk_len+1
-  cmp #$3E                 ; 16KB 가까이면 너무 큼
+  cmp #$1F                 ; 8KB 가까이면 너무 큼(뒤 8K 는 음악실 표·제목, song.s SG_MRAM)
   jcs @fail
   lda ncount
   cmp #240

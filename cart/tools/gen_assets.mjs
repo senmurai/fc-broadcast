@@ -146,10 +146,10 @@ async function main() {
         for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes('♪ ' + songs[i]))}`);
         lines.push(`MUS_NSONG = ${songs.length}`);
         const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
-        const T660 = ['きょう', 'きょうの曲はまだ', '曲', 'いっぱい', ...'0123456789'];
+        const T660 = [':', '新しい曲はまだ', '曲', 'いっぱい', ...'0123456789', '\uE001'];   // 14 = 작은 new(목업 글리프)
         for (let i = 0; i < T660.length; i++) lines.push(`ph660_x${i}: .byte ${hex(await phraseBytes(T660[i]))}`);
         lines.push(`ph660_x_lo: .byte ${T660.map((_, i) => `<ph660_x${i}`).join(',')}`, `ph660_x_hi: .byte ${T660.map((_, i) => `>ph660_x${i}`).join(',')}`);
-        sgAsm.push(`SG_TC = ${1 + await SC('♪ ')}`, `SG_RC_KYO = ${30 - await SC('きょう')}`, `SG_RC_FULL = ${30 - await SC('いっぱい')}`, `SG_W_KYOKU = ${await SC('曲')}`);
+        sgAsm.push(`SG_TC = ${1 + await SC('♪ ')}`, `SG_RC_TIME = ${30 - await SC('0:00')}`, `SG_RC_FULL = ${30 - await SC('いっぱい')}`, `SG_W_KYOKU = ${await SC('曲')}`);
         extraAsm = lines;
       }
     } else if (TRAFFIC && (no === 300 || no === 310 || no === 311)) {

@@ -1,23 +1,28 @@
 ; =====================================================================
-;  받은 곡(きょうの曲)을 저장해 두고 듣기  (main.s 에서 .include)
-;   서버: dist/music/today.bin(오늘의 곡 번호) + dist/music/mXXXX.sg (scripts/build/music.mjs)
-;   - 받기마다 today.bin 을 보고 아직 없는 곡이면 ESP 플래시 SAVE 경로(0)의 빈 번호에 받아 둠(곡 데이터 CRC 확인)
-;   - 시스템 우선: ESP 남은 공간이 SG_RESERVE 보다 적거나 SG_MAX 곡이 차면 저장하지 않음(660·661 에 안내)
-;   - 지우는 것은 사용자만(661 에서 ←→ 「けす？」 → A). 자동으로 지우지 않음
-;   - 들을 때는 곡 데이터를 PRG-RAM 뱅크 SG_RAM 의 $8000 에 읽고, NMI 가 엔진을 돌릴 때만 그 뱅크를 $8000 에 놓음(music.s)
-;  PRG-RAM 뱅크 SG_RAM(16K): $8000~$9FFF 곡 데이터 / $A000 곡 표 / $A100~ 661 쪽 제목 8개 / $B800 오늘 곡 제목 / $BC00 듣는 곡 제목
+;  새 곡 받기·저장해 두고 듣기  (main.s 에서 .include)
+;   서버: dist/music/today.bin(새 곡 번호·길이·제목) + dist/music/mXXXX.sg (scripts/build/music.mjs)
+;   - 받기(sync)마다 today.bin 만 받음. 660 에 새 곡 줄(작은 「new」·길이)을 보이고, 사용자가 고르면(A) 그때 곡을 받아
+;     ESP 플래시 SAVE 경로(0)의 빈 번호에 저장(CRC 확인)하고 틂. 자동으로 받지 않음(12/26 Da.D)
+;   - 시스템 우선: ESP 남은 공간이 SG_RES 보다 적거나 SG_MAX 곡이 차면 받지 않음(661 로 안내)
+;   - 지우는 것은 사용자만(661 에서 ←→ 「けす？」 → A)
+;   - 들을 때는 곡 데이터를 PRG-RAM 뱅크 SG_RAM 의 $9000 에 읽고, NMI 가 엔진을 돌릴 때만 그 뱅크를 $8000 에 놓음(music.s)
+;  메모리(12/26 고침): 뱅크 15 의 앞 4K($8000~$8FFF)는 작업 RAM($7000, 4K 뱅크 60)과 같은 자리 → 곡 데이터는 $9000~$BFFF(12K)만.
+;   곡 표·제목은 뱅크 12(지진 목록과 같은 뱅크)의 뒤 8K: $A000 표 / $A100 파일 번호 목록 / $A200 새 곡 제목 / $A400 듣는 곡 제목 / $A600~ 661 쪽 제목 8개
 ; =====================================================================
 
-SG_RAM   = 15
+SG_RAM   = 15              ; 곡 데이터 뱅크
+SG_DATA  = $9000           ; 곡 데이터 자리(음악 변환기 SG_BASE 와 같아야 함)
+SG_DMAX  = $30             ; 곡 데이터 최대 $3000(12K, 위 바이트)
+SG_MRAM  = 12              ; 표·제목 뱅크(지진 목록은 앞 8K)
 SG_PATH  = 0               ; ESP FILE_PATHS::SAVE
 SG_MAX   = 30              ; 저장 곡 수 상한(바꿔도 됨, 표는 64까지)
 SG_RES   = $09             ; 남은 공간 ≥ $090000(약 576KB)일 때만 저장 (시스템용 여유 512KB + 곡)
 TD_FID   = 31              ; USER 경로: today.bin
 SG_TAB   = $A000           ; 곡마다 8바이트: 파일 번호, 곡 번호(2), 플래그, 제목 길이(2), 데이터 길이(2)
-SG_TT    = $A100           ; 661 한 쪽(8줄) 제목 — 줄마다 482바이트
-SG_TTD   = $B800           ; 오늘 곡 제목
-SG_TPL   = $BC00           ; 듣고 있는 곡 제목
-SG_IDS   = $B600           ; 찾기용 임시(파일 번호 목록)
+SG_IDS   = $A100           ; 찾기용 임시(파일 번호 목록)
+SG_TTD   = $A200           ; 새 곡 제목(today.bin)
+SG_TPL   = $A400           ; 듣고 있는 곡 제목
+SG_TT    = $A600           ; 661 한 쪽(8줄) 제목 — 줄마다 482바이트(~$B510)
 SG_TTL   = 482             ; 제목 조각 최대(1 + 30열 × 16)
 
 C_FILE_DELETE   = 43
@@ -29,10 +34,13 @@ R_FILE_LIST     = 21
 fpath:    .res 1           ; ESP 파일 경로(보통 2 = USER, 곡은 0 = SAVE). net.s download·file_open 이 씀
 sg_n:     .res 1           ; 저장한 곡 수
 sg_scan:  .res 1           ; 1 = 켠 뒤 목록을 읽었음
-sg_today: .res 1           ; 오늘 곡의 표 번호($FF 없음)
+sg_today: .res 1           ; 새 곡(today.bin)이 저장돼 있으면 그 표 번호($FF 아직 안 받음·없음)
+sg_tno:   .res 2           ; 새 곡 번호(0 = 없음)
+sg_tsec:  .res 2           ; 새 곡 길이(초)
+sg_dlreq: .res 1           ; 1 = 새 곡 받기 요청(메인 루프가 sg_dl_run)
 sg_play:  .res 1           ; 듣고 있는 곡의 표 번호($FF 내장곡·정지)
-sg_ld:    .res 1           ; $8000 에 읽어 둔 곡의 파일 번호($FF 없음)
-sg_warn:  .res 1           ; 1 = 꽉 참, 2 = 공간 부족 (오늘 곡을 저장 못 함)
+sg_ld:    .res 1           ; $9000 에 읽어 둔 곡의 파일 번호($FF 없음)
+sg_warn:  .res 1           ; 1 = 꽉 참, 2 = 공간 부족 (새 곡을 받지 못함)
 sg_idx:   .res 1           ; 661 목록 위치
 sg_top:   .res 1
 sg_del:   .res 1           ; 661 「けす？」 줄($FF 없음)
@@ -40,7 +48,6 @@ sg_tpend: .res 1           ; 661 제목을 못 읽음(받는 중) → 받기 뒤
 sg_pend:  .res 1           ; 받는 중이라 못 튼 곡(표 번호+1)
 sg_t:     .res 4
 sg_x:     .res 1
-sg_skip:  .res 2           ; 사용자가 지운 오늘 곡 번호(다시 받지 않음, 끄면 잊음)
 sg_chg:   .res 1           ; 이번 받기에서 오늘 곡·저장 목록이 바뀜(660·661 다시 그리기)
 sg_nbuf:  .res 15          ; "music/mXXXX.sg"
 
@@ -62,13 +69,14 @@ sg_init:                   ; 켤 때
   sta sg_n
   sta sg_scan
   sta sg_warn
-  sta sg_skip
-  sta sg_skip+1
+  sta sg_tno
+  sta sg_tno+1
+  sta sg_dlreq
   sta sg_tpend
   sta sg_pend
   rts
 
-; 표 X 의 주소 → gp (뱅크 SG_RAM 이 $8000 에 있을 때)
+; 표 X 의 주소 → gp (뱅크 SG_MRAM 이 $8000 에 있을 때)
 sg_ent:
   txa
   asl
@@ -79,11 +87,11 @@ sg_ent:
   sta gp+1
   rts
 
-; 받기 때마다 (net.s): 처음이면 저장한 곡 목록 읽기 → 오늘 곡 확인·받기
+; 받기 때마다 (net.s): 처음이면 저장한 곡 목록 읽기 → 새 곡 정보(today.bin)
 sg_sync:
   lda #0
   sta sg_chg
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   lda sg_scan
   bne :+
@@ -233,7 +241,8 @@ sg_find:
   sec
   rts
 
-; 오늘 곡: today.bin → 표에 있으면 그것, 없으면(자리·공간이 있으면) 받아서 저장
+; 새 곡 정보: today.bin(USER 31) → sg_tno·sg_tsec·SG_TTD(제목), 저장돼 있으면 sg_today. 곡 자체는 받지 않음
+;  today.bin 판 2: 'FCTD' 2 0 · 곡 번호 u16 @6 · CRC u32 @8 · .sg 크기 u16 @12 · 길이(초) u16 @14 · 제목 길이 u16 @16 · 제목 @18
 sg_today_chk:
   lda #2
   sta fpath
@@ -247,62 +256,153 @@ sg_today_chk:
   lda #TD_FID
   jsr file_open
   jcs @x
-  lda #14
+  lda #18
   jsr file_read
-  bcs @fc
-  cmp #14
-  bne @bad
+  jcs @fc
+  cmp #18
+  jne @bad
   lda RXBUF+3
   cmp #'F'
-  bne @bad
+  jne @bad
+  lda RXBUF+3+4
+  cmp #2
+  jne @bad
   lda RXBUF+3+6
   sta sg_t
   lda RXBUF+3+7
   sta sg_t+1
+  lda RXBUF+3+14
+  sta sg_tsec
+  lda RXBUF+3+15
+  sta sg_tsec+1
+  lda RXBUF+3+16
+  sta nrem
+  lda RXBUF+3+17
+  sta nrem+1
   jsr rx_ack
-  jsr file_close
-  lda sg_t
-  ora sg_t+1
-  beq @x                   ; 오늘 곡 없음
+  lda sg_t                 ; 바뀌었으면 660 다시 그리기
+  cmp sg_tno
+  bne :+
+  lda sg_t+1
+  cmp sg_tno+1
+  beq :++
+: inc sg_chg
+: lda sg_t
+  sta sg_tno
+  lda sg_t+1
+  sta sg_tno+1
+  lda nrem+1               ; 제목은 482 바이트까지
+  cmp #>SG_TTL
+  bcc @tl
+  bne @cap
+  lda nrem
+  cmp #<SG_TTL+1
+  bcc @tl
+@cap:
+  lda #<SG_TTL
+  sta nrem
+  lda #>SG_TTL
+  sta nrem+1
+@tl:
+  lda #0                   ; 못 읽으면 빈 제목
+  sta SG_TTD
+  lda nrem
+  ora nrem+1
+  beq :+
+  lda #<SG_TTD
+  sta nptr
+  lda #>SG_TTD
+  sta nptr+1
+  jsr file_read_all
+  bcc :+
+  lda #0
+  sta SG_TTD
+: jsr file_close
+  ldx #$FF                 ; 저장돼 있나
+  lda sg_tno
+  ora sg_tno+1
+  beq :+
+  lda sg_tno
+  sta sg_t
+  lda sg_tno+1
+  sta sg_t+1
   jsr sg_find
-  bcc @new
-  cpx sg_today
+  bcs :+
+  ldx #$FF
+: cpx sg_today
   beq @x
   stx sg_today
   inc sg_chg
-  jmp sg_ttd_load          ; 제목 다시
-@new:
-  lda sg_today             ; 오늘 곡이 바뀌었는데 아직 없음 → 「きょうの曲はまだ」
+  rts
+@bad:
+  jsr rx_ack
+@fc:
+  jsr file_close
+@x:
+  rts
+
+; 새 곡 받기 (메인 루프가 sg_dlreq 를 보고 FAR 로): 자리·공간 확인 → 받기·확인·저장 → 틀기
+sg_dl_run:
+  lda #0
+  sta sg_dlreq
+  lda sg_tno
+  ora sg_tno+1
+  bne :+
+  rts
+: lda sg_today
   cmp #$FF
   beq :+
-  lda #$FF
-  sta sg_today
-  inc sg_chg
-: lda sg_t                 ; 오늘 곡을 사용자가 지웠으면 다시 받지 않음(켜 있는 동안)
-  cmp sg_skip
-  bne :+
-  lda sg_t+1
-  cmp sg_skip+1
-  beq @x
-: lda #0
+  rts                      ; 이미 있음
+: lda sig                  ; 머리줄 「받는 중」
+  pha
+  lda #2
+  sta sig
+  lda prg_lo               ; 끼어든 조작이 쓸 $8000 (지금 페이지)
+  sta main_lo
+  lda prg_hi
+  sta main_hi
+  inc in_sync
+  lda #SG_MRAM
+  jsr map_ram
+  lda #0
   sta sg_warn
   lda sg_n
   cmp #SG_MAX
   bcc :+
   lda #1                   ; 꽉 참
   sta sg_warn
-  inc sg_chg
-  rts
+  bne @end
 : jsr sg_space
   bcc :+
-  lda #2                   ; 공간 부족
+  lda #2                   ; ESP 공간 부족
   sta sg_warn
-  rts
-: jmp sg_get
-@bad:
-  jsr rx_ack
-@fc:
-  jsr file_close
+  bne @end
+: lda sg_tno
+  sta sg_t
+  lda sg_tno+1
+  sta sg_t+1
+  jsr sg_get
+  ldx sg_today
+  cpx #$FF
+  beq @end
+  jsr sg_play_x
+@end:
+  lda #2
+  sta fpath
+  jsr map_rom_cur
+  lda #0
+  sta in_sync
+  pla
+  sta sig
+  FAR net_after            ; 받는 동안 미룬 저장·다시 그리기
+  lda mode900
+  bne @x
+  lda pidx
+  cmp #MUS_IDX
+  beq :+
+  cmp #SL_IDX
+  bne @x
+: jmp load_page
 @x:
   rts
 
@@ -427,7 +527,9 @@ sg_get:
   dex
   stx sg_today
   inc sg_chg
-  jmp sg_ttd_load
+  lda #2
+  sta fpath
+  rts
 @undo:
   dec sg_n
 @del:
@@ -615,41 +717,36 @@ sg_title:
   sec
   rts
 
-; 오늘 곡 제목 → SG_TTD
-sg_ttd_load:
-  ldx sg_today
-  cpx #$FF
-  beq :+
-  lda #<SG_TTD
-  sta sg_t+2
-  lda #>SG_TTD
-  sta sg_t+3
-  jsr sg_title
-  bcc :+
-  lda #0                   ; 못 읽으면 빈 제목
-  sta SG_TTD
-: rts
-
-; 표 X 의 곡을 $8000 에 읽고 틀기 (C = 1 실패: 받는 중 등 → 부른 쪽이 sg_pend 에 남김)
+; 표 X 의 곡을 뱅크 SG_RAM 의 $9000 에 읽고 틀기 (C = 1 실패: 받는 중 등 → 부른 쪽이 sg_pend 에 남김)
 sg_play_x:
   bit nest                 ; 받는 도중(끼어든 조작)에는 ESP 를 못 씀 → C = 1 (sg_pend 로 끝나고 틂)
   bpl :+
   sec
   rts
 : stx sg_x
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   ldx sg_x
   jsr sg_ent
   ldy #0                   ; 이미 읽어 둔 곡이면 바로
   lda (gp),y
   cmp sg_ld
-  beq @go
-  jsr mus_stop_any
+  jeq @go
+  ldy #7                   ; 데이터가 12K 넘으면 틀지 않음(작업 RAM 보호)
+  lda (gp),y
+  cmp #SG_DMAX
+  bcc :+
+  jne @f
+  dey
+  lda (gp),y
+  jne @f
+: jsr mus_stop_any
   lda #$FF
   sta sg_ld
   lda #SG_PATH
   sta fpath
+  ldx sg_x
+  jsr sg_ent
   ldy #0
   lda (gp),y
   jsr file_open
@@ -672,13 +769,17 @@ sg_play_x:
   iny
   lda (gp),y
   sta nrem+1
-  lda #<$8000
+  lda #SG_RAM              ; 데이터 뱅크로 바꿔 읽기
+  jsr map_ram
+  lda #<SG_DATA
   sta nptr
-  lda #>$8000
+  lda #>SG_DATA
   sta nptr+1
   jsr file_read_all
   php
   jsr file_close
+  lda #SG_MRAM
+  jsr map_ram
   plp
   bcs @f
   lda #<SG_TPL             ; 제목도 (못 읽어도 곡은 틂)
@@ -700,7 +801,9 @@ sg_play_x:
   sta fpath
   lda sg_x
   sta sg_play
-  FAR mus_play_ext         ; (뱅크 SG_RAM 이 $8000 에 있는 채로)
+  lda #SG_RAM              ; 엔진이 머리를 읽도록 데이터 뱅크를 놓고
+  jsr map_ram
+  FAR mus_play_ext
   jsr map_rom_cur
   lda #0
   sta sg_pend
@@ -757,7 +860,7 @@ mus_resume:
 .segment "MODN"
 ; 661 한 쪽(sg_top 부터 8곡)의 제목 → SG_TT + i×482. C = 1 이면 못 읽음(받는 중)
 sg_titles8:
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   lda #0
   sta sg_t+1               ; 줄
@@ -809,20 +912,11 @@ sg_del_x:
   sec
   rts
 : stx sg_x
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   ldx sg_x
   jsr sg_ent
-  lda sg_x                 ; 오늘 곡을 지움 → 번호 기억
-  cmp sg_today
-  bne :+
-  ldy #1
-  lda (gp),y
-  sta sg_skip
-  iny
-  lda (gp),y
-  sta sg_skip+1
-: ldy #0
+  ldy #0
   lda (gp),y
   sta sg_t
   cmp sg_ld                ; 읽어 둔 곡이면 끄고 비움
@@ -857,7 +951,7 @@ sg_del_x:
   jsr @fix
   sta sg_play
   lda #0
-  sta sg_warn              ; 자리가 생김 → 다음 받기에서 오늘 곡을 다시 시도
+  sta sg_warn              ; 자리가 생김
   jsr map_rom_cur
   clc
   rts
@@ -907,7 +1001,7 @@ sg_660:
   jsr put_phrase
   lda #SG_TC
   sta tcol
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   lda #<SG_TPL
   ldx #>SG_TPL
@@ -919,32 +1013,87 @@ sg_660:
   ldx #4                   ; 오늘 곡 줄 앞 ♪
   jsr sg_note
 @rows:
-  ; 오늘 곡 줄: 제목(흰) + 「きょう」(하늘) 또는 「きょうの曲はまだ」
-  lda #7
-  jsr set_color
+  ; 새 곡 줄: (작은 「new」 노랑) 제목(흰) … 길이 m:ss(하늘). 없으면 「新しい曲はまだ」
   lda links+4
   clc
   adc #4
   sta tcol
   lda links+5
   sta trow
-  lda sg_today
-  cmp #$FF
+  lda #7
+  jsr set_color
+  lda sg_tno
+  ora sg_tno+1
   bne :+
   ldx #1
   jsr ph660x
   jmp @cnt
-: lda #SG_RAM
+: lda #SG_MRAM
   jsr map_ram
   lda #<SG_TTD
   ldx #>SG_TTD
   jsr put_phrase
   jsr map_rom_cur
+  lda sg_today             ; 아직 안 받은 곡 → 작은 「new」(♪ 자리)
+  cmp #$FF
+  bne :+
+  lda links+4
+  clc
+  adc #2
+  sta tcol
+  lda links+5
+  sta trow
+  lda #6
+  jsr set_color
+  ldx #14
+  jsr ph660x
+: lda sg_tsec              ; 길이
+  ora sg_tsec+1
+  beq @cnt
+  lda links+5
+  sta trow
+  lda sg_tsec              ; 분 = 초 / 60
+  sta sg_t
+  lda sg_tsec+1
+  sta sg_t+1
+  ldx #0
+@div:
+  lda sg_t
+  sec
+  sbc #60
+  tay
+  lda sg_t+1
+  sbc #0
+  bcc :+
+  sta sg_t+1
+  sty sg_t
+  inx
+  bne @div
+: stx sg_t+2               ; 분
+  ldy #SG_RC_TIME
+  cpx #10
+  bcc :+
+  dey
+: sty tcol
   lda #5
   jsr set_color
-  lda #SG_RC_KYO
-  sta tcol
-  ldx #0
+  lda sg_t+2
+  jsr sg_num660
+  ldx #0                   ; :
+  jsr ph660x
+  lda sg_t                 ; 초 두 자리
+  ldx #4
+: cmp #10
+  bcc :+
+  sbc #10
+  inx
+  bne :-
+: pha
+  jsr ph660x
+  pla
+  clc
+  adc #4
+  tax
   jsr ph660x
 @cnt:
   ; 저장 곡 수: 「N曲」(하늘) 또는 「いっぱい」(노랑)
@@ -1033,10 +1182,30 @@ sg_660a:
   rts
 : ldx sg_today
   cpx #$FF
-  beq @x
-  jsr sg_toggle_x
-@x:
+  beq @new
+  jsr sg_toggle_x          ; 저장돼 있음 → 재생/정지
   jsr load_page
+  sec
+  rts
+@new:
+  lda sg_tno               ; 아직 안 받은 새 곡 → 받기(꽉 찼으면 661 안내로)
+  ora sg_tno+1
+  beq @x
+  lda sg_n
+  cmp #SG_MAX
+  bcc :+
+  lda #2
+  sta sel
+  lda #0
+  sta sg_idx
+  sta sg_top
+  lda #$FF
+  sta sg_del
+  clc                      ; → 「保存した曲」 링크
+  rts
+: lda #1
+  sta sg_dlreq
+@x:
   sec
   rts
 
@@ -1122,7 +1291,7 @@ sl_overlay:
   bne @mark
   lda #7
   jsr set_color
-  lda #SG_RAM
+  lda #SG_MRAM
   jsr map_ram
   ldx sg_t+1               ; 제목 = SG_TT + 줄 × 482
   lda #<SG_TT

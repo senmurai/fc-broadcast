@@ -208,6 +208,10 @@ const colorOf=v=>typeof v==='number'?v:(CI[v]??7);
 /* ===== 2. 통일 글리프 DB: 전각 16×16(한글·가나·한자) / 반각 8×16(영숫자) ===== */
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
 const GL=new Map();
+/* 작은 「new」 표시(U+E001, 2열). 660 새 곡 줄의 ♪ 자리에 노랑으로 (12/26) */
+{const n=['XXX.','X..X','X..X','X..X','X..X'],e=['.XX.','X..X','XXXX','X...','.XXX'],w=['X...X','X...X','X.X.X','X.X.X','.X.X.'],d=new Uint8Array(32);
+ for(let i=0;i<5;i++){const r='.'+n[i]+'.'+e[i]+'.'+w[i];let v=0;for(let x=0;x<16;x++)if(r[x]==='X')v|=0x8000>>x;d[(7+i)*2]=v>>8;d[(7+i)*2+1]=v&255}
+ GL.set(0xE001,{w:16,d,o:0})}
 function loadFont(R,B,w){const d=b64(B),sz=w===8?16:32;let i=0;for(const[a,z]of R)for(let c=a;c<=z;c++){GL.set(c,{w,d,o:i*sz});i++}}
 loadFont(FONT_HALF_R,FONT_HALF_B64,8);loadFont(FONT_FULL_R,FONT_FULL_B64,16);
 const GETA=GL.get(0x3013);
@@ -471,9 +475,9 @@ function getList(p){
   if(p.areaPick!=null){const[,as]=JMA_PREFS[st.wxp|0]||JMA_PREFS[0];return as.map(([k,n])=>({label:n,action:'reg'+p.areaPick+':'+k,mark:st.reg.ja[p.areaPick]===k}))}
   if(p.regionPick!=null)return regKeys().map(k=>({label:REGIONS[k].name,action:'reg'+p.regionPick+':'+k,mark:st.reg[st.lang][p.regionPick]===k}));
   if(p.staPick)return STA[st.lang].stations.map((n,i)=>({label:n,action:'sta:'+i,mark:st.sta[st.lang]===i}));
-  if(p.music){const td=LIB.findIndex(x=>x.id===TODAY),full=LIB.length>=LIB_MAX;   /* 내장곡 + きょうの曲 + 保存した曲(→661) */
+  if(p.music){const td=TODAY?LIB.findIndex(x=>x.id===TODAY.id):-1,full=LIB.length>=LIB_MAX;   /* 내장곡 + 새 곡(고르면 받기, 12/26) + 保存した曲(→661) */
     return [...SONGS.map((s,i)=>({label:(MUS.now&&MUS.now.i===i&&MUS.now.lib==null?'♪':'　')+L(s.title),right:songLen(s),rcol:s.loop?'C':'Y',action:'song:'+i})),
-      {label:(td>=0&&MUS.now&&MUS.now.lib===td?'♪':'　')+(td>=0?LIB[td].title:L(J('きょうの曲はまだ','오늘의 곡 아직'))),right:td>=0?L(J('きょう','오늘')):'',rcol:'C',action:td>=0?'lib:'+td:''},
+      {label:(td>=0&&MUS.now&&MUS.now.lib===td?'♪':'　')+(TODAY?TODAY.title:L(J('新しい曲はまだ','새 곡은 아직'))),right:TODAY&&TODAY.sec?Math.floor(TODAY.sec/60)+':'+two(TODAY.sec%60):'',rcol:'C',action:TODAY?'today':''},
       {label:'　'+L(J('保存した曲','저장한 곡')),right:full?L(J('いっぱい','가득')):LIB.length+L(J('曲','곡')),rcol:full?'Y':'C',to:661}]}
   if(p.libList)return LIB.map((x,i)=>({label:(MUS.now&&MUS.now.lib===i?'♪':'　')+x.title,right:st.libDel===i?L(J('けす？','지울까?')):'',rcol:'R',action:'lib:'+i}));
   if(p.alarmEdit){const a=st.alarmSet,oo=v=>v?'ON':'OFF';return[{label:J('アラーム','알람'),right:oo(a.on),k:'on'},{label:J('時刻','시각'),right:two(a.h)+':'+two(a.m),k:'tm'},{label:J('時報','시보'),right:oo(a.jiho),k:'jiho'},{label:J('音','소리'),right:a.snd?L(SONGS[a.snd-1].title):L(J('チャイム','차임')),k:'snd'},{label:J('テスト','테스트'),action:'alarmTest'},{label:J('おやすみ','잘 자 알림'),right:'$oya',to:751}]}
@@ -530,7 +534,7 @@ function renderSong(s){if(MUS.cache[s.id])return MUS.cache[s.id];const{ev,rows}=
     return MUS.cache[s.id]={out:o2,met:m2,frames:frames+frames-lf,sec:o2.length/SR,loopSec:len/SR,loopFr:frames}}
   return MUS.cache[s.id]={out,met,frames,sec:len/SR}}
 /* 받은 곡(저장한 곡). 카트는 ESP 플래시 SAVE 경로에 저장(cart/src/song.s). 목업은 소리 없이 ♪ 만 */
-const LIB_MAX=30,LIB=[{id:'the_flowerpot',title:'ザ・フラワーポット'}];let TODAY='the_flowerpot';
+const LIB_MAX=30,LIB=[];let TODAY={id:'the_flowerpot',title:'ザ・フラワーポット',sec:53};   /* TODAY = 서버의 새 곡(today.bin). LIB 에 없으면 660 에 작은 new, 고르면 받아서 LIB 에 넣고 틂 */
 function playLib(i){stopSong();if(LIB[i])MUS.now={lib:i,t0:performance.now()/1000,fake:true}}
 const songLen=s=>{const sec=Math.round(s.ev?s.rows*s.rd:s.chords.length*8*60/s.bpm/2);return Math.floor(sec/60)+':'+two(sec%60)};
 function playSong(i,opt){stopSong();const s=SONGS[i];if(!s)return;const off=(opt&&opt.off)||0;if(!(opt&&opt.from==='alarm'))MUS.last=i;try{const ac=MUS.ac||(MUS.ac=new(window.AudioContext||window.webkitAudioContext)());ac.resume&&ac.resume();
@@ -756,6 +760,7 @@ function systemElements(p){
       if(a.on)els.push(T(1,24,L(J('※オフ中はアラームも鳴りません','※꺼져 있으면 알람도 안 울려요')),'R'))}
     const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで再生／停止','↑↓ 선택  A 재생/정지'):p.libList?(st.libDel!=null?J('Aでけす　Bでやめる','A로 지우기  B로 취소'):J('Aできく　←→でけす','A로 듣기  ←→로 지우기')):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):p.page===840?J('Aか←→でページを変更','A나 ←→로 페이지 변경'):SYS.lhint;
     if(p.music){const n=MUS.now,mt=songMeters()||Array(7).fill(0),s=n&&SONGS[n.i];
+      if(TODAY&&LIB.findIndex(x=>x.id===TODAY.id)<0)els.push(T(4,18,'\uE001','Y'));   /* 아직 안 받은 새 곡: 작은 new(노랑) */
       els.push(T(1,4,n?'♪ '+(n.lib!=null?LIB[n.lib].title:L(s.title)):L(J('停止中','정지')),n?'Y':'B'));
       const X=i=>44+i*24+(i>=4?8:0);els.push(T(X(0)/8|0,6,'2A03','G'),T(X(4)/8|0,6,'VRC6','M'));
       MCH.forEach(([nm],i)=>{const on=i<4||!s||s.vrc6||n.lib!=null,col=i<4?'G':'M',v=on?mt[i]:0,rows=[];
@@ -1009,7 +1014,7 @@ window.FC_EXPORT={
     return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
   strCols(t){return strCols(t)},   // gen_assets: 글 폭(열)
-  setLib(n,today){LIB.length=0;for(let i=0;i<n;i++)LIB.push({id:'s'+i,title:i?'ソング'+i:'ザ・フラワーポット'});TODAY=today?LIB[0]&&LIB[0].id:null},   // gen_assets 템플릿용
+  setLib(n,today){LIB.length=0;for(let i=0;i<n;i++)LIB.push({id:'s'+i,title:i?'ソング'+i:'ザ・フラワーポット'});TODAY=today?{id:'new',title:'ザ・フラワーポット',sec:53}:null},   // gen_assets 템플릿용
   lines(){return{lines:Object.keys(LINES).filter(k=>LINES[k].c==='ja').map(k=>({key:k,...LINES[k]})),ops:OPS.ja,tstat:TSTAT,def:['o_tama','m_marunouchi','t_oedo']}},   // 300 交通(수집 스크립트·gen_assets 가 씀)
   setLines(keys,stat,op){st.lang='ja';if(op)st.op=op;st.lines.ja=keys.slice();if(stat)Object.keys(LINES).forEach((k,i)=>{if(LINES[k].c==='ja')LINES[k].s=stat[k]|0})},
   special(sp){window.__SP=sp?{name:J(sp.name,sp.name),say:J(sp.say,sp.say),rows:sp.rows,thumb:sp.thumb&&(sp.thumb[0]||sp.thumb[1])?sp.thumb:null,md:sp.md}:null},
@@ -1151,6 +1156,9 @@ function openItem(p,m){if(!m)return;const ac=m.action||'';if(m.action==='langTog
   if(ac==='alarmTest')return fireAlarm('alarm',true);
   if(ac==='oyaTest')return fireAlarm('oyasumi',true);
   if(ac.startsWith('song:')){const i=+ac.slice(5);if(MUS.now&&MUS.now.i===i&&MUS.now.lib==null)stopSong();else playSong(i);return rebuild()}
+  if(ac==='today'){if(!TODAY)return;let i=LIB.findIndex(x=>x.id===TODAY.id);   /* 새 곡: 받아서 저장하고 틂(꽉 찼으면 661 안내) */
+    if(i<0){if(LIB.length>=LIB_MAX){st.sel[660]=2;return go(661)}LIB.push({id:TODAY.id,title:TODAY.title});i=LIB.length-1}
+    if(MUS.now&&MUS.now.lib===i)stopSong();else playLib(i);return rebuild()}
   if(ac.startsWith('lib:')){const i=+ac.slice(4);if(MUS.now&&MUS.now.lib===i)stopSong();else playLib(i);return rebuild()}
   if(['del','back'].includes(ac)){const b=st.board[st.lang],e=boardEntries()[st.sel[700]|0];if(ac==='del'&&e&&e.m){st.board[st.lang]=b.filter(x=>x!==e.m);say(L(J('消しました','지웠습니다')))}
     st.sel[700]=0;return go(700,false)}

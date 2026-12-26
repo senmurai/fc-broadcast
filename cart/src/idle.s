@@ -308,6 +308,8 @@ idle_redraw:
   lda #$24
   jsr clear_nt
   ; 스프라이트 숨김(900 에서는 OAM DMA 를 안 하므로 여기서 한 번)
+  lda #0                   ; 660 미터를 그만 그림(안 그러면 작은 이동 때 OAM 과 함께 미터가 올라감, 12/26)
+  sta mus_pg
   lda #$FF
   ldx #0
 : sta oam,x

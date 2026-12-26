@@ -35,7 +35,7 @@ mus_fc:   .res 2              ; 재생한 프레임(첫 바퀴 세기)
 mus_bgm:  .res 1              ; 1 = 반복부터 리드·에코(2A03 펄스) 끔
 mus_lock: .res 1              ; ≠0: 메인이 엔진을 만지는 중 → NMI 는 건너뜀
 mus_nb:   .res 1              ; NMI 안에서 엔진이 도는 중(겹침 방지)
-mus_ext:  .res 1              ; 1 = 받은 곡(데이터는 PRG-RAM 뱅크 SG_RAM 의 $8000, song.s)
+mus_ext:  .res 1              ; 1 = 받은 곡(데이터는 PRG-RAM 뱅크 SG_RAM 의 $9000(SG_DATA), song.s)
 
 .segment "MODS"
 mus_init:
@@ -108,8 +108,8 @@ mus_play_ext:
   jsr snd_stop
   lda #1
   sta mus_ext
-  ldx #<$8000
-  ldy #>$8000
+  ldx #<SG_DATA
+  ldy #>SG_DATA
   lda #1                    ; NTSC
   jsr famistudio_init
   lda #0
