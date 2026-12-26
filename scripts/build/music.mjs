@@ -4,7 +4,7 @@
 // 카트는 today.bin(번호·길이·제목)만 받아 660 에 새 곡을 보이고, 사용자가 고르면 곡을 받아 ESP 플래시 SAVE 경로에 저장한다(cart/src/song.s).
 // 곡 이름 글자는 목업(renderer)의 글꼴로 그림. ca65/ld65(cc65) 필요.
 // 형식 (.sg, 리틀 엔디언):
-//   0  'FCSG'   4  판(1)   5  플래그(bit0 반복)   6  곡 번호 u16   8  CRC32(머리 뒤 전부)
+//   0  'FCSG'   4  판(2)   5  플래그(bit0 반복)   6  곡 번호 u16   8  CRC32(머리 뒤 전부)
 //   12 글 조각 길이 u16    14 곡 데이터 길이 u16  16~ 글 조각(put_phrase 형식: 열 수, 열마다 16바이트) → 곡 데이터
 // today.bin 판 2: 'FCTD' 2 0 곡 번호 u16 · CRC32(.sg) u32 · .sg 크기 u16 · 길이(초) u16 · 제목 조각 길이 u16 · 제목 조각 (곡이 없으면 번호 0)
 import { readFile, writeFile, mkdir, readdir, unlink, rm } from 'node:fs/promises';
@@ -102,7 +102,7 @@ export function phrase(T) {
 export function packSong(no, loop, ph, data) {
   const body = Buffer.concat([ph, data]);
   const h = Buffer.alloc(16);
-  h.write('FCSG', 0, 'ascii'); h[4] = 1; h[5] = loop ? 1 : 0; h.writeUInt16LE(no, 6); h.writeUInt32LE(crc32(body), 8);
+  h.write('FCSG', 0, 'ascii'); h[4] = 2; /* 판 2 = 데이터 $9000 기준(판 1 은 $8000, 카트가 버림) */ h[5] = loop ? 1 : 0; h.writeUInt16LE(no, 6); h.writeUInt32LE(crc32(body), 8);
   h.writeUInt16LE(ph.length, 12); h.writeUInt16LE(data.length, 14);
   return Buffer.concat([h, body]);
 }

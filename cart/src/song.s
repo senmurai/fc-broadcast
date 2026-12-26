@@ -174,6 +174,9 @@ sg_head:
   lda RXBUF+3+2
   cmp #'S'
   bne @bad
+  lda RXBUF+3+4            ; 판 2 만($9000 기준). 판 1($8000, 12/26 첫 판)은 버림 — 그 번호는 빈 자리로 보고 다시 받을 때 덮어씀
+  cmp #2
+  bne @bad
   ldx sg_n
   jsr sg_ent
   ldy #0
