@@ -138,18 +138,19 @@ async function main() {
       // 音楽室: 상태 줄·목록 ♪ 자리를 비운 템플릿 + 문구 조각(이 페이지 뱅크에). 미터는 카트가 스프라이트로
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      fill(1, 4, 31, 2); fill(1, 16, 2, 2); fill(2, 18, 30, 2); fill(20, 20, 12, 2);   // (12/26) きょうの曲 줄·저장 곡 수는 카트가 그림(song.s)
+      fill(2, 18, 30, 2); fill(4, 20, 2, 2); fill(20, 20, 12, 2); fill(1, 22, 31, 2);   // (12/26 뮤직박스) 장착한 곡 줄·new·곡 수·알림 줄은 카트가 그림(song.s)
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 1, 1 << 5]);   // W Y B C
       if (!body.errs.length) {
         const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
-        const lines = [`ph660_stop: .byte ${hex(await phraseBytes('停止中'))}`, `ph660_note: .byte ${hex(await phraseBytes('♪'))}`];
-        for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes('♪ ' + songs[i]))}`);
+        const lines = [];
+        for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes(songs[i]))}`);   // 내장곡 이름
+        lines.push(`ph660_s_lo: .byte ${songs.map((_, i) => `<ph660_s${i}`).join(',')}`, `ph660_s_hi: .byte ${songs.map((_, i) => `>ph660_s${i}`).join(',')}`);
         lines.push(`MUS_NSONG = ${songs.length}`);
         const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
-        const T660 = [':', '新しい曲はまだ', '曲', 'いっぱい', ...'0123456789', '\uE001'];   // 14 = 작은 new(목업 글리프)
+        const T660 = ['▶', '■', '曲', '曲をえらんでね', ...'0123456789', '\uE001', '曲がありません', '新しい曲がとどきました', 'いっぱいです。1曲以上けしてね'];   // 14 = 작은 new(목업 글리프)
         for (let i = 0; i < T660.length; i++) lines.push(`ph660_x${i}: .byte ${hex(await phraseBytes(T660[i]))}`);
         lines.push(`ph660_x_lo: .byte ${T660.map((_, i) => `<ph660_x${i}`).join(',')}`, `ph660_x_hi: .byte ${T660.map((_, i) => `>ph660_x${i}`).join(',')}`);
-        sgAsm.push(`SG_TC = ${1 + await SC('♪ ')}`, `SG_RC_TIME = ${30 - await SC('0:00')}`, `SG_RC_FULL = ${30 - await SC('いっぱい')}`, `SG_W_KYOKU = ${await SC('曲')}`);
+        sgAsm.push(`SG_TC = ${4 + await SC('▶ ')}`, `SG_TC2 = ${4 + await SC('　 ')}`, `SG_W_KYOKU = ${await SC('曲')}`);
         extraAsm = lines;
       }
     } else if (TRAFFIC && (no === 300 || no === 310 || no === 311)) {
@@ -185,12 +186,13 @@ async function main() {
       body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 2, 1 << 4, 1 << 6]);   // W C R G Y
       if (!body.errs.length) {
         const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
-        const TX = [...'0123456789', '/', 'けす？', 'Aできく　←→でけす', 'Aでけす　Bでやめる', 'いっぱいです。1曲以上けしてね', '保存した曲はありません', '♪'];
+        const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
+        const TX = [...'0123456789', '/', 'けす？', 'Aでセット　←→でけす', 'Aでけす　Bでやめる', 'いっぱいです。1曲以上けしてね', '曲がありません', '♪', '保存', '\uE001', ...songs];   // 19~ = 내장곡 이름
         const lines = [];
         for (let i = 0; i < TX.length; i++) lines.push(`ph661_${i}: .byte ${hex(await phraseBytes(TX[i]))}`);
         lines.push(`ph661_lo: .byte ${TX.map((_, i) => `<ph661_${i}`).join(',')}`, `ph661_hi: .byte ${TX.map((_, i) => `>ph661_${i}`).join(',')}`);
         extraAsm = lines;
-        sgAsm.push(`SL_RC_DEL = ${30 - await SC('けす？')}`);
+        sgAsm.push(`SL_RC_DEL = ${30 - await SC('けす？')}`, `SL_W_HOZON = ${await SC('保存')}`, `SL_TC = ${4 + await SC('　')}`);
       }
     } else if (no === 750 || no === 759 || no === 751 || no === 758 || no === 757) {
       // 750 アラーム설정 / 759 알람 화면: 시각·문구 자리를 비운 템플릿 + 문구 조각
@@ -542,11 +544,12 @@ async function main() {
     const off = ch === 'P' ? a - 1 : Math.round((a + b) / 2) - 3;
     for (let r = 0; r < 2; r++) { const t = Buffer.alloc(16); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const sx = off + x, on = sx >= 0 && sx < D.w && D.L[(r * 8 + y) * D.w + sx]; const kk = on ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; } glyph.push(t); } }
   await writeFile(`${OUT}/ui.chr`, Buffer.concat(glyph));
-  // 音楽室 미터: 막대 1개 = 스프라이트 6개(8×48). 목업과 같은 3px 눈금(2px 켜짐), 음량 0~15 → 타일 표
+  // 音楽室 미터: 막대 1개 = 스프라이트 8개(8×64). 목업과 같은 4px 눈금(3px 켜짐, 16칸 = 63px), 음량 0~15 → 타일 표.
+  //   꺼진 막대는 맨 아래 칸만 색 2(파랑, 660 에서 스프라이트 팔레트 2·3 의 2번 색을 파랑으로)
   { const tiles = [], dict = new Map(), map = [];
-    for (let v = 0; v < 16; v++) for (let t = 0; t < 6; t++) {
+    for (let v = 0; v < 16; v++) for (let t = 0; t < 8; t++) {
       const b = Buffer.alloc(16);
-      for (let r = 0; r < 8; r++) { const y = t * 8 + r; if (y > 46) continue; const k = Math.floor((46 - y) / 3), seg = (46 - y) % 3 < 2; if (seg && k < v) b[r] = 0xFF; }
+      for (let r = 0; r < 8; r++) { const y = t * 8 + r; if (y > 62) continue; const k = Math.floor((62 - y) / 4), seg = (62 - y) % 4 < 3; if (seg && k < v) b[r] = 0xFF; else if (seg && k === 0 && v === 0) b[r + 8] = 0xFF; }
       const key = b.toString('hex'); let id = dict.get(key); if (id == null) { id = tiles.length; dict.set(key, id); tiles.push(b); }
       map.push(id);
     }

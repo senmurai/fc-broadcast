@@ -166,7 +166,19 @@ mus_frame:                  ; 메인: 660 미터만 (엔진은 NMI)
 ; ---------------------------------------------------------------------
 ; 660 화면 (load_page 안, 화면 꺼짐): 상태 줄·♪ 표시, 미터 타일 → 스프라이트 CHR 뱅크 1
 mus_overlay:
-  FAR sg_660                ; 상태 줄·♪·きょうの曲·저장 곡 수 (song.s)
+  FAR sg_660                ; 장착한 곡 줄·new·곡 수·알림 줄 (song.s)
+  lda #$3F                  ; 스프라이트 팔레트 2·3 의 2번 색 = 파랑(꺼진 미터의 맨 아래 칸)
+  sta PPUADDR
+  lda #$1A
+  sta PPUADDR
+  lda #$12
+  sta PPUDATA
+  lda #$3F
+  sta PPUADDR
+  lda #$1E
+  sta PPUADDR
+  lda #$12
+  sta PPUDATA
 @list:
   ; 미터 타일 + 커서 → 스프라이트 뱅크 1
   lda #1
@@ -195,7 +207,7 @@ mus_overlay:
   sta mus_pg
   jmp mus_meters
 
-; 미터 7개 × 스프라이트 6개 → oam+4~ (채널 음량 = 볼륨 엔벨로프 값, 음이 없으면 0, 삼각파는 15)
+; 미터 7개 × 스프라이트 8개 → oam+4~ (12/26 뮤직박스: 4px 눈금 16칸, y 64~126) (채널 음량 = 볼륨 엔벨로프 값, 음이 없으면 0, 삼각파는 15)
 met_x:   .byte 48,72,96,120,152,176,200
 met_ch:  .byte 0,1,2,3,5,6,7
 met_env: .byte FAMISTUDIO_CH0_ENVS, FAMISTUDIO_CH1_ENVS, FAMISTUDIO_CH2_ENVS, FAMISTUDIO_CH3_ENVS, FAMISTUDIO_VRC6_CH0_ENVS, FAMISTUDIO_VRC6_CH1_ENVS, FAMISTUDIO_VRC6_CH2_ENVS
@@ -229,15 +241,13 @@ mus_meters:
   and #$0F
 : sta mus_t
 @lv:
-  ; mus_t = 음량 → met_map[v*6 + t]
+  ; mus_t = 음량 → met_map[v*8 + t]
   lda mus_t
   asl
-  sta mus_t+1
   asl
-  clc
-  adc mus_t+1                ; v*6
-  sta mus_t+1
-  lda #65                   ; 맨 위 y (66 - 1)
+  asl
+  sta mus_t+1               ; v*8
+  lda #63                   ; 맨 위 y (64 - 1)
   sta mus_t
 @t:
   lda mus_t
@@ -263,7 +273,7 @@ mus_meters:
   clc
   adc #8
   sta mus_t
-  cmp #65+48
+  cmp #63+64
   bcc @t
   inx
   cpx #7
@@ -272,14 +282,23 @@ mus_meters:
 : rts
 
 ; 660 에서 A: 재생 / 정지
-mus_toggle:
+mus_toggle:                 ; 2P A: 장착한 곡 재생/정지 (660·661 이면 화면도)
   lda mus_on
   beq :+
   jsr mus_stop_m
-  jmp load_page
-: lda #0
-  jsr mus_play_m
-  jmp load_page
+  jmp @rd
+: FAR mb_play               ; (song.s) 장착한 곡이 없으면 아무것도
+@rd:
+  lda mode900
+  bne @x
+  lda pidx
+  cmp #MUS_IDX
+  beq :+
+  cmp #SL_IDX
+  bne @x
+: jmp load_page
+@x:
+  rts
 
 .segment "CODE"
 ; 매 프레임 (메인 루프)

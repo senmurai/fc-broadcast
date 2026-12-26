@@ -449,7 +449,8 @@ net_init:
   sta esp_ok
   jsr load_saved
   jsr rg_load_saved
-  jmp bd_load              ; 伝言板 글·문구(파일 23)
+  jsr bd_load              ; 伝言板 글·문구(파일 23)
+  jmp mb_read              ; 音楽室 뮤직박스(파일 32, song.s)
 @no:
   rts
 

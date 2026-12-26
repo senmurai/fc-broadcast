@@ -55,19 +55,7 @@ ent_input:
 : lda padnew2
   and #BTN_A
   beq @x
-  lda pidx                 ; 2P A: 곡 재생/정지 (660 에서는 화면도)
-  cmp #MUS_IDX
-  bne :+
-  FAR mus_toggle
-  sec
-  rts
-: lda mus_on
-  beq :+
-  jsr mus_stop
-  sec
-  rts
-: lda #0
-  jsr mus_play
+  FAR mus_toggle           ; 2P A: 장착한 곡 재생/정지 (660·661 에서는 화면도)
 @x:
   sec
   rts

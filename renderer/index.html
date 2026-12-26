@@ -417,8 +417,8 @@ const DEFAULT_PAGES=[
  {page:510,title:J('収集日の設定','배출 요일 설정'),parent:500,garbageEdit:true},
  {page:650,title:J('今日の運勢','오늘의 운세'),menuDy:3,menu:SIGNS.map((s,i)=>({label:s,fortune:i}))},
  {page:651,title:J('今日の運勢','오늘의 운세'),parent:650,fortune:true},
- {page:660,title:J('音楽室','음악실'),music:true,listY0:16},
- {page:661,title:J('保存した曲','저장한 곡'),parent:660,libList:true},   /* 받은 곡(きょうの曲)을 저장해 둔 목록. 8줄씩 쪽 단위, A 듣기, ←→ 「けす？」→ A 지우기 */
+ {page:660,title:J('音楽室','음악실'),music:true,listY0:18,hintY:24},   /* 660 = 뮤직박스: 이퀄라이저 + 「▶/■ 곡 이름」(재생/정지) + 曲をえらぶ → 661 (12/26 Da.D) */
+ {page:661,title:J('曲をえらぶ','곡 고르기'),parent:660,libList:true},   /* 받은 곡(きょうの曲)을 저장해 둔 목록. 8줄씩 쪽 단위, A 듣기, ←→ 「けす？」→ A 지우기 */
  {page:700,title:J('伝言板','전언판'),board:true},
  {page:701,title:J('伝言を書く','전언 쓰기'),parent:700,boardWrite:true},
  /* 703 새 문구 만들기(ひらがな·カタカナ·英数), 704 이름(영문 2자). Wi-Fi 키보드(811)와 같은 배치: 10칸 × 줄, 아래 기능 키 5개 */
@@ -475,11 +475,9 @@ function getList(p){
   if(p.areaPick!=null){const[,as]=JMA_PREFS[st.wxp|0]||JMA_PREFS[0];return as.map(([k,n])=>({label:n,action:'reg'+p.areaPick+':'+k,mark:st.reg.ja[p.areaPick]===k}))}
   if(p.regionPick!=null)return regKeys().map(k=>({label:REGIONS[k].name,action:'reg'+p.regionPick+':'+k,mark:st.reg[st.lang][p.regionPick]===k}));
   if(p.staPick)return STA[st.lang].stations.map((n,i)=>({label:n,action:'sta:'+i,mark:st.sta[st.lang]===i}));
-  if(p.music){const td=TODAY?LIB.findIndex(x=>x.id===TODAY.id):-1,full=LIB.length>=LIB_MAX;   /* 내장곡 + 새 곡(고르면 받기, 12/26) + 保存した曲(→661) */
-    return [...SONGS.map((s,i)=>({label:(MUS.now&&MUS.now.i===i&&MUS.now.lib==null?'♪':'　')+L(s.title),right:songLen(s),rcol:s.loop?'C':'Y',action:'song:'+i})),
-      {label:(td>=0&&MUS.now&&MUS.now.lib===td?'♪':'　')+(TODAY?TODAY.title:L(J('新しい曲はまだ','새 곡은 아직'))),right:TODAY&&TODAY.sec?Math.floor(TODAY.sec/60)+':'+two(TODAY.sec%60):'',rcol:'C',action:TODAY?'today':''},
-      {label:'　'+L(J('保存した曲','저장한 곡')),right:full?L(J('いっぱい','가득')):LIB.length+L(J('曲','곡')),rcol:full?'Y':'C',to:661}]}
-  if(p.libList)return LIB.map((x,i)=>({label:(MUS.now&&MUS.now.lib===i?'♪':'　')+x.title,right:st.libDel===i?L(J('けす？','지울까?')):'',rcol:'R',action:'lib:'+i}));
+  if(p.music){const m=mLoaded(),any=libRows().some(x=>!x.nw);return [m?{label:(mPlaying()?'■ ':'▶ ')+m.title,action:'mbox'}:any?{label:'　 '+L(J('曲をえらんでね','곡을 골라 줘')),to:661}:{label:'　 '+L(J('曲がありません','곡이 없어요'))},   /* 첫 줄: 장착한 곡 재생/정지(비었으면 661 로) */
+    {label:'　 '+L(J('曲をえらぶ','곡 고르기')),right:libRows().filter(x=>!x.nw).length+L(J('曲','곡')),rcol:'C',to:661}]}
+  if(p.libList)return libRows().map((x,k)=>({label:(rowPlaying(x)?'♪':'　')+x.title,right:st.libDel===k?L(J('けす？','지울까?')):'',rcol:'R',action:'pick:'+k}));
   if(p.alarmEdit){const a=st.alarmSet,oo=v=>v?'ON':'OFF';return[{label:J('アラーム','알람'),right:oo(a.on),k:'on'},{label:J('時刻','시각'),right:two(a.h)+':'+two(a.m),k:'tm'},{label:J('時報','시보'),right:oo(a.jiho),k:'jiho'},{label:J('音','소리'),right:a.snd?L(SONGS[a.snd-1].title):L(J('チャイム','차임')),k:'snd'},{label:J('テスト','테스트'),action:'alarmTest'},{label:J('おやすみ','잘 자 알림'),right:'$oya',to:751}]}
   if(p.oyaEdit){const o=st.oya,oo=v=>v?'ON':'OFF';return[{label:J('おやすみ通知','잘 자 알림'),right:oo(o.on),k:'oon'},{label:J('お知らせ時刻','알림 시각'),right:two(o.h)+':'+two(o.m),k:'oh'},{label:J('テスト','테스트'),action:'oyaTest'}]}
   if(p.boardAct)return[{label:J('消す','지우기'),action:'del'},{label:J('もどる','돌아가기'),action:'back'}];
@@ -534,8 +532,24 @@ function renderSong(s){if(MUS.cache[s.id])return MUS.cache[s.id];const{ev,rows}=
     return MUS.cache[s.id]={out:o2,met:m2,frames:frames+frames-lf,sec:o2.length/SR,loopSec:len/SR,loopFr:frames}}
   return MUS.cache[s.id]={out,met,frames,sec:len/SR}}
 /* 받은 곡(저장한 곡). 카트는 ESP 플래시 SAVE 경로에 저장(cart/src/song.s). 목업은 소리 없이 ♪ 만 */
-const LIB_MAX=30,LIB=[];let TODAY={id:'the_flowerpot',title:'ザ・フラワーポット',sec:53};   /* TODAY = 서버의 새 곡(today.bin). LIB 에 없으면 660 에 작은 new, 고르면 받아서 LIB 에 넣고 틂 */
+const LIB_MAX=30,LIB=[];let TODAY={id:'the_flowerpot',title:'ザ・フラワーポット',sec:53};   /* LIB 항목 {id,title,sec} */   /* TODAY = 서버의 새 곡(today.bin). LIB 에 없으면 660 에 작은 new, 고르면 받아서 LIB 에 넣고 틂 */
 function playLib(i){stopSong();if(LIB[i])MUS.now={lib:i,t0:performance.now()/1000,fake:true}}
+/* 뮤직박스(660): 장착한 곡 MLOAD = {b:내장곡 번호} 또는 {lib:곡 id}, null = 비어 있음(「曲をえらんでね」, A → 661).
+   661 목록의 곡은 새 곡(아직 안 받음) 말고 모두 지울 수 있음(내장곡은 숨김 BHIDE, 끄고 켜면 다시 나옴). 장착한 곡을 지우면 비어 있음.
+   목록이 비면 「曲がありません」 */
+let MLOAD=null;const BHIDE=new Set();   /* 처음은 비어 있음: 661 에서 골라 장착하는 것부터 (12/26 Da.D) */
+function mLoaded(){if(MLOAD&&MLOAD.lib!=null){const i=LIB.findIndex(x=>x.id===MLOAD.lib);if(i>=0)return{lib:i,title:LIB[i].title}}
+  else if(MLOAD&&SONGS[MLOAD.b]&&!BHIDE.has(MLOAD.b))return{b:MLOAD.b,title:L(SONGS[MLOAD.b].title)};
+  MLOAD=null;return null}
+function rowPlaying(x){const n=MUS.now;if(!n||!x)return false;return x.lib!=null?n.lib===x.lib:x.b!=null&&n.lib==null&&n.i===x.b}
+function mPlaying(){return rowPlaying(mLoaded())}
+function mToggle(){const m=mLoaded();if(!m)return;if(mPlaying())stopSong();else if(m.lib!=null)playLib(m.lib);else playSong(m.b)}
+const newUnsaved=()=>!!(TODAY&&LIB.findIndex(x=>x.id===TODAY.id)<0);
+/* 661 목록: 내장곡(숨기지 않은 것) → 새 곡(아직 안 받음, 작은 new) → 저장한 곡. 길이는 안 보임(반복 곡이라, 12/26 Da.D) */
+function libRows(){const r=[];SONGS.forEach((x,i)=>{if(!BHIDE.has(i))r.push({b:i,title:L(x.title)})});
+  if(newUnsaved())r.push({nw:true,title:TODAY.title});
+  LIB.forEach((x,i)=>r.push({lib:i,title:x.title}));return r}
+
 const songLen=s=>{const sec=Math.round(s.ev?s.rows*s.rd:s.chords.length*8*60/s.bpm/2);return Math.floor(sec/60)+':'+two(sec%60)};
 function playSong(i,opt){stopSong();const s=SONGS[i];if(!s)return;const off=(opt&&opt.off)||0;if(!(opt&&opt.from==='alarm'))MUS.last=i;try{const ac=MUS.ac||(MUS.ac=new(window.AudioContext||window.webkitAudioContext)());ac.resume&&ac.resume();
   const r=renderSong(s),buf=ac.createBuffer(1,r.out.length,44100);buf.copyToChannel?buf.copyToChannel(r.out,0):buf.getChannelData(0).set(r.out);
@@ -545,7 +559,7 @@ function playSong(i,opt){stopSong();const s=SONGS[i];if(!s)return;const off=(opt
 function loopT(s,el){const R=renderSong(s),sec=R.sec,ls=R.loopSec!=null?R.loopSec:(s.loopRow||0)*(s.rd||0);return el<sec?el:ls+(el-ls)%(sec-ls)}
 function stopSong(){if(MUS.now&&MUS.now.src)try{MUS.now.src.onended=null;MUS.now.src.stop()}catch(e){}MUS.now=null}
 /* 지금 재생 위치의 채널 음량 7개 (0~15) */
-function songMeters(){const n=MUS.now;if(!n||n.lib!=null)return null;const s=SONGS[n.i],r=renderSong(s),t=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;
+function songMeters(){const n=MUS.now;if(!n)return null;if(n.lib!=null){const t=performance.now()/1000-n.t0;return [0,1,2,3,4,5,6].map(i=>i===6?0:Math.max(0,Math.round(7+6*Math.sin(t*(3+i*1.7)+i*2))))}   /* 받은 곡: 목업은 소리 대신 흉내 미터 */const s=SONGS[n.i],r=renderSong(s),t=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;
   let fr=Math.floor(t*60);if(s.loop){const lf=r.loopFr!=null?r.loopFr:Math.floor((s.loopRow||0)*(s.rd||0)*60);if(fr>=r.frames)fr=lf+(fr-lf)%(r.frames-lf)}else if(fr>=r.frames)return null;return Array.from(r.met.subarray(fr*7,fr*7+7))}
 
 
@@ -742,7 +756,7 @@ function systemElements(p){
   }else if(list){
     const win=st.top[p.page]|0,ttl=p.areaPick!=null?L(p.title)+'　'+(JMA_PREFS[st.wxp|0]||JMA_PREFS[0])[0]:p.linePick?(OPS[st.lang].find(o=>o[0]===st.op)||['',''])[1]:p.newsList?L(p.title)+'　'+NEWS[st.lang][st.ncat|0][0]:L(p.title);
     if(!p.noTitle&&ttl!==topicOf(p))els.push(T(1,4,ttl,'Y'));if(win>0)els.push(T(30,4,'▲','C'));if(win+8<list.length)els.push(T(30,22,'▼','C'));
-    const lx=p.listX||4,ly=i=>(p.listY0||6)+i*2;
+    const lx=p.listX||4,ly=i=>(p.listY0||6)+i*(p.listDy||2);
     list.slice(win,win+8).forEach((m,i)=>{els.push(T(lx,ly(i),L(m.label),'W'));
       let r=m.right==='$wifi'?(st.wifi.ok?st.wifi.ssid:L(SYS.off)):m.right==='$r1'?reg(0).short:m.right==='$r2'?reg(1).short:m.right==='$lang'?(st.lang==='ja'?'日本語':'한국어'):m.right==='$idle'?(st.idleMin?st.idleMin+L(J('分','분')):'OFF'):String(m.right).startsWith('$bm')?(st.bm[+m.right[3]]?'P'+st.bm[+m.right[3]]:'-'):m.right==='$alarm'?(st.alarmSet.on?two(st.alarmSet.h)+':'+two(st.alarmSet.m):'OFF'):m.right==='$oya'?(st.oya.on?two(st.oya.h)+':'+two(st.oya.m):'OFF'):L(m.right);
       if(m.mark!=null)r=m.mark?'●':(m.markOff?'○':'');if(r)els.push(T(30-strCols(r),ly(i),r,m.rcol||(m.mark===false?'W':'C')))});
@@ -758,23 +772,27 @@ function systemElements(p){
         T(9,13,L(o.on?J(`${o.h}時${o.m?'半':''}に声をかけるね`,`${o.h}시${o.m?' 반':''}에 말 걸게`):J('おやすみ通知はオフだよ','잘 자 알림은 꺼져 있어')),'Y'));
       els.push(T(9,22,L(J('4時間以上　休ませてね','4시간 이상 쉬게 해 줘')),'C'));
       if(a.on)els.push(T(1,24,L(J('※オフ中はアラームも鳴りません','※꺼져 있으면 알람도 안 울려요')),'R'))}
-    const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで再生／停止','↑↓ 선택  A 재생/정지'):p.libList?(st.libDel!=null?J('Aでけす　Bでやめる','A로 지우기  B로 취소'):J('Aできく　←→でけす','A로 듣기  ←→로 지우기')):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):p.page===840?J('Aか←→でページを変更','A나 ←→로 페이지 변경'):SYS.lhint;
-    if(p.music){const n=MUS.now,mt=songMeters()||Array(7).fill(0),s=n&&SONGS[n.i];
-      if(TODAY&&LIB.findIndex(x=>x.id===TODAY.id)<0)els.push(T(4,18,'\uE001','Y'));   /* 아직 안 받은 새 곡: 작은 new(노랑) */
-      els.push(T(1,4,n?'♪ '+(n.lib!=null?LIB[n.lib].title:L(s.title)):L(J('停止中','정지')),n?'Y':'B'));
+    const hint=p.gated&&!st.act[p.page]?J('Aで設定する','A로 설정하기'):p.gated?J('↑↓選択　A決定　←→変更','↑↓ 선택  A 결정  ←→ 변경'):p.alarmEdit?J('↑↓で選び　←→で変更','↑↓ 선택  ←→ 변경'):p.music?J('↑↓で選び　Aで決定','↑↓ 선택  A 결정'):p.libList?(st.libDel!=null?J('Aでけす　Bでやめる','A로 지우기  B로 취소'):J('Aでセット　←→でけす','A로 장착  ←→로 지우기')):p.linePick?J('Aか←→で表示／非表示','A나 ←→로 표시/숨김'):p.garbageEdit?J('Aか←→で種類を変更','A나 ←→로 종류 변경'):p.page===840?J('Aか←→でページを変更','A나 ←→로 페이지 변경'):SYS.lhint;
+    if(p.music){const m=mLoaded(),on=mPlaying(),mt=(on&&songMeters())||Array(7).fill(0),s=m&&m.b!=null?SONGS[m.b]:null;
+      const segH=4,mh=16*segH-1,my=127-mh,ny=16;   /* 이퀄라이저 16칸×4px(3px 켜짐), 64~126, 이름 16행 (12/26 2안) */
+      if(newUnsaved())els.push(T(4,20,'\uE001','Y'));   /* 아직 안 받은 새 곡: 「曲をえらぶ」 앞에 작은 new(한 칸 띄움) */
+      /* 22행 = 알림 줄: 다 찼으면 「いっぱい…」, 새 곡이 있으면 「新しい曲がとどきました」 */
+      if(LIB.length>=LIB_MAX)els.push(T(4,22,L(J('いっぱいです。1曲以上けしてね','가득 찼어요. 1곡 이상 지워 줘')),'Y'));
+      else if(newUnsaved())els.push(T(4,22,L(J('新しい曲がとどきました','새 곡이 도착했어요')),'Y'));
       const X=i=>44+i*24+(i>=4?8:0);els.push(T(X(0)/8|0,6,'2A03','G'),T(X(4)/8|0,6,'VRC6','M'));
-      MCH.forEach(([nm],i)=>{const on=i<4||!s||s.vrc6||n.lib!=null,col=i<4?'G':'M',v=on?mt[i]:0,rows=[];
-        for(let y=0;y<47;y++){const k=Math.floor((46-y)/3),seg=(46-y)%3<2;rows.push(seg&&k<v?col.repeat(8):'.'.repeat(8))}
-        els.push({type:'pixels',x:X(i)+4,y:66,rows},{type:'text',x:0,dx:X(i)+0,y:14,text:nm,color:on?col:'B'})})}
-    if(p.libList){const c=LIB.length+'/'+LIB_MAX;els.push(T(29-strCols(c),4,c,LIB.length>=LIB_MAX?'Y':'C'));   /* 30열은 ▲ 자리 */
-      if(!LIB.length)els.push(T(4,6,L(J('保存した曲はありません','저장한 곡이 없어요')),'W'));
+      MCH.forEach(([nm],i)=>{const act=i<4||!s||s.vrc6||(m&&m.lib!=null),col=i<4?'G':'M',v=act?mt[i]:0,rows=[];
+        for(let y=0;y<mh;y++){const k=Math.floor((mh-1-y)/segH),seg=(mh-1-y)%segH<segH-1;rows.push(seg&&k<v?col.repeat(8):seg&&k===0?'B'.repeat(8):'.'.repeat(8))}   /* 꺼진 채널은 맨 아래 칸만 파랑 */
+        els.push({type:'pixels',x:X(i)+4,y:my,rows},{type:'text',x:0,dx:X(i)+0,y:ny,text:nm,color:act?col:'B'})})}
+    if(p.libList){const c=L(J('保存','저장'))+LIB.length+'/'+LIB_MAX;els.push(T(29-strCols(c),4,c,LIB.length>=LIB_MAX?'Y':'C'));   /* 30열은 ▲ 자리 */
+      const win=st.top[661]|0,rr=libRows();rr.slice(win,win+8).forEach((x,i)=>{if(x.nw)els.push(T(4,6+i*2,'\uE001','Y'))});   /* 새 곡: 작은 new */
+      if(!rr.length)els.push(T(4,6,L(J('曲がありません','곡이 없어요')),'W'));
       if(LIB.length>=LIB_MAX)els.push(T(1,24,L(J('いっぱいです。1曲以上けしてね','가득 찼어요. 1곡 이상 지워 줘')),'Y'))}
     if(p.garbageEdit){const lx2=p.listX||4,ly2=i=>(p.listY0||6)+i*2;
       if(st.gbStyle==='mark')list.slice(win,win+8).forEach((m,i)=>{if(m.one)els.push(T(30-strCols(m.right)-3,ly2(i),'1回','Y'))});
       if(st.gbAsk){const r=ly2(((st.sel[p.page]|0)-win))+2,ry=r>16?r-8:r,X=13;
         els.push({type:'rect',x:X,y:ry,w:17,h:6,color:'K'},...FRAME(X*8+3,ry*8+3,17*8-6,6*8-6,'W'),
           T(X+3,ry+1,L(J('毎週くり返す','매주 반복')),'W'),T(X+3,ry+3,L(J('この日だけ','이 날만')),'W'),T(X+1,ry+1+st.gbAsk.sel*2,'▶','Y'))}}
-    if(!p.alarmEdit&&!p.oyaEdit)els.push(T(1,22,L(p.garbageEdit?J('←→で種類　Aでくり返し','←→ 종류  A 반복 설정'):hint),'G'));if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));footer(p,els);
+    if(!p.alarmEdit&&!p.oyaEdit)els.push(T(1,p.hintY||22,L(p.garbageEdit?J('←→で種類　Aでくり返し','←→ 종류  A 반복 설정'):hint),'G'));if(p.foot)els.push(T(1,24,L(SRC[p.foot]),'G'));footer(p,els);
   }else if(p.keyboard){
     els.push(T(1,4,L(SYS.kbTitle),'Y'),T(1,6,'SSID','C'),T(7,6,st.wifi.ssid||'-','W'),T(1,8,L(SYS.pw),'C'));
     const tx=st.kb.text,shown=tx.length?'*'.repeat(Math.max(0,tx.length-1))+tx.slice(-1):'';
@@ -884,10 +902,10 @@ function systemElements(p){
 function chime(mode){try{const ac=new(window.AudioContext||window.webkitAudioContext)(),seq=mode==='save'?[[1319,0,.06],[1760,.08,.1]]:mode==='jiho'?[[440,0,.12],[440,1,.12],[440,2,.12],[880,3,1.2]]:[[988,0,.1],[784,.15,.1],[988,.3,.1],[784,.45,.1],[1175,.7,.35]];
   seq.forEach(([f,t,l])=>{const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.05,ac.currentTime+t);g.gain.setValueAtTime(0,ac.currentTime+t+l);o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+l+.02)})}catch(e){}}
 function fireAlarm(mode,test){st.boot=null;st.alarm={mode,test:!!test,t0:Date.now()};st.last=Date.now();/* 알람·시보가 울리면 듣던 곡을 잠시 멈추고, 끄면 그 자리부터 다시 */
-  if(MUS.now&&MUS.now.from!=='alarm'){const n=MUS.now,s=SONGS[n.i],el=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;MUS.resume={i:n.i,off:s.loop?loopT(s,el):el};stopSong()}
+  if(MUS.now&&MUS.now.from!=='alarm'){const n=MUS.now;if(n.lib!=null)MUS.resume={lib:n.lib};else{const s=SONGS[n.i],el=(n.fake?performance.now()/1000:MUS.ac.currentTime)-n.t0;MUS.resume={i:n.i,off:s.loop?loopT(s,el):el}}stopSong()}
   const sn=st.alarmSet.snd|0;if(mode==='oyasumi'){chime('jiho');rebuild();return}if(mode==='alarm'&&sn)playSong(sn-1,{from:'alarm'});else if(st.snd!==1||mode)chime(mode);rebuild();
   if(mode==='jiho')setTimeout(()=>{if(st.alarm&&st.alarm.mode==='jiho'){st.alarm=null;resumeSong();rebuild()}},6000)}
-function resumeSong(){const r=MUS.resume;MUS.resume=null;if(r&&!MUS.now&&r.off<renderSong(SONGS[r.i]).sec)playSong(r.i,{off:r.off})}
+function resumeSong(){const r=MUS.resume;MUS.resume=null;if(!r||MUS.now)return;if(r.lib!=null){playLib(r.lib);return}if(r.off<renderSong(SONGS[r.i]).sec)playSong(r.i,{off:r.off})}
 function say(){}   // 24행 토스트 알림은 쓰지 않음(12/26 Da.D 결정, 카트에도 없음)
 function contentElements(p){if(p.subs)return p.subs[st.sub[p.page]|0]||[];if(p.bc)return bcElements(p);if(p.quake||p.quakeList)return quakeElements(p);return p.elements||[]}
 
@@ -986,6 +1004,7 @@ function compile(p,mode){
 /* ===== 변환기 연결 (GitHub Actions의 scripts/build/broadcast.mjs가 이 파일을 브라우저로 열어 씀) =====
    apply: content/broadcast/issue.json + 그림(색 글자 줄) → BC.  raster: 페이지의 논리 화면(색 번호 0~7, 256×240) + 링크 */
 window.FC_EXPORT={
+  drive:{go:n=>{st.boot=null;go(+n)},press:k=>press(k),shot:()=>Array.from(raster(cur()).L||raster(cur()))},   // 시험용: 키로 움직여 화면 얻기
   apply(ij,picRows,illRows){const I=ij.issue,N=ij.notice,C=ij.chat,P=ij.picture,jk=o=>J(o.ja||'',o.ko||'');
     BC.issue=I.no;BC.month=I.month;BC.pub=I.issued;BC.hitoUpd=I.updated;BC.hito=[0,1].map(i=>J(I.hitokoto.ja[i]||'',(I.hitokoto.ko||[])[i]||''));
     
@@ -1010,11 +1029,11 @@ window.FC_EXPORT={
   regions(){return Object.fromEntries(Object.entries(REGIONS).filter(([,r])=>r.c==='ja').map(([k,r])=>[k,{pref:r.pref,area:r.area,short:r.short}]))},
   wrap(t,w){return wrapCols(t,w)},
   raster(no,lang,sel,act){st.lang=lang;const p=byNo(no);st.sel[no]=sel||0;st.act[no]=act!==false;st.top[no]=0;const r=raster(p);const list=getList(p)||[];
-    const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||(m.fortune!=null?651:0)}}):p.link?[{x:0,y:30,to:p.link}]/* 커서 없이 A로 이동(y 30 = 화면 밖) */:list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+2*i,to:m.to||0}));
+    const links=p.menu?p.menu.slice(0,14).map((m,i)=>{const q=menuPos(p,i);return{x:q.bx,y:q.y,to:m.to||(m.fortune!=null?651:0)}}):p.link?[{x:0,y:30,to:p.link}]/* 커서 없이 A로 이동(y 30 = 화면 밖) */:list.slice(0,8).map((m,i)=>({x:(p.listX||4)-2,y:(p.listY0||6)+(p.listDy||2)*i,to:m.to||0}));
     return{W,H,bg:r.bg,L:Array.from(r.L),links,topic:p.parent?0:1,parent:p.parent||(p.page===100?0:100),grid:!!p.menu,gated:!!((p.menu&&p.page!==100)||(list.length&&p.gated))}},
   ticker(text,c){const t=rasterTicker([{t:text,c}]);return{w:t.w,L:Array.from(t.L)}},
   strCols(t){return strCols(t)},   // gen_assets: 글 폭(열)
-  setLib(n,today){LIB.length=0;for(let i=0;i<n;i++)LIB.push({id:'s'+i,title:i?'ソング'+i:'ザ・フラワーポット'});TODAY=today?{id:'new',title:'ザ・フラワーポット',sec:53}:null},   // gen_assets 템플릿용
+  setLib(n,today){LIB.length=0;for(let i=0;i<n;i++)LIB.push({id:'s'+i,title:i?'ソング'+i:'ザ・フラワーポット',sec:53});TODAY=today?{id:'new',title:'ザ・フラワーポット',sec:53}:null},   // gen_assets 템플릿용
   lines(){return{lines:Object.keys(LINES).filter(k=>LINES[k].c==='ja').map(k=>({key:k,...LINES[k]})),ops:OPS.ja,tstat:TSTAT,def:['o_tama','m_marunouchi','t_oedo']}},   // 300 交通(수집 스크립트·gen_assets 가 씀)
   setLines(keys,stat,op){st.lang='ja';if(op)st.op=op;st.lines.ja=keys.slice();if(stat)Object.keys(LINES).forEach((k,i)=>{if(LINES[k].c==='ja')LINES[k].s=stat[k]|0})},
   special(sp){window.__SP=sp?{name:J(sp.name,sp.name),say:J(sp.say,sp.say),rows:sp.rows,thumb:sp.thumb&&(sp.thumb[0]||sp.thumb[1])?sp.thumb:null,md:sp.md}:null},
@@ -1046,7 +1065,7 @@ function sprites(p,c){
   if(p.oyaEdit)chara(8,96);
   if(!st.entry&&!p._boot&&!p._alarm){
     if(p.menu&&st.blink&&(p.page===100||st.act[p.page])){const{bx,y}=menuPos(p,st.sel[p.page]|0);add(bx*8,y*8+4,0,0)}
-    if(getList(p)&&!p.menu&&!p.board&&st.blink&&(!p.gated||st.act[p.page])){const cy=((p.listY0||6)+2*((st.sel[p.page]|0)-(st.top[p.page]|0)))*8+4,pal=p.alarmEdit||p.oyaEdit||(p.page===680&&st.egg)?2:0;add(((p.listX||4)-2)*8,cy,0,pal);
+    if(getList(p)&&!p.menu&&!p.board&&st.blink&&(!p.gated||st.act[p.page])){const cy=((p.listY0||6)+(p.listDy||2)*((st.sel[p.page]|0)-(st.top[p.page]|0)))*8+4,pal=p.alarmEdit||p.oyaEdit||(p.page===680&&st.egg)?2:0;add(((p.listX||4)-2)*8,cy,0,pal);
       /* 값 줄(←→·A 로 값이 바뀜)은 값 양쪽에 ◀ ▶ — 들어가는 줄과 구별(카트 val_marks 와 같은 자리) */
       const it=getList(p)[st.sel[p.page]|0],VM={lang:184,idle:198,on:206,tm:190,jiho:206,snd:86,gb:140,bm:198,oon:206,oh:190};if(it&&VM[it.k]!=null){add(it.k==='snd'&&!(st.alarmSet.snd|0)?166:VM[it.k],cy,0,pal|0x40);add(242,cy,0,pal)}}
     if(p.board&&st.blink){const e=boardEntries(),i=Math.min(st.sel[700]|0,e.length-1);add(0,e[i].y*8+4,0,0)}
@@ -1156,6 +1175,11 @@ function openItem(p,m){if(!m)return;const ac=m.action||'';if(m.action==='langTog
   if(ac==='alarmTest')return fireAlarm('alarm',true);
   if(ac==='oyaTest')return fireAlarm('oyasumi',true);
   if(ac.startsWith('song:')){const i=+ac.slice(5);if(MUS.now&&MUS.now.i===i&&MUS.now.lib==null)stopSong();else playSong(i);return rebuild()}
+  if(ac==='mbox'){mToggle();return rebuild()}
+  if(ac.startsWith('pick:')){const x=libRows()[+ac.slice(5)];if(!x)return;   /* 661 에서 고르면: (새 곡은 받아 저장) 장착하고 틀고 660 으로 */
+    if(x.nw){if(LIB.length>=LIB_MAX)return rebuild();LIB.push({id:TODAY.id,title:TODAY.title,sec:TODAY.sec});MLOAD={lib:TODAY.id}}
+    else MLOAD=x.lib!=null?{lib:LIB[x.lib].id}:{b:x.b};
+    if(!mPlaying()){stopSong();mToggle()}st.sel[660]=0;st.libDel=null;return go(660,false)}
   if(ac==='today'){if(!TODAY)return;let i=LIB.findIndex(x=>x.id===TODAY.id);   /* 새 곡: 받아서 저장하고 틂(꽉 찼으면 661 안내) */
     if(i<0){if(LIB.length>=LIB_MAX){st.sel[660]=2;return go(661)}LIB.push({id:TODAY.id,title:TODAY.title});i=LIB.length-1}
     if(MUS.now&&MUS.now.lib===i)stopSong();else playLib(i);return rebuild()}
@@ -1220,7 +1244,7 @@ function press(k){
     if(st.entry)return;
     /* 2P: 십자 = 북마크(840 에서 정한 페이지로), A = 곡 재생/정지, B = 지금 받기 */
     const bi=['up','down','left','right'].indexOf(k);if(bi>=0){const n=st.bm[bi];if(n)go(n);return}
-    if(k==='b'){say(L(SYS.recv))}else if(k==='a'){if(MUS.now){stopSong();say(L(J('音楽を止めました','음악을 멈췄습니다')))}else{playSong(MUS.last|0);say('♪ '+L(SONGS[MUS.last|0].title))}rebuild()}return}
+    if(k==='b'){say(L(SYS.recv))}else if(k==='a'){if(MUS.now)stopSong();else mToggle();rebuild()}return}
   if(st.entry)return entryKey(k);
   if(k==='select')return go(900);
   if(k==='start'&&!p.keyboard&&!p.kana){st.entry={d:[null,null,null],i:0};return rebuild()}
@@ -1247,13 +1271,14 @@ function press(k){
       st.gbAsk=null;return rebuild()}
     if(k==='b'){st.gbAsk=null;return rebuild()}
     return}
-  if(p.libList){const n=LIB.length;let s=Math.min(st.sel[661]|0,Math.max(0,n-1));   /* 661: ←→ 로 「けす？」, A 로 지우기(B·↑↓ 는 취소) */
-    if(st.libDel!=null){if(k==='a'){const i=st.libDel;if(MUS.now&&MUS.now.lib!=null){if(MUS.now.lib===i)stopSong();else if(MUS.now.lib>i)MUS.now.lib--}LIB.splice(i,1);st.libDel=null;st.sel[661]=Math.min(s,Math.max(0,LIB.length-1));st.top[661]=Math.floor((st.sel[661]|0)/8)*8;return rebuild()}
+  if(p.libList){const rows=libRows(),n=rows.length;let s=Math.min(st.sel[661]|0,Math.max(0,n-1));   /* 661: ↑↓ 고르기, A 장착·재생(→660), ←→ 「けす？」(저장한 곡만) → A 지우기 */
+    if(st.libDel!=null){if(k==='a'){const x=rows[st.libDel];
+        if(x&&x.lib!=null){const i=x.lib;if(MUS.now&&MUS.now.lib!=null){if(MUS.now.lib===i)stopSong();else if(MUS.now.lib>i)MUS.now.lib--}LIB.splice(i,1)}
+        else if(x&&x.b!=null){if(rowPlaying(x))stopSong();BHIDE.add(x.b)}st.libDel=null;const m=libRows().length;st.sel[661]=Math.min(s,Math.max(0,m-1));st.top[661]=Math.floor((st.sel[661]|0)/8)*8;return rebuild()}
       st.libDel=null;if(k==='b')return rebuild()}
-    if(!n){if(k==='b')return back();return rebuild()}
-    if(lr){st.libDel=s;return rebuild()}
+    if(lr){if(rows[s]&&!rows[s].nw)st.libDel=s;return rebuild()}   /* 새 곡(아직 안 받음)만 못 지움 */
     if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[661]=s;st.top[661]=Math.floor(s/8)*8;st.blink=true;return rebuild()}
-    if(k==='a')return openItem(p,{action:'lib:'+s});
+    if(k==='a')return openItem(p,{action:'pick:'+s});
     if(k==='b')return back();return}
   const lst=getList(p);
   if(lst&&p.gated&&!st.act[p.page]){if(k==='a'){st.act[p.page]=true;st.blink=true;return rebuild()}if(lr)return nav();if(k==='b')return back();return}

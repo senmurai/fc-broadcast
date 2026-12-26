@@ -18,6 +18,7 @@ SG_PATH  = 0               ; ESP FILE_PATHS::SAVE
 SG_MAX   = 30              ; 저장 곡 수 상한(바꿔도 됨, 표는 64까지)
 SG_RES   = $09             ; 남은 공간 ≥ $090000(약 576KB)일 때만 저장 (시스템용 여유 512KB + 곡)
 TD_FID   = 31              ; USER 경로: today.bin
+MB_FID   = 32              ; USER 경로: 뮤직박스 상태 4바이트(장착 종류·곡 번호 2·숨긴 내장곡)
 SG_TAB   = $A000           ; 곡마다 8바이트: 파일 번호, 곡 번호(2), 플래그, 제목 길이(2), 데이터 길이(2)
 SG_IDS   = $A100           ; 찾기용 임시(파일 번호 목록)
 SG_TTD   = $A200           ; 새 곡 제목(today.bin)
@@ -36,8 +37,16 @@ sg_n:     .res 1           ; 저장한 곡 수
 sg_scan:  .res 1           ; 1 = 켠 뒤 목록을 읽었음
 sg_today: .res 1           ; 새 곡(today.bin)이 저장돼 있으면 그 표 번호($FF 아직 안 받음·없음)
 sg_tno:   .res 2           ; 새 곡 번호(0 = 없음)
-sg_tsec:  .res 2           ; 새 곡 길이(초)
-sg_dlreq: .res 1           ; 1 = 새 곡 받기 요청(메인 루프가 sg_dl_run)
+sg_dlreq: .res 1           ; 비트 0 = 새 곡 받기, 비트 1 = 장착·숨김 저장 (메인 루프가 sg_dl_run)
+ld_kind:  .res 1           ; 장착한 곡: 0 없음 / 1 내장곡 / 2 저장한 곡
+ld_i:     .res 1           ; 그 번호(내장곡 번호 또는 표 번호)
+ld_pend:  .res 1           ; 1 = 켤 때 읽은 저장 곡 번호(ld_no)를 목록을 읽은 뒤 찾아 장착
+ld_no:    .res 2
+mb_hide:  .res 1           ; 661 에서 지운(숨긴) 내장곡 비트
+mb_tmp:   .res 1
+mb_r:     .res 1
+mb_n:     .res 1           ; 661 줄 수
+sl_sv0:   .res 1           ; 661 이 쪽 첫 저장 곡 번호(제목 읽기)
 sg_play:  .res 1           ; 듣고 있는 곡의 표 번호($FF 내장곡·정지)
 sg_ld:    .res 1           ; $9000 에 읽어 둔 곡의 파일 번호($FF 없음)
 sg_warn:  .res 1           ; 1 = 꽉 참, 2 = 공간 부족 (새 곡을 받지 못함)
@@ -72,6 +81,9 @@ sg_init:                   ; 켤 때
   sta sg_tno
   sta sg_tno+1
   sta sg_dlreq
+  sta ld_kind
+  sta ld_pend
+  sta mb_hide
   sta sg_tpend
   sta sg_pend
   rts
@@ -99,6 +111,7 @@ sg_sync:
   bcs @x
   lda #1
   sta sg_scan
+  jsr mb_resolve
 : jsr sg_today_chk
 @x:
   lda #2
@@ -274,10 +287,6 @@ sg_today_chk:
   sta sg_t
   lda RXBUF+3+7
   sta sg_t+1
-  lda RXBUF+3+14
-  sta sg_tsec
-  lda RXBUF+3+15
-  sta sg_tsec+1
   lda RXBUF+3+16
   sta nrem
   lda RXBUF+3+17
@@ -346,9 +355,17 @@ sg_today_chk:
 
 ; 새 곡 받기 (메인 루프가 sg_dlreq 를 보고 FAR 로): 자리·공간 확인 → 받기·확인·저장 → 틀기
 sg_dl_run:
-  lda #0
-  sta sg_dlreq
-  lda sg_tno
+  lda sg_dlreq
+  and #2
+  beq :+
+  jsr mb_write
+: lda sg_dlreq
+  ldx #0
+  stx sg_dlreq
+  and #1
+  bne :+
+  rts
+: lda sg_tno
   ora sg_tno+1
   bne :+
   rts
@@ -388,7 +405,11 @@ sg_dl_run:
   ldx sg_today
   cpx #$FF
   beq @end
+  stx ld_i                 ; 받은 곡을 장착하고 틂
+  lda #2
+  sta ld_kind
   jsr sg_play_x
+  jsr mb_write
 @end:
   lda #2
   sta fpath
@@ -401,11 +422,146 @@ sg_dl_run:
   lda mode900
   bne @x
   lda pidx
+  cmp #SL_IDX
+  bne :+
+  lda ld_kind
+  cmp #2
+  bne :+
+  lda ld_i
+  cmp sg_today
+  bne :+
+  FAR mb_go660             ; 고른 새 곡이 장착됨 → 660
+  rts
+: lda pidx
   cmp #MUS_IDX
   beq :+
   cmp #SL_IDX
   bne @x
 : jmp load_page
+@x:
+  rts
+
+; 뮤직박스 상태 → USER 32 (장착 종류, 곡 번호 2, 숨긴 내장곡)
+mb_write:
+  lda sg_dlreq
+  and #$FD
+  sta sg_dlreq
+  lda #0
+  sta TXBUF+3
+  sta TXBUF+4
+  lda ld_kind
+  sta TXBUF+2
+  cmp #1
+  bne :+
+  lda ld_i
+  sta TXBUF+3
+: cmp #2
+  bne :+
+  lda #SG_MRAM
+  jsr map_ram
+  ldx ld_i
+  jsr sg_ent
+  ldy #1
+  lda (gp),y
+  sta TXBUF+3
+  iny
+  lda (gp),y
+  sta TXBUF+4
+  jsr map_rom_cur
+: lda mb_hide
+  sta TXBUF+5
+  ldx #3
+: lda TXBUF+2,x            ; (file_open 이 TXBUF 를 쓰므로 잠깐 옮김)
+  sta sg_t,x
+  dex
+  bpl :-
+  lda #2
+  sta fpath
+  lda #MB_FID
+  jsr file_open
+  bcs @x
+  lda #C_FILE_SET_CUR
+  sta TXBUF+1
+  lda #0
+  sta TXBUF+2
+  ldx #3
+  jsr tx_send
+  lda #C_FILE_WRITE
+  sta TXBUF+1
+  ldx #3
+: lda sg_t,x
+  sta TXBUF+2,x
+  dex
+  bpl :-
+  ldx #6
+  jsr tx_send
+  jmp file_close
+@x:
+  rts
+
+; 켤 때(net.s): USER 32 → 장착·숨김. 저장 곡은 목록을 읽은 뒤(mb_resolve) 찾음
+mb_read:
+  lda #2
+  sta fpath
+  lda #MB_FID
+  jsr file_open
+  bcs @x
+  lda #4
+  jsr file_read
+  bcs @fc
+  cmp #4
+  bne @ack
+  lda RXBUF+3+3
+  and #(1<<MUS_NSONG)-1
+  sta mb_hide
+  lda RXBUF+3
+  cmp #1
+  bne :+
+  lda RXBUF+3+1
+  cmp #MUS_NSONG
+  bcs @ack
+  sta ld_i
+  lda #1
+  sta ld_kind
+  bne @ack
+: cmp #2
+  bne @ack
+  lda RXBUF+3+1
+  sta ld_no
+  lda RXBUF+3+2
+  sta ld_no+1
+  lda #1
+  sta ld_pend
+@ack:
+  jsr rx_ack
+@fc:
+  jsr file_close
+@x:
+  rts
+
+; 목록을 읽은 뒤: 켤 때 장착돼 있던 저장 곡을 찾아 장착(제목도)
+mb_resolve:
+  lda ld_pend
+  beq @x
+  lda #0
+  sta ld_pend
+  lda ld_no
+  sta sg_t
+  lda ld_no+1
+  sta sg_t+1
+  jsr sg_find
+  bcc @x
+  stx ld_i
+  lda #2
+  sta ld_kind
+  lda #<SG_TPL
+  sta sg_t+2
+  lda #>SG_TPL
+  sta sg_t+3
+  jsr sg_title
+  bcc @x
+  lda #0
+  sta SG_TPL
 @x:
   rts
 
@@ -861,7 +1017,7 @@ mus_resume:
 
 ; ---------------------------------------------------------------------
 .segment "MODN"
-; 661 한 쪽(sg_top 부터 8곡)의 제목 → SG_TT + i×482. C = 1 이면 못 읽음(받는 중)
+; 661 한 쪽의 저장 곡(sl_sv0 부터 8곡) 제목 → SG_TT + i×482. C = 1 이면 못 읽음(받는 중)
 sg_titles8:
   lda #SG_MRAM
   jsr map_ram
@@ -876,7 +1032,7 @@ sg_titles8:
   cmp #8
   beq @ok
   clc
-  adc sg_top
+  adc sl_sv0
   cmp sg_n
   bcs @ok
   tax
@@ -953,6 +1109,19 @@ sg_del_x:
   lda sg_play
   jsr @fix
   sta sg_play
+  lda ld_kind              ; 장착한 저장 곡
+  cmp #2
+  bne :+
+  lda ld_i
+  jsr @fix
+  sta ld_i
+  cmp #$FF
+  bne :+
+  lda #0
+  sta ld_kind
+: lda sg_dlreq             ; 장착 상태 저장
+  ora #2
+  sta sg_dlreq
   lda #0
   sta sg_warn              ; 자리가 생김
   jsr map_rom_cur
@@ -972,74 +1141,233 @@ sg_del_x:
 
 ; ---------------------------------------------------------------------
 .segment "MODZ"
-; A = 숫자(0~99) → 그 페이지의 숫자 조각 표(lo X, hi Y 의 시작 번호 sg_t+2)로 그리기는 각 페이지에서
+; =====================================================================
+;  660 = 뮤직박스(장착한 곡 하나를 ▶/■), 661 = 曲をえらぶ(내장곡 → 새 곡 → 저장한 곡). 12/26 Da.D
+;   장착: ld_kind 0 없음 / 1 내장곡(ld_i = 번호) / 2 저장한 곡(ld_i = 표 번호). USER 32 에 저장(켤 때 되살림)
+;   내장곡도 661 에서 지울 수 있음 = 숨김(mb_hide 비트, 저장). 새 곡(아직 안 받음)은 못 지움
+; =====================================================================
 
-; 660: 상태 줄, ♪ 자리, 오늘 곡 줄, 저장 곡 수 (load_page 안)
-sg_660:
+; 보이는 내장곡 수 → A
+mb_nbv:
+  lda mb_hide
+  sta mb_tmp
+  ldy #0
+  ldx #MUS_NSONG
+@l:
+  lsr mb_tmp
+  bcs :+
+  iny
+: dex
+  bne @l
+  tya
+  rts
+
+; 아직 안 받은 새 곡이 있으면 A = 1 (Z = 0)
+mb_nnew:
+  lda sg_tno
+  ora sg_tno+1
+  beq :+
+  lda sg_today
+  cmp #$FF
+  bne @no
   lda #1
-  sta tcol
-  lda #4
-  sta trow
-  lda mus_on
+  rts
+@no:
+  lda #0
+: rts
+
+; 661 줄 수 → A
+mb_total:
+  jsr mb_nbv
+  clc
+  adc sg_n
+  sta mb_n
+  jsr mb_nnew
+  clc
+  adc mb_n
+  sta mb_n
+  rts
+
+; 곡이 하나라도 있나(새 곡 빼고) → Z = 0 있음
+mb_any:
+  jsr mb_nbv
+  clc
+  adc sg_n
+  rts
+
+; 661 줄 A → X = 종류(0 내장곡, 1 새 곡, 2 저장한 곡), Y = 번호
+sl_row:
+  sta mb_r
+  lda mb_hide
+  sta mb_tmp
+  ldy #0
+@b:
+  cpy #MUS_NSONG
+  beq @nb
+  lsr mb_tmp
+  bcs @hid
+  lda mb_r
+  beq @isb
+  dec mb_r
+@hid:
+  iny
+  bne @b
+@isb:
+  ldx #0
+  rts
+@nb:
+  jsr mb_nnew
+  beq @sv
+  lda mb_r
   bne :+
-  lda #1                   ; 파랑 「停止中」
-  jsr set_color
-  lda #<ph660_stop
-  ldx #>ph660_stop
-  jsr put_phrase
-  jmp @rows
-: lda #6
-  jsr set_color
+  ldx #1
+  ldy #0
+  rts
+: dec mb_r
+@sv:
+  ldy mb_r
+  ldx #2
+  rts
+
+; 종류 X·번호 Y 의 곡이 나오고 있나 → C = 1
+mb_rowplay:
+  lda mus_on
+  beq @no
+  cpx #0
+  bne :+
   lda mus_ext
-  bne @ext
-  lda #<ph660_s0           ; 「♪ 내장곡 이름」
-  ldx #>ph660_s0
-  jsr put_phrase
-  ldx #0                   ; 목록 줄 앞 ♪ (흰색)
-  jsr sg_note
-  jmp @rows
-@ext:
-  lda #<ph660_note         ; 「♪ 받은 곡 이름」
-  ldx #>ph660_note
-  jsr put_phrase
+  bne @no
+  cpy mus_song
+  bne @no
+  sec
+  rts
+: cpx #2
+  bne @no
+  lda mus_ext
+  beq @no
+  cpy sg_play
+  bne @no
+  sec
+  rts
+@no:
+  clc
+  rts
+
+; 장착한 곡이 나오고 있나 → C = 1
+mb_isplay:
+  ldx ld_kind
+  beq @no
+  dex                      ; 1 → 0(내장곡), 2 → 1 → 2 로
+  beq :+
+  ldx #2
+: ldy ld_i
+  jmp mb_rowplay
+@no:
+  clc
+  rts
+
+; 장착한 곡 틀기 (mus_toggle·660 에서)
+mb_play:
+  lda ld_kind
+  cmp #1
+  bne :+
+  lda ld_i
+  FAR mus_play_m
+  rts
+: cmp #2
+  bne @x
+  ldx ld_i
+  FAR sg_play_x
+  bcc @x
+  ldx ld_i                 ; 받는 중 → 끝나면 틂
+  inx
+  stx sg_pend
+@x:
+  rts
+
+mb_save_req:               ; 장착·숨김을 USER 32 에 (메인 루프가 sg_dl_run 에서)
+  lda sg_dlreq
+  ora #2
+  sta sg_dlreq
+  rts
+
+sl_prep:                   ; 661 처음 위치
+  lda #0
+  sta sg_idx
+  sta sg_top
+  lda #$FF
+  sta sg_del
+  rts
+
+; 661 → 660(커서는 장착한 곡 줄)
+mb_go660:
+  lda #MUS_IDX
+  sta pidx
+  lda #0
+  sta sel
+  ldy rs_n                 ; 쌓인 660 커서도 0
+  dey
+  bmi :+
+  lda rs_pg,y
+  cmp #MUS_IDX
+  bne :+
+  lda #0
+  sta rs_sel,y
+: jmp load_page
+
+; ---------------------------------------------------------------------
+; 660 (load_page 안): 장착한 곡 줄·new·곡 수·알림 줄
+sg_660:
+  lda links                ; 첫 줄: ▶/■ + 곡 이름, 없으면 「曲をえらんでね」/「曲がありません」
+  clc
+  adc #2
+  sta tcol
+  lda links+1
+  sta trow
+  lda #7
+  jsr set_color
+  lda ld_kind
+  beq @empty
+  jsr mb_isplay
+  ldx #0                   ; ▶
+  bcc :+
+  ldx #1                   ; ■
+: jsr ph660x
   lda #SG_TC
   sta tcol
+  lda links+1
+  sta trow
+  lda ld_kind
+  cmp #1
+  bne @sv
+  ldx ld_i
+  lda ph660_s_lo,x
+  pha
+  lda ph660_s_hi,x
+  tax
+  pla
+  jsr put_phrase
+  jmp @r1
+@sv:
   lda #SG_MRAM
   jsr map_ram
   lda #<SG_TPL
   ldx #>SG_TPL
   jsr put_phrase
   jsr map_rom_cur
-  lda sg_play
-  cmp sg_today
-  bne @rows
-  ldx #4                   ; 오늘 곡 줄 앞 ♪
-  jsr sg_note
-@rows:
-  ; 새 곡 줄: (작은 「new」 노랑) 제목(흰) … 길이 m:ss(하늘). 없으면 「新しい曲はまだ」
-  lda links+4
-  clc
-  adc #4
+  jmp @r1
+@empty:
+  lda #SG_TC2
   sta tcol
-  lda links+5
-  sta trow
-  lda #7
-  jsr set_color
-  lda sg_tno
-  ora sg_tno+1
-  bne :+
-  ldx #1
-  jsr ph660x
-  jmp @cnt
-: lda #SG_MRAM
-  jsr map_ram
-  lda #<SG_TTD
-  ldx #>SG_TTD
-  jsr put_phrase
-  jsr map_rom_cur
-  lda sg_today             ; 아직 안 받은 곡 → 작은 「new」(♪ 자리)
-  cmp #$FF
-  bne :+
+  jsr mb_any
+  beq :+
+  ldx #3                   ; 曲をえらんでね
+  bne :++
+: ldx #15                  ; 曲がありません
+: jsr ph660x
+@r1:
+  jsr mb_nnew              ; 「曲をえらぶ」 앞 작은 new
+  beq :+
   lda links+4
   clc
   adc #2
@@ -1050,93 +1378,37 @@ sg_660:
   jsr set_color
   ldx #14
   jsr ph660x
-: lda sg_tsec              ; 길이
-  ora sg_tsec+1
-  beq @cnt
-  lda links+5
+: lda links+5              ; 곡 수 「N曲」(하늘)
   sta trow
-  lda sg_tsec              ; 분 = 초 / 60
-  sta sg_t
-  lda sg_tsec+1
-  sta sg_t+1
-  ldx #0
-@div:
-  lda sg_t
-  sec
-  sbc #60
-  tay
-  lda sg_t+1
-  sbc #0
-  bcc :+
-  sta sg_t+1
-  sty sg_t
-  inx
-  bne @div
-: stx sg_t+2               ; 분
-  ldy #SG_RC_TIME
-  cpx #10
-  bcc :+
-  dey
-: sty tcol
   lda #5
   jsr set_color
-  lda sg_t+2
-  jsr sg_num660
-  ldx #0                   ; :
-  jsr ph660x
-  lda sg_t                 ; 초 두 자리
-  ldx #4
-: cmp #10
+  jsr mb_any
+  sta mb_tmp
+  ldx #30-SG_W_KYOKU-1
+  cmp #10
   bcc :+
-  sbc #10
-  inx
-  bne :-
-: pha
+  dex
+: stx tcol
+  lda mb_tmp
+  jsr sg_num660
+  ldx #2
   jsr ph660x
-  pla
-  clc
-  adc #4
-  tax
-  jsr ph660x
-@cnt:
-  ; 저장 곡 수: 「N曲」(하늘) 또는 「いっぱい」(노랑)
-  lda links+9
+  lda #4                   ; 22행 알림(노랑): 다 참 > 새 곡
+  sta tcol
+  lda #22
   sta trow
+  lda #6
+  jsr set_color
   lda sg_n
   cmp #SG_MAX
   bcc :+
-  lda #6
-  jsr set_color
-  lda #SG_RC_FULL
-  sta tcol
-  ldx #3
+  ldx #17
   jmp ph660x
-: lda #5
-  jsr set_color
-  lda sg_n
-  ldx #30-SG_W_KYOKU-1     ; 한 자리
-  cmp #10
-  bcc :+
-  dex                      ; 두 자리
-: stx tcol
-  lda sg_n
-  jsr sg_num660
-  ldx #2
+: jsr mb_nnew
+  beq :+
+  ldx #16
   jmp ph660x
-
-; 링크 X/4 의 줄 앞(커서 + 2)에 흰 ♪
-sg_note:
-  lda links,x              ; (set_color 가 X 를 씀 → 자리 먼저)
-  clc
-  adc #2
-  sta tcol
-  lda links+1,x
-  sta trow
-  lda #7
-  jsr set_color
-  lda #<ph660_note
-  ldx #>ph660_note
-  jmp put_phrase
+: rts
 
 ph660x:                    ; X = ph660_x 번호
   lda ph660_x_lo,x
@@ -1166,77 +1438,41 @@ sg_num660:                 ; A = 0~99 (숫자 조각 4~13)
   tax
   jmp ph660x
 
-; 660 에서 A (main.s): 0 = 내장곡, 1 = 오늘 곡 재생/정지, 2 = 661 (보통 링크 → C = 0)
+; 660 에서 A (main.s): 첫 줄 = 장착한 곡 재생/정지(비었으면 661 로), 둘째 줄 = 661 (보통 링크 → C = 0)
 sg_660a:
   lda sel
-  cmp #2
-  bne :+
-  lda #0
-  sta sg_idx
-  sta sg_top
-  lda #$FF
-  sta sg_del
+  beq @row0
+  jsr sl_prep
   clc
   rts
-: cmp #1
-  beq :+
-  FAR mus_toggle
-  sec
-  rts
-: ldx sg_today
-  cpx #$FF
-  beq @new
-  jsr sg_toggle_x          ; 저장돼 있음 → 재생/정지
+@row0:
+  lda ld_kind
+  beq @empty
+  jsr mb_isplay
+  bcc :+
+  FAR mus_stop_m
+  jmp @rd
+: jsr mb_play
+@rd:
   jsr load_page
   sec
   rts
-@new:
-  lda sg_tno               ; 아직 안 받은 새 곡 → 받기(꽉 찼으면 661 안내로)
-  ora sg_tno+1
+@empty:
+  jsr mb_any
   beq @x
-  lda sg_n
-  cmp #SG_MAX
-  bcc :+
-  lda #2
+  lda #1                   ; → 「曲をえらぶ」 링크로
   sta sel
-  lda #0
-  sta sg_idx
-  sta sg_top
-  lda #$FF
-  sta sg_del
-  clc                      ; → 「保存した曲」 링크
+  jsr sl_prep
+  clc
   rts
-: lda #1
-  sta sg_dlreq
 @x:
   sec
   rts
 
-; 표 X 곡 재생/정지 토글
-sg_toggle_x:
-  lda mus_on
-  beq @play
-  lda mus_ext
-  beq @play
-  cpx sg_play
-  bne @play
-  FAR mus_stop_m
-  lda #$FF
-  sta sg_play
-  rts
-@play:
-  stx sg_x
-  FAR sg_play_x
-  bcc :+
-  ldx sg_x                 ; 받는 중 → 끝나면 틂
-  inx
-  stx sg_pend
-: rts
-
 ; ---------------------------------------------------------------------
-; 661 保存した曲 (load_page 안)
+; 661 曲をえらぶ (load_page 안)
 sl_overlay:
-  ; 수 「n/MAX」 (29열에서 끝나게)
+  ; 「保存n/30」 (29열에서 끝나게)
   lda sg_n
   cmp #SG_MAX
   lda #5
@@ -1245,23 +1481,27 @@ sl_overlay:
 : jsr set_color
   lda #4
   sta trow
-  lda sg_n                 ; 글자 수 = 자리 수 + 1 + 2
-  ldx #29-4
+  lda sg_n
+  ldx #29-SL_W_HOZON-4
   cmp #10
   bcc :+
   dex
 : stx tcol
+  ldx #17
+  jsr ph661x
   lda sg_n
   jsr sl_num
   ldx #10                  ; /
   jsr ph661x
   lda #SG_MAX
   jsr sl_num
-  ; 줄
-  lda sg_n
+  ; 줄 수
+  jsr mb_total
   sec
   sbc sg_top
-  cmp #9
+  bcs :+
+  lda #0
+: cmp #9
   bcc :+
   lda #8
 : sta nlinks
@@ -1269,7 +1509,17 @@ sl_overlay:
   sec
   sbc sg_top
   sta sel
+  ; 이 쪽의 저장한 곡 제목(첫 저장 곡 번호부터 8개)
   lda #0
+  sta sl_sv0
+  lda nlinks
+  beq :+
+  lda sg_top
+  jsr sl_row
+  cpx #2
+  bne :+
+  sty sl_sv0
+: lda #0
   sta sg_tpend
   FAR sg_titles8
   bcc :+
@@ -1280,7 +1530,14 @@ sl_overlay:
 @row:
   lda sg_t+1
   cmp nlinks
-  beq @rows_end
+  jeq @rows_end
+  clc
+  adc sg_top
+  sta sg_t+3               ; 줄 번호
+  jsr sl_row
+  stx sg_t                 ; 종류
+  sty sg_t+2               ; 번호
+  lda sg_t+1
   asl
   asl
   tax
@@ -1290,13 +1547,48 @@ sl_overlay:
   sta tcol
   lda links+1,x
   sta trow
-  lda sg_tpend
-  bne @mark
   lda #7
   jsr set_color
+  lda sg_t
+  bne :+
+  lda sg_t+2               ; 내장곡 이름 (조각 19~)
+  clc
+  adc #19
+  tax
+  jsr ph661x
+  jmp @mark
+: cmp #1
+  bne @saved
+  lda #SG_MRAM             ; 새 곡: 제목 + 작은 new(노랑)
+  jsr map_ram
+  lda #<SG_TTD
+  ldx #>SG_TTD
+  jsr put_phrase
+  jsr map_rom_cur
+  lda sg_t+1
+  asl
+  asl
+  tax
+  lda links,x
+  clc
+  adc #2
+  sta tcol
+  lda links+1,x
+  sta trow
+  lda #6
+  jsr set_color
+  ldx #18
+  jsr ph661x
+  jmp @next
+@saved:
+  lda sg_tpend
+  bne @mark
   lda #SG_MRAM
   jsr map_ram
-  ldx sg_t+1               ; 제목 = SG_TT + 줄 × 482
+  lda sg_t+2               ; 제목 = SG_TT + (번호 - sl_sv0) × 482
+  sec
+  sbc sl_sv0
+  tax
   lda #<SG_TT
   sta gq
   lda #>SG_TT
@@ -1316,17 +1608,10 @@ sl_overlay:
   jsr put_phrase
   jsr map_rom_cur
 @mark:
-  lda sg_t+1               ; 듣는 중 ♪
-  clc
-  adc sg_top
-  sta sg_t+3
-  lda mus_on
-  beq :+
-  lda mus_ext
-  beq :+
-  lda sg_t+3
-  cmp sg_play
-  bne :+
+  ldx sg_t                 ; 나오는 곡 ♪
+  ldy sg_t+2
+  jsr mb_rowplay
+  bcc :+
   lda sg_t+1
   asl
   asl
@@ -1334,12 +1619,13 @@ sl_overlay:
   jsr sl_note
 : lda sg_t+3               ; 「けす？」
   cmp sg_del
-  bne :+
+  bne @next
   jsr sl_delmark
-: inc sg_t+1
+@next:
+  inc sg_t+1
   jmp @row
 @rows_end:
-  lda sg_n                 ; 없으면 「保存した曲はありません」
+  lda nlinks               ; 곡이 없으면 「曲がありません」
   bne :+
   lda #7
   jsr set_color
@@ -1349,8 +1635,7 @@ sl_overlay:
   sta trow
   ldx #15
   jsr ph661x
-: ; 안내 줄
-  lda #4
+: lda #4                   ; 안내 줄
   jsr set_color
   lda #1
   sta tcol
@@ -1362,8 +1647,7 @@ sl_overlay:
   beq :+
   ldx #13
 : jsr ph661x
-  ; ▲▼
-  lda #5
+  lda #5                   ; ▲▼
   jsr set_color
   lda sg_top
   beq :+
@@ -1376,10 +1660,12 @@ sl_overlay:
   lda #30
   sta tcol
   jsr put_tbuf
-: lda sg_top
+: jsr mb_total
+  sta mb_tmp
+  lda sg_top
   clc
   adc #8
-  cmp sg_n
+  cmp mb_tmp
   bcs :+
   ldx #0
   lda #G_DOWN
@@ -1455,31 +1741,53 @@ sl_num:                    ; A = 0~99
 
 ; 661 버튼
 sl_input:
+  jsr mb_total
   lda sg_del               ; 「けす？」 중: A 지우기, 다른 버튼은 취소
   cmp #$FF
-  beq @norm
+  jeq @norm
   lda padnew
   and #BTN_A
-  beq @notA
-  ldx sg_del
+  jeq @notA
+  lda sg_del
+  jsr sl_row
+  cpx #2
+  bne @bi
+  tya                      ; 저장한 곡
+  tax
   FAR sg_del_x
-  bcc :+
+  bcc @deld
   rts                      ; 받는 중: 그대로
-: lda #$FF
+@bi:
+  cpx #0
+  bne @deld
+  lda mb_bit,y             ; 내장곡: 숨김
+  ora mb_hide
+  sta mb_hide
+  lda ld_kind
+  cmp #1
+  bne :+
+  cpy ld_i
+  bne :+
+  lda #0
+  sta ld_kind
+: ldx #0
+  jsr mb_rowplay
+  bcc :+
+  FAR mus_stop_m
+: jsr mb_save_req
+@deld:
+  lda #$FF
   sta sg_del
-  lda sg_idx               ; 위치 맞추기
-  cmp sg_n
-  bcc @fixtop
-  lda sg_n
-  beq @fixtop0
+  jsr mb_total             ; 위치 맞추기
+  lda sg_idx
+  cmp mb_n
+  bcc @fix
+  lda mb_n
+  beq :+
   sec
   sbc #1
-  sta sg_idx
-  jmp @fixtop
-@fixtop0:
-  lda #0
-  sta sg_idx
-@fixtop:
+: sta sg_idx
+@fix:
   lda sg_idx
   and #$F8
   sta sg_top
@@ -1497,19 +1805,19 @@ sl_input:
   lda padnew
   and #BTN_B
   beq :+
-  ldx #MUS_IDX             ; 660 의 「保存した曲」 줄로
-  stx pidx
-  lda #2
+  lda #MUS_IDX             ; 660 의 「曲をえらぶ」 줄로
+  sta pidx
+  lda #1
   sta sel
   jmp load_page
-: lda sg_n
+: lda mb_n
   beq @x
   lda padnew
   and #BTN_UP
   beq @dn
   lda sg_idx
   bne :+
-  lda sg_n
+  lda mb_n
 : sec
   sbc #1
   sta sg_idx
@@ -1520,7 +1828,7 @@ sl_input:
   beq @lr
   ldx sg_idx
   inx
-  cpx sg_n
+  cpx mb_n
   bcc :+
   ldx #0
 : stx sg_idx
@@ -1529,17 +1837,18 @@ sl_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @a
+  lda sg_idx               ; 새 곡(아직 안 받음)은 못 지움
+  jsr sl_row
+  cpx #1
+  beq @x
   lda sg_idx
   sta sg_del
-  lda sg_idx               ; 그 줄만: 「けす？」 + 안내 줄 (페이지 다시 그리기로 단순하게)
   jmp load_page
 @a:
   lda padnew
   and #BTN_A
   beq @x
-  ldx sg_idx
-  jsr sg_toggle_x
-  jmp load_page
+  jmp sl_pick
 @x:
   rts
 @moved:
@@ -1560,13 +1869,59 @@ sl_input:
   sta sel
   jmp load_page
 
-; 받기가 끝난 뒤(net.s): 못 틀었던 곡 다시
+mb_bit: .byte 1,2,4,8,16,32,64,128
+
+; 661 에서 A: 그 곡을 장착하고 틀고 660 으로 (새 곡은 받기부터 — 끝나면 sg_dl_run 이 장착·660)
+sl_pick:
+  lda sg_idx
+  jsr sl_row
+  cpx #1
+  bne @nn
+  lda sg_n                 ; 새 곡: 꽉 찼으면 그대로(안내는 화면에)
+  cmp #SG_MAX
+  bcs @x
+  lda sg_dlreq
+  ora #1
+  sta sg_dlreq
+@x:
+  rts
+@nn:
+  sty ld_i
+  cpx #0
+  bne @sv
+  lda #1
+  sta ld_kind
+  jsr mb_isplay
+  bcs @go
+  lda ld_i
+  FAR mus_play_m
+  jmp @go
+@sv:
+  lda #2
+  sta ld_kind
+  jsr mb_isplay
+  bcs @go
+  jsr mb_play
+@go:
+  jsr mb_save_req
+  jmp mb_go660
+
+; 받기가 끝난 뒤(net.s): 못 틀었던 곡 다시 (660·661 이면 다시 그림)
 sg_after:
   lda sg_pend
-  beq :+
+  beq @x
   ldx sg_pend
   dex
   lda #0
   sta sg_pend
   FAR sg_play_x
-: rts
+  lda mode900
+  bne @x
+  lda pidx
+  cmp #MUS_IDX
+  beq :+
+  cmp #SL_IDX
+  bne @x
+: jmp load_page
+@x:
+  rts
