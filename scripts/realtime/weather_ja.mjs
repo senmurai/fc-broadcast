@@ -36,7 +36,24 @@ async function amedasMap() {
   } catch (e) { console.log('아메다스 실패: ' + e.message); return null; }
 }
 
-function build(r, fc, am) {
+// 아메다스 지점의 오늘 최고·최저(지금까지). 지도 파일에는 없고 지점 파일(3시간 묶음)의 마지막 항목에 있음.
+const amDay = new Map();
+async function amedasDay(id, time) {
+  if (!id || !time) return null;
+  if (amDay.has(id)) return amDay.get(id);
+  let v = null;
+  try {
+    const j = jst(time), hh = String(Math.floor(j.h / 3) * 3).padStart(2, '0');
+    const d = await getJSON(`${BASE}/amedas/data/point/${id}/${j.y}${String(j.mo).padStart(2, '0')}${String(j.d).padStart(2, '0')}_${hh}.json`);
+    const last = d[Object.keys(d).sort().pop()];
+    const g = k => (last?.[k] && last[k][1] === 0 ? Math.round(Number(last[k][0])) : null);
+    v = { hi: g('maxTemp'), lo: g('minTemp') };
+  } catch (e) { v = null; }
+  amDay.set(id, v);
+  return v;
+}
+
+function build(r, fc, am, ad) {
   const [short, week] = fc;
   const ts = short.timeSeries;
   // 1) 오늘·내일·모레 날씨
@@ -74,15 +91,15 @@ function build(r, fc, am) {
   //    (그래서 「17℃/17℃」). 발표일 = 오늘이고 최저 = 최고이면 버리고, 아메다스의 오늘 관측 최저로 채움(없으면 「-」)
   const today = dayKey(short.reportDatetime);
   if (temps[today] && temps[today].lo != null && temps[today].lo === temps[today].hi) temps[today].lo = null;
-  if (temps[today] && temps[today].lo == null && s?.minTemp && s.minTemp[1] === 0) temps[today].lo = Math.round(num(s.minTemp[0]));
+  if (temps[today] && temps[today].lo == null && ad?.lo != null) temps[today].lo = ad.lo;
   // 7) 오늘 최고·최저가 예보에서 빠졌으면(17시 발표부터는 오늘 최고도 빠짐) 아메다스의 오늘 관측값으로 채움 (12/26 Da.D)
   const day0 = jst(new Date().toISOString());
   const todayNow = `${day0.y}-${String(day0.mo).padStart(2, '0')}-${String(day0.d).padStart(2, '0')}`;
-  if (am && dayKey(am.time) === todayNow) {
+  if (am && ad && dayKey(am.time) === todayNow && (ad.hi != null || ad.lo != null)) {
     temps[todayNow] ??= {};
     const T = temps[todayNow];
-    if (T.hi == null && s?.maxTemp && s.maxTemp[1] === 0) T.hi = Math.round(num(s.maxTemp[0]));
-    if (T.lo == null && s?.minTemp && s.minTemp[1] === 0) T.lo = Math.round(num(s.minTemp[0]));
+    if (T.hi == null && ad.hi != null) T.hi = ad.hi;
+    if (T.lo == null && ad.lo != null) T.lo = ad.lo;
   }
   for (const d of weekDays) if (d.date === today && temps[today]) d.lo = temps[today].lo;
   return {
@@ -129,7 +146,8 @@ async function main() {
   for (const r of regions) {
     try {
       if (!cache.has(r.file)) cache.set(r.file, await getJSON(`${BASE}/forecast/data/forecast/${r.file}.json`));
-      await writeIfChanged(`${OUTDIR}/wx_${r.key}.json`, build(r, cache.get(r.file), am));
+      const ad = await amedasDay(r.amedas, am?.time);   // 오늘 관측 최고·최저(예보에서 빠진 것 채우기)
+      await writeIfChanged(`${OUTDIR}/wx_${r.key}.json`, build(r, cache.get(r.file), am, ad));
       done.push(r); ok++;
     } catch (e) { console.log(`[${r.key}] ${r.name} 실패(이전 파일 유지): ${e.message}`); fail++; }
   }
