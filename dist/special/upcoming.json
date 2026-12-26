@@ -31,7 +31,14 @@
     "title": "除夜の鐘",
     "say": "今年もありがとうございました"
    },
-   "ko": null
+   "ko": {
+    "event": "omisoka",
+    "name": "한 해 마지막 날",
+    "pic": "omisoka",
+    "file": "content/special/pics/omisoka.png",
+    "title": "제야의 종",
+    "say": "올해도 고마웠어요"
+   }
   },
   {
    "date": "2027-01-01",
@@ -43,7 +50,14 @@
     "title": "初日の出",
     "say": "あけましておめでとうございます"
    },
-   "ko": null
+   "ko": {
+    "event": "ganjitsu",
+    "name": "새해 첫날",
+    "pic": "ganjitsu",
+    "file": "content/special/pics/ganjitsu.png",
+    "title": "새해 첫 일출",
+    "say": "새해 복 많이 받으세요"
+   }
   },
   {
    "date": "2027-01-02",

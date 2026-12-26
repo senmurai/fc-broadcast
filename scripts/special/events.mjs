@@ -21,25 +21,17 @@ export const EVENTS = {
     { id: 'xmas',       name: 'クリスマス',     rule: { fixed: [12, 25] }, pri: 8, say: 'メリークリスマス' },
     { id: 'omisoka',    name: '大晦日',         rule: { fixed: [12, 31] }, pri: 8, say: '今年もありがとうございました' },
     { id: 'fullmoon',   name: '満月',           rule: { fullmoon: true },  pri: 2, say: '今夜は満月です' }
-  ],
-  ko: [
-    { id: 'sinjeong',   name: '새해 첫날',      rule: { fixed: [1, 1] },   pri: 9, say: '새해 복 많이 받으세요' },
-    { id: 'seollal',    name: '설날',           rule: { lunar: [1, 1] },   pri: 9, say: '설날, 새해 복 많이 받으세요' },
-    { id: 'daeboreum',  name: '정월대보름',     rule: { lunar: [1, 15] },  pri: 7, say: '오늘은 정월대보름' },
-    { id: 'valentine',  name: '밸런타인데이',   rule: { fixed: [2, 14] },  pri: 4, say: '오늘은 밸런타인데이' },
-    { id: 'children',   name: '어린이날',       rule: { fixed: [5, 5] },   pri: 6, say: '오늘은 어린이날' },
-    { id: 'parents',    name: '어버이날',       rule: { fixed: [5, 8] },   pri: 6, say: '오늘은 어버이날' },
-    { id: 'dano',       name: '단오',           rule: { lunar: [5, 5] },   pri: 5, say: '오늘은 단오' },
-    { id: 'chilseok',   name: '칠석',           rule: { lunar: [7, 7] },   pri: 6, say: '견우와 직녀가 만나는 날' },
-    { id: 'chuseok',    name: '추석',           rule: { lunar: [8, 15] },  pri: 9, say: '풍성한 한가위 보내세요' },
-    { id: 'hangeul',    name: '한글날',         rule: { fixed: [10, 9] },  pri: 5, say: '오늘은 한글날' },
-    { id: 'halloween',  name: '핼러윈',         rule: { fixed: [10, 31] }, pri: 5, say: '해피 핼러윈' },
-    { id: 'dongji',     name: '동지',           rule: { term: 270 },       pri: 7, say: '오늘은 동지, 팥죽 먹는 날' },
-    { id: 'xmaseve',    name: '크리스마스이브', rule: { fixed: [12, 24] }, pri: 6, say: '오늘 밤은 크리스마스이브' },
-    { id: 'xmas',       name: '크리스마스',     rule: { fixed: [12, 25] }, pri: 8, say: '메리 크리스마스' },
-    { id: 'yearend',    name: '한 해 마지막 날',rule: { fixed: [12, 31] }, pri: 8, say: '올해도 고마웠어요' },
-    { id: 'fullmoon',   name: '보름달',         rule: { fullmoon: true },  pri: 2, say: '오늘 밤은 보름달' }
   ]
+};
+
+// 한국어판(12/27 Da.D): 지역은 일본 → 일본 기념일을 한국어로. 목록·날짜·그림은 ja 를 그대로 쓰고 이름·한 줄만 바꿈
+export const KO_EVENT = {
+  ganjitsu: ['새해 첫날', '새해 복 많이 받으세요'], setsubun: ['세쓰분', '귀신은 밖으로, 복은 안으로'], valentine: ['밸런타인데이', '오늘은 밸런타인데이'],
+  hina: ['히나마쓰리', '오늘은 히나마쓰리'], shunbun: ['춘분의 날', '낮과 밤의 길이가 거의 같아요'], kodomo: ['어린이날', '오늘은 어린이날'],
+  tanabata: ['칠석', '소원은 정했나요?'], jugoya: ['십오야', '오늘 밤은 한가위 보름달'], shubun: ['추분의 날', '낮과 밤의 길이가 거의 같아요'],
+  halloween: ['핼러윈', '해피 핼러윈'], shichigosan: ['시치고산', '오늘은 시치고산'], toji: ['동지', '오늘은 동지, 유자탕의 날'],
+  xmaseve: ['크리스마스이브', '오늘 밤은 크리스마스이브'], xmas: ['크리스마스', '메리 크리스마스'], omisoka: ['한 해 마지막 날', '올해도 고마웠어요'],
+  fullmoon: ['보름달', '오늘 밤은 보름달이에요']
 };
 
 // 자정 앞뒤 20분 안이면 날짜가 갈릴 수 있으므로 표시해 둔다(공식 역서와 대조)
