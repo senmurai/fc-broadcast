@@ -157,6 +157,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "rle.s"
 .segment "CODE"
+.include "mic.s"
+.segment "CODE"
 .include "region.s"
 .segment "CODE"
 .include "fortune.s"
@@ -1705,7 +1707,12 @@ far_jmp:
 
 wait_nmi:
   lda nmi_count
-: cmp nmi_count
+: tax                      ; 기다리는 동안 2P 마이크($4016 bit 2)를 모음(mic.s)
+  lda JOY1
+  ora mic_acc
+  sta mic_acc
+  txa
+  cmp nmi_count
   beq :-
   rts
 

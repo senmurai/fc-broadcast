@@ -81,6 +81,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
     <label><input type="checkbox" id="oShift" checked> 대기화면 번인 방지 이동</label>
     <button id="alarmBtn" type="button">알람 시험</button>
     <button id="jihoBtn" type="button">시보 시험</button>
+    <button id="micBtn" type="button">2P 마이크 톡톡</button>
   </div>
   <div class="pads">
     <div class="pad" aria-label="1P 컨트롤러">
@@ -98,9 +99,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
   </div>
   <div class="keys">
     <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · START: 페이지 번호 입력(지금 번호에서 시작, ↑→ +1 ↓← -1, A 다음 자리·셋째 자리에서 이동, B 앞 자리, START 그만)</span>
-    <b>2P</b><span>↑↓←→ 북마크(설정 → 2Pブックマーク 에서 정한 페이지로 바로) · A 음악 재생·정지 · B 지금 받기(어느 화면에서든)</span>
+    <b>2P</b><span>↑↓←→ 북마크(설정 → 2Pブックマーク 에서 정한 페이지로 바로) · A 음악 재생·정지 · B 지금 받기(어느 화면에서든) · 마이크 톡톡(대기화면에서만) → 700 伝言板을 5초 보여 주고 900 으로(버튼을 누르면 머묾, 끄려면 컨트롤러 마이크 볼륨을 내림)</span>
     <b>기타</b><span>켜면 대기화면부터 시작 · 설정한 시간(기본 2분) 동안 입력이 없으면 대기화면으로 돌아갑니다</span>
-    <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
+    <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B, M=마이크 톡(두 번 빨리) · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
   </div>
 </div>
 </section>
@@ -416,6 +417,7 @@ const DEFAULT_PAGES=[
  {page:401,title:J('これまでの地震','지난 지진'),parent:400,foot:'eq',quakeList:true},
  {page:500,title:J('ごみ収集','쓰레기 배출'),link:510,foot:'gb',garbage:true},
  {page:510,title:J('収集日の設定','배출 요일 설정'),parent:500,garbageEdit:true},
+ {page:520,title:J('カレンダー','달력'),parent:500,calendar:true},
  {page:650,title:J('今日の運勢','오늘의 운세'),menuDy:3,menu:SIGNS.map((s,i)=>({label:s,fortune:i}))},
  {page:651,title:J('今日の運勢','오늘의 운세'),parent:650,fortune:true},
  {page:660,title:J('音楽室','음악실'),music:true,listY0:18,hintY:24},   /* 660 = 뮤직박스: 이퀄라이저 + 「▶/■ 곡 이름」(재생/정지) + 曲をえらぶ → 661 (12/26 Da.D) */
@@ -660,6 +662,39 @@ function bcElements(p){const e=[],P=BC.pic.rows;
     {const ar=BC.pic.artist||'Da.D',mo=L(J(BC.month+'月',BC.month+'월'));e.push(T(1,24,mo,'C'),T(2+colsOf(mo),24,L(BC.pic.title),'Y'),T(32-colsOf(ar)-1,24,ar,'W'))}}
   return e}
 
+
+/* ===== 520 カレンダー (12/27 시안): 한 달 달력 + 고른 날의 六曜·旧暦·月齢·祝日. 그림 없이 글자만(카트는 숫자 타일 재사용) =====
+   旧暦 표: [그 달 1일의 일 번호(UTC 1970-01-01 = 0, JST 날짜), 음력 월, 윤달]. scripts/special/astro.mjs lunarYear 로 2025~2031 계산해 넣음 */
+const LUNAR=[[20058,11,0],[20088,12,0],[20117,1,0],[20147,2,0],[20176,3,0],[20206,4,0],[20235,5,0],[20264,6,0],[20294,6,1],[20323,7,0],[20353,8,0],[20382,9,0],[20412,10,0],[20442,11,0],[20472,12,0],[20501,1,0],[20531,2,0],[20560,3,0],[20590,4,0],[20619,5,0],[20648,6,0],[20678,7,0],[20707,8,0],[20737,9,0],[20766,10,0],[20796,11,0],[20826,12,0],[20856,1,0],[20885,2,0],[20915,3,0],[20944,4,0],[20974,5,0],[21003,6,0],[21032,7,0],[21062,8,0],[21091,9,0],[21120,10,0],[21150,11,0],[21180,12,0],[21210,1,0],[21239,2,0],[21269,3,0],[21299,4,0],[21328,5,0],[21358,5,1],[21387,6,0],[21416,7,0],[21446,8,0],[21475,9,0],[21504,10,0],[21534,11,0],[21564,12,0],[21593,1,0],[21623,2,0],[21653,3,0],[21682,4,0],[21712,5,0],[21742,6,0],[21771,7,0],[21800,8,0],[21830,9,0],[21859,10,0],[21888,11,0],[21918,12,0],[21948,1,0],[21977,2,0],[22007,3,0],[22036,4,0],[22066,5,0],[22096,6,0],[22125,7,0],[22155,8,0],[22184,9,0],[22214,10,0],[22243,11,0],[22273,12,0],[22302,1,0],[22332,2,0],[22361,3,0],[22391,3,1],[22420,4,0],[22450,5,0],[22479,6,0],[22509,7,0],[22539,8,0],[22568,9,0],[22598,10,0]];
+const dnoOf=(y,m,d)=>Math.floor(Date.UTC(y,m-1,d)/864e5),ymdOf=n=>{const t=new Date(n*864e5);return{y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate(),w:t.getUTCDay()}};
+function lunarOf(n){let i=LUNAR.length-1;while(i>0&&LUNAR[i][0]>n)i--;const r=LUNAR[i];return r&&n>=r[0]&&n-r[0]<31?{m:r[1],d:n-r[0]+1,leap:!!r[2]}:null}
+const ROKU=[J('大安','대안'),J('赤口','적구'),J('先勝','선승'),J('友引','우인'),J('先負','선부'),J('仏滅','불멸')];
+const rokuyo=n=>{const l=lunarOf(n);return l?ROKU[(l.m+l.d)%6]:null};
+const moonAge=n=>((n+0.5-10962.76)%29.530589+29.530589)%29.530589;   /* 2000-01-06 18:14 UTC 신월 기준, 그날 정오 */
+/* 일본 공휴일(규칙으로 계산: 해피먼데이·춘분/추분 근사식·대체 휴일·국민의 휴일) */
+function jpHolidays(y){const H={},k=(m,d)=>m+'-'+d,nth=(m,w,i)=>{const f=new Date(Date.UTC(y,m-1,1)).getUTCDay();return 1+((w-f+7)%7)+(i-1)*7};
+  const eq=(b)=>Math.floor(b+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  [[1,1,J('元日','설날')],[1,nth(1,1,2),J('成人の日','성인의 날')],[2,11,J('建国記念の日','건국기념일')],[2,23,J('天皇誕生日','천황탄생일')],[3,eq(20.8431),J('春分の日','춘분의 날')],
+   [4,29,J('昭和の日','쇼와의 날')],[5,3,J('憲法記念日','헌법기념일')],[5,4,J('みどりの日','녹색의 날')],[5,5,J('こどもの日','어린이날')],[7,nth(7,1,3),J('海の日','바다의 날')],
+   [8,11,J('山の日','산의 날')],[9,nth(9,1,3),J('敬老の日','경로의 날')],[9,eq(23.2488),J('秋分の日','추분의 날')],[10,nth(10,1,2),J('スポーツの日','스포츠의 날')],
+   [11,3,J('文化の日','문화의 날')],[11,23,J('勤労感謝の日','근로감사의 날')]].forEach(([m,d,n])=>H[k(m,d)]=n);
+  for(const key of Object.keys(H)){const[m,d]=key.split('-').map(Number);if(new Date(Date.UTC(y,m-1,d)).getUTCDay()===0){let n=dnoOf(y,m,d)+1;for(;;){const o=ymdOf(n);if(!H[k(o.m,o.d)])break;n++}const o=ymdOf(n);H[k(o.m,o.d)]=J('振替休日','대체 휴일')}}
+  for(let n=dnoOf(y,1,2);n<dnoOf(y,12,31);n++){const a=ymdOf(n-1),b=ymdOf(n),c=ymdOf(n+1);if(!H[k(b.m,b.d)]&&b.w!==0&&H[k(a.m,a.d)]&&H[k(c.m,c.d)])H[k(b.m,b.d)]=J('国民の休日','국민의 휴일')}
+  return H}
+const holidayOf=n=>{const o=ymdOf(n);return jpHolidays(o.y)[o.m+'-'+o.d]||null};
+const todayNo=()=>{const d=new Date();return dnoOf(d.getFullYear(),d.getMonth()+1,d.getDate())};
+function calElements(p,els){const sel=st.calSel??todayNo(),o=ymdOf(sel),first=dnoOf(o.y,o.m,1),fw=ymdOf(first).w,ndays=dnoOf(o.m===12?o.y+1:o.y,o.m===12?1:o.m+1,1)-first,tn=todayNo(),wk=L(SYS.wk);
+  els.push(T(1,4,st.lang==='ko'?`${o.y}년 ${o.m}월`:`${o.y}年${o.m}月`,'Y'));
+  for(let w=0;w<7;w++)els.push({type:'text',x:0,dx:(2+w*4)*8+8,y:6,text:wk[w],color:w===0?'R':w===6?'B':'C'});
+  for(let d=1;d<=ndays;d++){const n=first+d-1,i=fw+d-1,cx=2+(i%7)*4,cy=8+Math.floor(i/7)*2,w=i%7,hol=holidayOf(n),s=String(d);
+    els.push(T(cx+3-s.length,cy,s,n===tn?'Y':(w===0||hol)?'R':w===6?'B':'W'));
+    if(n===sel&&st.blink!==false){const X0=cx*8-1,X1=(cx+4)*8-3,Y0=cy*8-2,Y1=(cy+2)*8+1;
+      els.push({type:'pixels',x:X0,y:Y0,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y1,rows:['W'.repeat(X1-X0+1)]},{type:'pixels',x:X0,y:Y0,rows:Array(Y1-Y0+1).fill('W')},{type:'pixels',x:X1,y:Y0,rows:Array(Y1-Y0+1).fill('W')})}}
+  const ro=rokuyo(sel),lu=lunarOf(sel),hol=holidayOf(sel),ds=st.lang==='ko'?`${o.m}/${o.d}(${wk[o.w]})`:`${o.m}/${o.d}(${wk[o.w]})`;
+  els.push(T(1,20,ds,'W'));if(ro)els.push(T(1+strCols(ds)+1,20,L(ro),'Y'));if(hol)els.push(T(31-strCols(L(hol)),20,L(hol),'R'));
+  if(lu)els.push(T(1,22,L(J('旧暦 ','음력 '))+(lu.leap?L(J('閏','윤')):'')+lu.m+'/'+lu.d,'C'));
+  {const a=L(J('月齢 ','월령 '))+moonAge(sel).toFixed(1);els.push(T(31-strCols(a),22,a,'C'))}
+  els.push(T(1,24,L(J('十字で日を選ぶ　Aで今日','십자로 날짜 선택  A로 오늘')),'G'));footer(p,els)}
 /* ===== 6. 화면 부품 (헤더·메뉴·리스트·서브페이지·키보드·시계·부팅·푸터) ===== */
 const two=n=>String(n).padStart(2,'0');
 /* 683 그림 자리: 212×148 이면 (22,38), 208×144 이면 가운데 (24,40) */
@@ -877,6 +912,7 @@ function systemElements(p){
     [[J('天気','날씨'),12],[J('交通','교통'),2],[J('地震','지진'),35],[J('放送局','방송국'),95]].forEach(([lb,ago],i)=>{const t=new Date(d.getTime()-ago*6e4),y=13+i*2;
       els.push(T(2,y,L(lb),'W'),T(14,y,two(t.getHours())+':'+two(t.getMinutes()),'C'),T(22,y,'OK','G'))});
     els.push(T(1,24,L(J('保存領域　132KB／1024KB','저장 공간  132KB/1024KB')),'G'));footer(p,els);
+  }else if(p.calendar){calElements(p,els);
   }else if(p.garbage){
     const wd=d.getDay(),S2=GBS[st.lang],T2=GBT[st.lang],wk=L(SYS.wk);
     els.push(T(1,4,L(p.title)+'　'+reg(0).short,'Y'));
@@ -1020,7 +1056,7 @@ function compile(p,mode){
    apply: content/broadcast/issue.json + 그림(색 글자 줄) → BC.  raster: 페이지의 논리 화면(색 번호 0~7, 256×240) + 링크 */
 window.FC_EXPORT={
   bcNone(v){window.__BCN=v===null?undefined:!!v},   // 변환기: 롬의 680~683 은 「받기 전」 판으로
-  drive:{go:n=>{st.boot=null;go(+n)},press:k=>press(k),shot:()=>Array.from(raster(cur()).L||raster(cur()))},   // 시험용: 키로 움직여 화면 얻기
+  drive:{go:n=>{st.boot=null;go(+n)},press:k=>press(k),shot:()=>Array.from(raster(cur()).L||raster(cur())),ev:x=>eval(x)},   // 시험용: 키로 움직여 화면 얻기
   apply(ij,picRows,illRows){const I=ij.issue,N=ij.notice,C=ij.chat,P=ij.picture,jk=o=>J(o.ja||'',o.ko||'');
     BC.issue=I.no;BC.month=I.month;BC.pub=I.issued;BC.hitoUpd=I.updated;BC.hito=[0,1].map(i=>J(I.hitokoto.ja[i]||'',(I.hitokoto.ko||[])[i]||''));
     
@@ -1250,7 +1286,11 @@ function valueStep(p,it,d,k_a){if(!it)return false;const cyc=(v,n)=>(v+(d<0?n-1:
   else if(it.k==='lang'||(it.action&&it.action.startsWith('line:'))){openItem(p,it);return true}
   else return false;
   rebuild();return true}
+/* 2P 마이크 톡톡(12/27 Da.D): 900 에서만. 두 번 톡 → 700 을 5초 보여 주고 900 으로. 그 사이 버튼을 누르면 700 에 머묾(그 뒤는 보통 대기 시간대로) */
+function micTap(){if(!cur().clock){st.micT=0;return}const t=Date.now(),prev=st.micT||0;st.micT=t;
+  if(t-prev>120&&t-prev<600&&cur().clock&&!st.alarm&&!st.entry){st.micT=0;st.micPeek=t;st.last=t;go(700)}}
 function press(k){
+  st.micPeek=null;
   st.last=Date.now();
   if(st.boot){st.boot=null;return go(900,false)}
   if(st.alarm){const a=st.alarm;st.alarm=null;if(MUS.now&&MUS.now.from==='alarm')stopSong();resumeSong();if(a.mode==='oyasumi'&&!a.test&&k==='b'){st.oyaSnooze=Date.now()+30*6e4;say(L(J('30分後にもう一度お知らせします','30분 뒤 다시 알려 드립니다')))}
@@ -1289,6 +1329,9 @@ function press(k){
       st.gbAsk=null;return rebuild()}
     if(k==='b'){st.gbAsk=null;return rebuild()}
     return}
+  if(p.calendar){const n=st.calSel??todayNo(),D={left:-1,right:1,up:-7,down:7}[k];   /* 520: 십자 = 하루·한 주, A = 오늘, B = 500 */
+    if(D){st.calSel=Math.max(LUNAR[0][0],Math.min(LUNAR[LUNAR.length-1][0]+28,n+D));st.blink=true;return rebuild()}
+    if(k==='a'){st.calSel=null;return rebuild()}if(k==='b'){st.calSel=null;return back()}return}
   if(p.libList){const rows=libRows(),n=rows.length;let s=Math.min(st.sel[661]|0,Math.max(0,n-1));   /* 661: ↑↓ 고르기, A 장착·재생(→660), ←→ 「けす？」(저장한 곡만) → A 지우기 */
     if(st.libDel!=null){if(k==='a'){const x=rows[st.libDel];
         if(x&&x.lib!=null){const i=x.lib;if(MUS.now&&MUS.now.lib!=null){if(MUS.now.lib===i)stopSong();else if(MUS.now.lib>i)MUS.now.lib--}LIB.splice(i,1)}
@@ -1315,7 +1358,7 @@ function press(k){
   if(k==='b')return back();
 }
 function noteMsg(t){st.note={text:t,until:Date.now()+1500};rebuild();setTimeout(()=>{if(st.note&&Date.now()>=st.note.until){st.note=null;rebuild()}},1600)}
-function digit(n){st.last=Date.now();const p=cur();if(st.boot||p.clock)return press('a');
+function digit(n){st.micPeek=null;st.last=Date.now();const p=cur();if(st.boot||p.clock)return press('a');
   if(!st.entry&&p.menu&&n>=1&&n<=Math.min(9,p.menu.length)){st.sel[p.page]=n-1;return openItem(p,p.menu[n-1])}
   if(!st.entry)st.entry=entryNew();const e=st.entry;e.d[e.i]=n;if(e.i<2){e.i++;rebuild()}else{const v=+e.d.join('');st.entry=null;go(v)}}
 document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>press(b.dataset.k)));
@@ -1323,6 +1366,7 @@ addEventListener('keydown',e=>{
   if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;
   const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',x:'a',X:'a',z:'b',Z:'b',Enter:'start',Shift:'select',
     w:'2up',W:'2up',s:'2down',S:'2down',a:'2left',A:'2left',d:'2right',D:'2right',e:'2a',E:'2a',q:'2b',Q:'2b'}[e.key];
+  if(e.key==='m'||e.key==='M'){if(!e.repeat)micTap();return}
   if(m){e.preventDefault();press(m)}else if(/^[0-9]$/.test(e.key))digit(+e.key);
 });
 
@@ -1337,6 +1381,7 @@ $('bankNext').onclick=()=>{st.bank++;chrView()};
 $('oShift').addEventListener('change',e=>{st.shiftOn=e.target.checked;refresh();stats()});
 $('alarmBtn').onclick=()=>fireAlarm('alarm');
 $('jihoBtn').onclick=()=>fireAlarm('jiho');
+$('micBtn').onclick=()=>{st.micT=Date.now()-300;micTap()};
 
 addEventListener('resize',()=>C&&overlay());
 
@@ -1352,6 +1397,7 @@ function loop(t){
     if(sec!==lastSec){if(sec===0)rebuild();if(sec%8===0&&st.shiftOn){st.shift++;refresh();stats()}lastSec=sec}
     if(C&&C.strip){st.tick=(st.tick+1)%C.strip.w;refresh()}
     if(MUS.now&&cur().music&&((t/50)|0)!==((MUS.lt||0)/50|0)){MUS.lt=t;rebuild()}else if(MUS.wasOn&&!MUS.now&&cur().music)rebuild();MUS.wasOn=!!MUS.now;
+    if(st.micPeek&&Date.now()-st.micPeek>5000){st.micPeek=null;if(cur().page===700&&!st.alarm)go(900)}
     const p=cur();if(!p.clock&&!p.keyboard&&!p.kana&&st.idleMin&&Date.now()-st.last>st.idleMin*60000){st.last=Date.now();go(900)}
   }
   requestAnimationFrame(loop);
