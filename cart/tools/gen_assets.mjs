@@ -330,7 +330,11 @@ async function main() {
   // 뱅크 채우기(뱅크 1 = 코드)
   const banks = [0, ...Array.from({ length: 30 }, (_, i) => i + 2)];   // 뱅크 1 = 코드
   let bi = 0, used = 0;
-  for (const p of pages) { if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
+  // 반각 영문 글꼴을 가진 페이지(800·810·811·850)는 한 뱅크에 모아 글꼴을 한 벌만(12/27)
+  const ASCG = new Set([800, 810, 811, 850]);
+  for (const p of pages) { if (ASCG.has(p.no)) continue; if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
+  { const g = pages.filter(p => ASCG.has(p.no)); const gs = g.reduce((a, p) => a + p.size, 0) - 1600 * (g.length - 1);
+    if (used + gs > 16300) { bi++; used = 0; } for (const p of g) p.bank = banks[bi]; used += gs; }
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
   const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
@@ -351,7 +355,9 @@ async function main() {
     B(`fh${p.no}`, hex(p.head.map)); B(`fhp${p.no}`, p.head.pal.join(','));
     if (p.alt) for (const k of ['on', 'off']) { B(`fa${k}${p.no}`, hex(p.alt[k].map)); B(`fap${k}${p.no}`, p.alt[k].pal.join(',')); }
     if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);
-    if (p.extra) s.push(...p.extra);
+    if (p.extra) p.extra.forEach((l, i) => {   // 같은 뱅크 안에서 내용이 같은 자료 줄(영문 글꼴 등)은 한 벌만. 뒤에 이어지는 줄이 있는 표는 그대로
+      const m = /^(\w+): \.byte (.*)$/.exec(l), nx = p.extra[i + 1];
+      if (m && !(nx && /^\s/.test(nx)) && !/[<>]/.test(m[2])) B(m[1], m[2]); else s.push(l); });
     p.foots.forEach((f, i) => { B(`ff${p.no}_${i}`, hex(f.map)); B(`ffp${p.no}_${i}`, f.pal.join(',')); });
   }
   for (const [b, lines] of Object.entries(segs)) asm.push(`.segment "BANK${b}"`, ...lines);
