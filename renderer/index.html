@@ -96,7 +96,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:12p
     </div>
   </div>
   <div class="keys">
-    <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · START: 페이지 번호 입력(↑↓ 숫자, ←→ 자리, A 이동, B 그만)</span>
+    <b>1P</b><span>대기화면: 아무 버튼 → 메뉴 · SELECT: 대기화면으로 · 각 주제 페이지: ←→ 다른 주제로 이동, ↑↓ 목록·서브페이지, A 결정, B 메뉴로 · 하위 페이지(노선 설정·배출 요일·운세 결과 등): ←→는 그 화면 안에서만 쓰고, B로 상위 페이지 · 운세·알람: A로 선택 켜기, B로 끄기 · START: 페이지 번호 입력(지금 번호에서 시작, ↑→ +1 ↓← -1, A 다음 자리·셋째 자리에서 이동, B 앞 자리, START 그만)</span>
     <b>2P</b><span>↑↓←→ 북마크(설정 → 2Pブックマーク 에서 정한 페이지로 바로) · A 음악 재생·정지 · B 지금 받기(어느 화면에서든)</span>
     <b>기타</b><span>켜면 대기화면부터 시작 · 설정한 시간(기본 2분) 동안 입력이 없으면 대기화면으로 돌아갑니다</span>
     <b>키보드</b><span>1P: 방향키, X=A, Z=B, Enter=START, Shift=SELECT · 2P: W A S D, E=A, Q=B · 숫자키 = 패밀리 베이직 키보드(선택 사항)</span>
@@ -1201,11 +1201,13 @@ function openItem(p,m){if(!m)return;const ac=m.action||'';if(m.action==='langTog
   if(m.fortune!=null){st.fsign=m.fortune;return go(651)}
   if(m.ssid){st.wifi.ssid=m.ssid;st.kb.text='';st.kb.r=0;st.kb.c=0}
   if(m.to)go(m.to)}
+/* 페이지 번호 입력(12/26 Da.D): START 로 시작(지금 페이지 번호에서), ↑→ +1 / ↓← -1, A 다음 자리(셋째 자리에서 A = 이동), B 앞 자리, START 그만 */
+const entryNew=()=>({d:String(cur().page).padStart(3,'0').slice(-3).split('').map(Number),i:0});
 function entryKey(k){const e=st.entry;
-  if(k==='up'||k==='down'){const v=e.d[e.i]??(k==='up'?-1:10);e.d[e.i]=(v+(k==='up'?1:-1)+10)%10}
-  else if(k==='left')e.i=Math.max(0,e.i-1);else if(k==='right')e.i=Math.min(2,e.i+1);
-  else if(k==='b')st.entry=null;
-  else if(k==='a'||k==='start'){if(e.d.every(v=>v!=null)){const n=+e.d.join('');st.entry=null;go(n);return}}
+  if(k==='up'||k==='right'||k==='down'||k==='left'){const up=k==='up'||k==='right',v=e.d[e.i]??(up?-1:10);e.d[e.i]=(v+(up?1:-1)+10)%10}
+  else if(k==='start')st.entry=null;
+  else if(k==='b')e.i=Math.max(0,e.i-1);
+  else if(k==='a'&&e.d[e.i]!=null){if(e.i<2)e.i++;else if(e.d.every(v=>v!=null)){const n=+e.d.join('');st.entry=null;go(n);return}}
   rebuild();
 }
 function kbPress(k){const K=st.kb;
@@ -1249,7 +1251,7 @@ function press(k){
     if(k==='b'){say(L(SYS.recv))}else if(k==='a'){if(MUS.now)stopSong();else mToggle();rebuild()}return}
   if(st.entry)return entryKey(k);
   if(k==='select')return go(900);
-  if(k==='start'&&!p.keyboard&&!p.kana){st.entry={d:[null,null,null],i:0};return rebuild()}
+  if(k==='start'&&!p.keyboard&&!p.kana){st.entry=entryNew();return rebuild()}
   const sub=!!p.parent,back=()=>go(sub?p.parent:(p.page===100?900:100),false),lr=k==='left'||k==='right',ud=k==='up'||k==='down';
   const nav=()=>{if(!sub)step(k==='left'?-1:1)};
   if(p.keyboard){if(k==='b'&&!st.kb.text)return back();return kbPress(k)}
@@ -1301,7 +1303,7 @@ function press(k){
 function noteMsg(t){st.note={text:t,until:Date.now()+1500};rebuild();setTimeout(()=>{if(st.note&&Date.now()>=st.note.until){st.note=null;rebuild()}},1600)}
 function digit(n){st.last=Date.now();const p=cur();if(st.boot||p.clock)return press('a');
   if(!st.entry&&p.menu&&n>=1&&n<=Math.min(9,p.menu.length)){st.sel[p.page]=n-1;return openItem(p,p.menu[n-1])}
-  if(!st.entry)st.entry={d:[null,null,null],i:0};const e=st.entry;e.d[e.i]=n;if(e.i<2){e.i++;rebuild()}else{const v=+e.d.join('');st.entry=null;go(v)}}
+  if(!st.entry)st.entry=entryNew();const e=st.entry;e.d[e.i]=n;if(e.i<2){e.i++;rebuild()}else{const v=+e.d.join('');st.entry=null;go(v)}}
 document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>press(b.dataset.k)));
 addEventListener('keydown',e=>{
   if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;

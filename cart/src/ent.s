@@ -1,6 +1,6 @@
 ; =====================================================================
 ;  페이지 번호 입력 (목업 entryKey 와 같음) + 2P 버튼 (MODX)
-;   1P START 또는 2P 십자로 시작. ↑↓ 숫자, ←→ 자리, A(START) 이동, B 그만
+;   1P START 로 시작(지금 페이지 번호에서). ↑→ +1, ↓← -1, A 다음 자리(셋째 자리에서 A = 이동), B 앞 자리, START 그만 (12/26 Da.D)
 ;   머리줄 「P」 뒤 1~3열에 숫자(정하지 않은 자리 「-」, 지금 자리는 깜빡임). NMI 가 ent_nt 를 씀
 ;   2P (입력 중이 아닐 때): 십자 = 북마크(840), A = 곡 재생/정지, B = 지금 받기
 ;   FC 2P 의 마이크($4016 bit 2)는 아직 안 씀
@@ -86,9 +86,33 @@ ent_begin:
   lda #1
   sta ent_on
   sta ent_vis
-  lda #$FF
-  sta ent_d
-  sta ent_d+1
+  ldx pidx                 ; 지금 페이지 번호 → 세 자리
+  lda t_no_lo,x
+  sta tmp
+  lda t_no_hi,x
+  sta tmp+1
+  ldx #0
+@h:
+  lda tmp
+  sec
+  sbc #100
+  tay
+  lda tmp+1
+  sbc #0
+  bcc :+
+  sta tmp+1
+  sty tmp
+  inx
+  bne @h
+: stx ent_d
+  lda tmp
+  ldx #0
+: cmp #10
+  bcc :+
+  sbc #10
+  inx
+  bne :-
+: stx ent_d+1
   sta ent_d+2
   lda #0
   sta ent_i
@@ -104,7 +128,7 @@ ent_begin:
 ent_key:
   sta ent_k
   ldx ent_i
-  and #BTN_UP
+  and #(BTN_UP|BTN_RIGHT)  ; +1
   beq :++
   lda ent_d,x
   cmp #9
@@ -114,7 +138,7 @@ ent_key:
   adc #1
   sta ent_d,x
 : lda ent_k
-  and #BTN_DOWN
+  and #(BTN_DOWN|BTN_LEFT) ; -1
   beq :+++
   lda ent_d,x
   cmp #10
@@ -126,27 +150,27 @@ ent_key:
   lda #9
 : sta ent_d,x
 : lda ent_k
-  and #BTN_LEFT
-  beq :+
-  cpx #0
-  beq :+
-  dec ent_i
-: lda ent_k
-  and #BTN_RIGHT
-  beq :+
-  cpx #2
-  beq :+
-  inc ent_i
-: lda ent_k
-  and #BTN_B
+  and #BTN_START           ; 그만
   beq :+
   jsr ent_end
   sec
   rts
 : lda ent_k
-  and #(BTN_A|BTN_START)
+  and #BTN_B               ; 앞 자리
+  beq :+
+  cpx #0
+  beq :+
+  dec ent_i
+: lda ent_k
+  and #BTN_A               ; 다음 자리, 셋째 자리면 이동
   beq @d
-  lda ent_d                ; 세 자리가 다 정해졌으면 이동
+  lda ent_d,x
+  bmi @d
+  cpx #2
+  bcs :+
+  inc ent_i
+  bne @d
+: lda ent_d                ; 세 자리가 다 정해졌으면 이동
   ora ent_d+1
   ora ent_d+2
   bmi @d
