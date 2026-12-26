@@ -32,7 +32,7 @@ wxbuf:    .res 128
 WX_SEG_NOTE = 0            ; wx_name 은 MODN 에서만 씀(12/26 코어 정리)
 .segment "MODN"
 
-wx_name: .byte "rt/ja/w130010.rt"
+wx_name: .byte "rt/", LANGS, "/w130010.rt"
 WX_FID = 14
 
 ; 받기. 성공 C = 0, 바뀌면 nchanged 의 bit6

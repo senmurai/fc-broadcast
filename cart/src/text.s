@@ -5,24 +5,7 @@
 ;  타일 자리: 본문 타일 뒤(dyn = 0~1023, CHR 뱅크 4 + dyn/256)
 ; =====================================================================
 
-G_TSUKI = 10
-G_HI = 11
-G_JI = 12
-G_FUN = 13
-G_GO = 14
-G_RO = 15
-G_M = 16
-G_DOT = 17
-G_FUKA = 18
-G_SA = 19
-G_K = 20
-G_SMALLM = 21
-G_JAKU = 22
-G_KYOU = 23
-G_DASH = 24
-G_UP = 49
-G_DOWN = 50
-G_DOT_MARK = 51
+; G_TSUKI 등 글자 칸 번호는 gen_assets.mjs 가 언어별로 만듦(assets.s, 12/27)
 G_END = $FF
 
 .segment "ZEROPAGE"
@@ -208,6 +191,7 @@ put_glyph:
   sta gp+1
   ldy #0
   lda (gp),y
+  beq @none                ; 0열(한국어판의 빈 칸)
   sta ttmp2                ; 열 수
   inc gp
   bne :+
@@ -229,6 +213,7 @@ put_glyph:
   bcc :++
   inc gp+1
   bcs :++
+@none:
 : rts
 : lda gp
   clc

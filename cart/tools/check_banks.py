@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+import os
 # 모듈 뱅크 사이 직접 호출 검사: jsr/jmp 대상이 코어(CODE·RODATA)도, 같은 모듈도 아니면 경고 (FAR 로 불러야 함)
 import re,glob,os,sys
 SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','src')
 CORE={'CODE','RODATA','VECTORS','HEADER'}
 DATA={'BSS','ZEROPAGE','WRAM'}
 defs={}; uses=[]
-files=sorted(glob.glob(SRC+'/*.s'))+[os.path.join(SRC,'..','build','assets.s')]
+files=sorted(glob.glob(SRC+'/*.s'))+[os.path.join(SRC,'..',os.environ.get('B','build'),'assets.s')]
 for f in files:
     if not os.path.exists(f): continue
     seg='CODE'

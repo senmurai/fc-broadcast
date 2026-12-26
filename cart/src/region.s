@@ -31,7 +31,7 @@ rg_name:  .res 17          ; "rt/ja/w130010.rt" + 0
 
 .segment "CODE"
 .segment "MODN"
-rg_fname: .byte "rt/ja/wregions.rt", 0
+rg_fname: .byte "rt/", LANGS, "/wregions.rt", 0
 .segment "CODE"
 pow10_0:  .byte <100000, <10000, <1000, <100, <10
 pow10_1:  .byte >100000, >10000, >1000, >100, >10

@@ -447,6 +447,7 @@ net_init:
   jsr rx_ack
   lda #1
   sta esp_ok
+  jsr lang_check           ; 저장된 언어가 다른 판이면 그쪽으로(lang.s)
   jsr load_saved
   jsr rg_load_saved
   jsr bd_load              ; 伝言板 글·문구(파일 23)
@@ -998,7 +999,8 @@ fetch_manifest:
 
 ; item 하나: 필요하면 todo 에 넣기
 consider_item:
-  lda item+1               ; 日本語만
+  lda item+1               ; 이 판의 언어만(0 = 日本語, 1 = 한국어)
+  cmp #LANG_ID
   bne @no
   lda item+0
   cmp #1

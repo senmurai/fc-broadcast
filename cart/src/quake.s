@@ -23,7 +23,7 @@ qk_flat:  .res 1           ; 1 = 줄바꿈 없이 한 줄로(앞 줄의 채움 �
 
 .segment "CODE"
 .segment "MODN"
-qk_name: .byte "rt/ja/quake.rt", 0
+qk_name: .byte "rt/", LANGS, "/quake.rt", 0
 
 fetch_quake:
   lda #<qk_name

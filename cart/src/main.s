@@ -53,6 +53,7 @@ BTN_LEFT = $02
 BTN_RIGHT = $01
 
 .include "prg.inc"
+.include "lang.inc"          ; LANGS("ja"/"ko"), BASE16(이 판의 16K 뱅크 시작), LANG_ID (gen_assets.mjs)
 .segment "HEADER"
   .byte "NES", $1A
   .byte PRG_16K            ; PRG-ROM 16KB 단위(gen_assets.mjs 가 정함)
@@ -159,6 +160,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "mic.s"
 .segment "CODE"
+.include "lang.s"
+.segment "CODE"
 .include "region.s"
 .segment "CODE"
 .include "fortune.s"
@@ -234,7 +237,7 @@ reset:
   ; 창 뱅크를 먼저 정한 뒤 모드를 바꿔야 함(바꾸는 순간 코드가 사라지지 않게)
   lda #0
   sta PRGE_HI
-  lda #3                   ; 8K 뱅크 3 = 16K 뱅크 1 의 뒤쪽(코어)
+  lda #3+BASE16*2          ; 8K 뱅크 3 = 16K 뱅크 1 의 뒤쪽(코어). 한국어판은 뒤 판
   sta PRGE_LO
   lda #0
   sta PRGC_HI
@@ -1236,7 +1239,10 @@ handle_input:
   cmp #SET_IDX
   bne @lr2
   lda sel
-  cmp #5
+  bne :+
+  FAR lang_toggle          ; 800 「言語」: 다른 언어 판으로(lang.s)
+  rts
+: cmp #5
   bne @lr2
 @idle_step:                ; ← 는 줄이고, → 와 A 는 늘림
   lda padnew
@@ -1296,9 +1302,12 @@ handle_input:
   jmp bm_step
 : lda pidx                 ; 800 「待受までの時間」은 A 로도 다음 값
   cmp #SET_IDX
-  bne :+
+  bne :++
   lda sel
-  cmp #5
+  bne :+
+  FAR lang_toggle          ; 800 「言語」 A: 다른 언어 판으로
+  rts
+: cmp #5
   jeq @idle_step
 : lda pidx                 ; 660 音楽室: 내장곡·오늘 곡 재생 / 정지, 「保存した曲」 은 보통 링크
   cmp #MUS_IDX
@@ -2040,6 +2049,7 @@ reset2:
   bne :-
   lda #0
   sta PRG8_HI
+  lda #BASE16
   sta PRG8_LO
   ; CHR: CHR-RAM, 4K 모드
   lda #%01000001

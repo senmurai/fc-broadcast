@@ -31,8 +31,8 @@ st_slot:  .res 1           ; 전광판 조각 자리(idle.s st_ord)
 
 ; ---------------------------------------------------------------------
 .segment "MODN"
-tr_fname: .byte "rt/ja/traffic.rt", 0
-trs_head: .byte "rt/ja/t"
+tr_fname: .byte "rt/", LANGS, "/traffic.rt", 0
+trs_head: .byte "rt/", LANGS, "/t"
 
 ; 처음 값(rg_defaults): 多摩モノレール·丸ノ内線·大江戸線
 tr_defaults:

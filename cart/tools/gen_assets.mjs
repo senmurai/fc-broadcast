@@ -8,7 +8,20 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { openRenderer, packPage } from '../../scripts/build/broadcast.mjs';
 import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_N } from './dyn_weather.mjs';
 
-const OUT = 'cart/build';
+const OUT = process.env.OUT || 'cart/build';
+const LANG = process.env.FC_LANG || 'ja';          // 화면 언어(12/27): ja = 앞 판, ko = 뒤 판(BANK_BASE 16)
+const BASE = +(process.env.BANK_BASE || 0);         // 이 판의 16K 뱅크 시작(롬 안 위치)
+const TOTAL16 = +(process.env.TOTAL_16K || 0);      // 머리(iNES)에 적을 전체 PRG 16K 수(0 = 이 판 크기)
+/* 변환기가 직접 쓰는 글(카트가 덧쓰는 조각). 목업 J() 와 같은 한국어 */
+const KO = {'曲':'곡','曲をえらんでね':'곡을 골라 줘','曲がありません':'곡이 없어요','新しい曲がとどきました':'새 곡이 도착했어요','いっぱいです。1曲以上けしてね':'가득 찼어요. 1곡 이상 지워 줘',
+  '路線をえらんでね':'노선을 골라 줘','けす？':'지울까?','Aでセット　←→でけす':'A로 장착  ←→로 지우기','Aでけす　Bでやめる':'A로 지우기  B로 취소','保存':'저장',
+  'Aボタンで設定してね':'A 버튼으로 설정해 줘','アラームはお休み中だよ':'알람은 쉬는 중이야','時に起こすね！':'시에 깨워 줄게!','分に起こすね！':'분에 깨워 줄게!','チャイム':'차임',
+  '時に声をかけるね':'시에 말 걸게','時半に声をかけるね':'시 반에 말 걸게','おやすみ通知はオフだよ':'잘 자 알림은 꺼져 있어','※オフ中はアラームも鳴りません':'※꺼져 있으면 알람도 안 울려요',
+  '時をお知らせします':'시를 알려 드립니다','※オフ中はアラームも':'※꺼져 있으면 알람도','　鳴らないよ':'　안 울려','Aで閉じる　Bで30分後':'A로 닫기  B로 30분 뒤','ボタンで閉じる':'버튼을 누르면 닫힘',
+  '分です！':'분이에요!','Aで止める　Bで5分後':'A로 끄기  B로 5분 뒤','ボタンで止める':'버튼을 누르면 끄기','きょうは':'오늘은 ','の日':'의 날','傘を忘れずにね':'우산 챙기세요',
+  '1回':'1회','毎週くり返す':'매주 반복','この日だけ':'이 날만','再検索':'다시 검색','＋ 新しく書く':'＋ 새로 쓰기',
+  '受信中…':'수신 중…','受信完了':'수신 완료','新しい号あり':'새 호 있음','通信エラー':'통신 오류','最新です':'최신이에요','更新あり':'갱신 있음','東京都　東京地方':'도쿄 지방'};
+const t = x => LANG === 'ko' && KO[x] != null ? KO[x] : x;
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
 const TRAFFIC = process.env.TRAFFIC !== '0';   // 300 交通(ODPT). 떼어낼 때 TRAFFIC=0 (docs/traffic.md)
@@ -60,7 +73,7 @@ async function main() {
     for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let v = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) v |= 0x80 >> x; b.push(v); }
     return b;
   };
-  const GB = await pg.evaluate(() => FC_EXPORT.gb());
+  const GB = await pg.evaluate(l => FC_EXPORT.gb(l), LANG);
   // ASCII 글꼴(반각 1열) — 이름 앞에 페이지 번호를 붙여 페이지 뱅크마다 따로
   const asciiFont = async tag => {
     const lines = [], lo = [], hi = [];
@@ -75,12 +88,13 @@ async function main() {
     return lines;
   };
   if (TRAFFIC) await pg.evaluate(() => FC_EXPORT.setLines(FC_EXPORT.lines().def, null, 'metro'));
+  await pg.evaluate(l => FC_EXPORT.lang(l), LANG);
   // 660 은 저장 곡 1개(오늘 곡) 상태, 661 은 9개(목록 8줄 자리가 생기게)
   const LIBN = n => pg.evaluate(k => FC_EXPORT.setLib(k, true), n);   // 311 템플릿에 목록 줄(커서 자리)이 생기게
   for (const no of list) {
     await LIBN(no === 661 ? 9 : 1);
     await pg.evaluate(v => FC_EXPORT.bcNone(v), no >= 680 && no <= 683);   // 680~683 은 「받기 전」 판만 롬에(12/26 Da.D, 받으면 받은 판이 보임)
-    const R0 = no === 759 ? await pg.evaluate(() => FC_EXPORT.rasterAlarm('ja')) : no === 758 ? await pg.evaluate(() => FC_EXPORT.rasterOya('ja')) : no === 757 ? await pg.evaluate(() => FC_EXPORT.rasterJiho('ja')) : await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
+    const R0 = no === 759 ? await pg.evaluate(l => FC_EXPORT.rasterAlarm(l), LANG) : no === 758 ? await pg.evaluate(l => FC_EXPORT.rasterOya(l), LANG) : no === 757 ? await pg.evaluate(l => FC_EXPORT.rasterJiho(l), LANG) : await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l, 0), [no, LANG]);
     let body, dyn = null;
     if (no === 200) {
       // 天気予報: 값 자리를 비운 템플릿 + 카트가 얹을 조각
@@ -100,14 +114,14 @@ async function main() {
       // 災害情報: 최신 지진 값 자리를 비운 템플릿(카트가 글꼴·받은 글자 조각으로 씀)
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      fill(17, 8, 15, 8); fill(25, 16, 7, 2); fill(17, 18, 15, 4);
+      fill(17, 8, 15, 8); fill(LANG === 'ko' ? 27 : 25, 16, LANG === 'ko' ? 5 : 7, 2); fill(17, 18, 15, 4);   // 한국어 「최대 진도」 가 길어 값 칸을 좁힘
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 4, 1 << 5]);   // W·Y·G·C 를 팔레트에
       if (!body.errs.length) qkBase = body.tiles;
     } else if (no === 800 || no === 821 || no === 823 || no === 840) {
       // 設定·地域: 지역 이름·목록 자리를 비운 템플릿(카트가 받은 지역 목록으로 씀)
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      if (no === 800) { fill(16, 8, 14, 2); fill(14, 10, 16, 2); fill(18, 16, 12, 2); }
+      if (no === 800) { fill(16, 8, 14, 2); fill(14, 10, 16, 2); fill(LANG === 'ko' ? 23 : 18, 16, LANG === 'ko' ? 7 : 12, 2); }   // 한국어 「대기화면까지 시간」
       else if (no === 840) fill(18, 6, 13, 8);   // 북마크 값(카트 bm_overlay 가 씀)
       else { fill(4, 6, 28, 18); fill(30, 4, 2, 2); if (no === 823) fill(7, 4, 23, 2); }
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 5]);
@@ -151,26 +165,26 @@ async function main() {
       fill(2, 18, 30, 2); fill(4, 20, 2, 2); fill(20, 20, 12, 2); fill(1, 22, 31, 2);   // (12/26 뮤직박스) 장착한 곡 줄·new·곡 수·알림 줄은 카트가 그림(song.s)
       body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 1, 1 << 5]);   // W Y B C
       if (!body.errs.length) {
-        const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
+        const songs = await pg.evaluate(l => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title[l] || s.title.ja); } return r; }, LANG);
         const lines = [];
         for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes(songs[i]))}`);   // 내장곡 이름
         lines.push(`ph660_s_lo: .byte ${songs.map((_, i) => `<ph660_s${i}`).join(',')}`, `ph660_s_hi: .byte ${songs.map((_, i) => `>ph660_s${i}`).join(',')}`);
         lines.push(`MUS_NSONG = ${songs.length}`);
         const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
-        const T660 = ['▶', '■', '曲', '曲をえらんでね', ...'0123456789', '\uE001', '曲がありません', '新しい曲がとどきました', 'いっぱいです。1曲以上けしてね'];   // 14 = 작은 new(목업 글리프)
+        const T660 = ['▶', '■', t('曲'), t('曲をえらんでね'), ...'0123456789', '\uE001', t('曲がありません'), t('新しい曲がとどきました'), t('いっぱいです。1曲以上けしてね')];   // 14 = 작은 new(목업 글리프)
         for (let i = 0; i < T660.length; i++) lines.push(`ph660_x${i}: .byte ${hex(await phraseBytes(T660[i]))}`);
         lines.push(`ph660_x_lo: .byte ${T660.map((_, i) => `<ph660_x${i}`).join(',')}`, `ph660_x_hi: .byte ${T660.map((_, i) => `>ph660_x${i}`).join(',')}`);
-        sgAsm.push(`SG_TC = ${4 + await SC('▶ ')}`, `SG_TC2 = ${4 + await SC('　 ')}`, `SG_W_KYOKU = ${await SC('曲')}`);
+        sgAsm.push(`SG_TC = ${4 + await SC('▶ ')}`, `SG_TC2 = ${4 + await SC('　 ')}`, `SG_W_KYOKU = ${await SC(t('曲'))}`);
         extraAsm = lines;
       }
     } else if (TRAFFIC && (no === 300 || no === 310 || no === 311)) {
       // 300 交通: 노선 줄·상태 / 310 회사별 고른 수 / 311 노선 목록을 비운 템플릿 + 이름·상태 글 조각(이 페이지 뱅크에)
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      const TL = await pg.evaluate(() => FC_EXPORT.lines());
+      const TL = await pg.evaluate(l => { FC_EXPORT.lang(l); return FC_EXPORT.lines(); }, LANG);
       const CI = c => 'KBRMGCYW'.indexOf(c);
       let texts = [];
-      if (no === 300) { fill(1, 7, 31, 12); texts = [...TL.lines.map(l => l.name), ...TL.tstat.map(t => t[0]), '路線をえらんでね', '－']; }
+      if (no === 300) { fill(1, 7, 31, 12); texts = [...TL.lines.map(l => l.name), ...TL.tstat.map(q => q[0]), t('路線をえらんでね'), '－']; }
       else if (no === 310) { fill(26, 6, 6, 8); texts = ['0', '1', '2', '3', '4', '5', '6']; }
       else { fill(1, 4, 31, 2); fill(2, 6, 30, 16); fill(30, 22, 2, 2); texts = [...TL.lines.map(l => l.name), ...TL.ops.map(o => o[1]), '●', '○']; }
       body = packPage(T, no, 0, no === 300 ? [(1 << 2) | (1 << 4) | (1 << 5), 1 << 3] : [1 << 5]);   // 300: 노선 색(B·Y·W 는 팔레트 0) R·G·C·M
@@ -196,24 +210,24 @@ async function main() {
       body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 2, 1 << 4, 1 << 6]);   // W C R G Y
       if (!body.errs.length) {
         const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
-        const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
-        const TX = [...'0123456789', '/', 'けす？', 'Aでセット　←→でけす', 'Aでけす　Bでやめる', 'いっぱいです。1曲以上けしてね', '曲がありません', '♪', '保存', '\uE001', ...songs];   // 19~ = 내장곡 이름
+        const songs = await pg.evaluate(l => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title[l] || s.title.ja); } return r; }, LANG);
+        const TX = [...'0123456789', '/', t('けす？'), t('Aでセット　←→でけす'), t('Aでけす　Bでやめる'), t('いっぱいです。1曲以上けしてね'), t('曲がありません'), '♪', t('保存'), '\uE001', ...songs];   // 19~ = 내장곡 이름
         const lines = [];
         for (let i = 0; i < TX.length; i++) lines.push(`ph661_${i}: .byte ${hex(await phraseBytes(TX[i]))}`);
         lines.push(`ph661_lo: .byte ${TX.map((_, i) => `<ph661_${i}`).join(',')}`, `ph661_hi: .byte ${TX.map((_, i) => `>ph661_${i}`).join(',')}`);
         extraAsm = lines;
-        sgAsm.push(`SL_RC_DEL = ${30 - await SC('けす？')}`, `SL_W_HOZON = ${await SC('保存')}`, `SL_TC = ${4 + await SC('　')}`);
+        sgAsm.push(`SL_RC_DEL = ${30 - await SC(t('けす？'))}`, `SL_W_HOZON = ${await SC(t('保存'))}`, `SL_TC = ${4 + await SC('　')}`);
       }
     } else if (no === 750 || no === 759 || no === 751 || no === 758 || no === 757) {
       // 750 アラーム설정 / 759 알람 화면: 시각·문구 자리를 비운 템플릿 + 문구 조각
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
       let texts;
-      if (no === 750) { fill(11, 5, 18, 5); fill(9, 11, 22, 2); fill(22, 14, 8, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(12, 20, 18, 2); fill(22, 24, 8, 2); texts = ['Aボタンで設定してね', 'アラームはお休み中だよ', '時に起こすね！', '分に起こすね！', 'チャイム', ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
-      else if (no === 751) { fill(9, 13, 22, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(0, 24, 32, 2); texts = ['時に声をかけるね', '時半に声をかけるね', 'おやすみ通知はオフだよ', '※オフ中はアラームも鳴りません']; }
-      else if (no === 757) { fill(9, 6, 22, 2); fill(9, 9, 22, 2); fill(17, 16, 5, 2); texts = ['時をお知らせします', ':00']; }   // 時報: 시각·날씨·화면 조정 그림 속 시각은 카트가
-      else if (no === 758) { fill(9, 18, 22, 4); fill(0, 24, 32, 2); texts = ['※オフ中はアラームも', '　鳴らないよ', 'Aで閉じる　Bで30分後', 'ボタンで閉じる']; }   // 알람이 켜졌을 때만 주의 2줄, 24행 안내는 카트가
-      else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); fill(0, 24, 32, 2); texts = ['分です！', 'Aで止める　Bで5分後', 'ボタンで止める', 'きょうは', 'の日', '・', '傘を忘れずにね']; }   // 3~6: 쓰레기·우산 줄   // 24행 안내는 카트가(テスト 때는 5分後 없음)
+      if (no === 750) { fill(11, 5, 18, 5); fill(9, 11, 22, 2); fill(22, 14, 8, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(12, 20, 18, 2); fill(22, 24, 8, 2); texts = [t('Aボタンで設定してね'), t('アラームはお休み中だよ'), t('時に起こすね！'), t('分に起こすね！'), t('チャイム'), ...(await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; }))]; }
+      else if (no === 751) { fill(9, 13, 22, 2); fill(22, 16, 8, 2); fill(22, 18, 8, 2); fill(0, 24, 32, 2); texts = [t('時に声をかけるね'), t('時半に声をかけるね'), t('おやすみ通知はオフだよ'), t('※オフ中はアラームも鳴りません')]; }
+      else if (no === 757) { fill(9, 6, 22, 2); fill(9, 9, 22, 2); fill(17, 16, 5, 2); texts = [t('時をお知らせします'), ':00']; }   // 時報: 시각·날씨·화면 조정 그림 속 시각은 카트가
+      else if (no === 758) { fill(9, 18, 22, 4); fill(0, 24, 32, 2); texts = [t('※オフ中はアラームも'), t('　鳴らないよ'), t('Aで閉じる　Bで30分後'), t('ボタンで閉じる')]; }   // 알람이 켜졌을 때만 주의 2줄, 24행 안내는 카트가
+      else { fill(9, 6, 22, 2); fill(9, 10, 22, 11); fill(0, 24, 32, 2); texts = [t('分です！'), t('Aで止める　Bで5分後'), t('ボタンで止める'), t('きょうは'), t('の日'), '・', t('傘を忘れずにね')]; }   // 3~6: 쓰레기·우산 줄   // 24행 안내는 카트가(テスト 때는 5分後 없음)
       body = packPage(T, no, 0, no === 751 || no === 758 ? [1 << 7, 1 << 6, 1 << 5, 1 << 2, 1 << 4] : no === 757 || no === 759 ? [(1 << 2) | (1 << 6) | (1 << 7), 1 << 5, 1 << 4] : [1 << 7, 1 << 6, 1 << 5, 1 << 1, 1 << 4]);   // 757: 머리줄 시각 칸이 빨강이 되게(빨강·노랑·흰 한 팔레트)   // 751·758 은 빨간 주의 글
       if (!body.errs.length) {
         const lines = [];
@@ -247,7 +261,7 @@ async function main() {
           const lines = [], lo = [], hi = [];
           for (let i = 0; i < GB.long.length; i++) { lines.push(`gbl_${i}: .byte ${hex(await phraseBytes(GB.long[i]))}`); lo.push(`<gbl_${i}`); hi.push(`>gbl_${i}`); }
           lines.push(`gbl_lo: .byte ${lo.join(',')}`, `gbl_hi: .byte ${hi.join(',')}`);
-          lines.push(`gbo_once: .byte ${hex(await phraseBytes('1回'))}`, `gbo_w: .byte ${hex(await phraseBytes('毎週くり返す'))}`, `gbo_d: .byte ${hex(await phraseBytes('この日だけ'))}`);   // この日だけ 표시·묻기 창
+          lines.push(`gbo_once: .byte ${hex(await phraseBytes(t('1回')))}`, `gbo_w: .byte ${hex(await phraseBytes(t('毎週くり返す')))}`, `gbo_d: .byte ${hex(await phraseBytes(t('この日だけ')))}`);   // この日だけ 표시·묻기 창
           extraAsm = lines;
         }
       }
@@ -269,7 +283,7 @@ async function main() {
       body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 6]);
       if (!body.errs.length) {
         extraAsm = await asciiFont(no);
-        if (no === 810) extraAsm.push(`wn_rescan: .byte ${hex(await phraseBytes('再検索'))}`);
+        if (no === 810) extraAsm.push(`wn_rescan: .byte ${hex(await phraseBytes(t('再検索')))}`);
       }
     } else if (no === 401) {
       // これまでの地震: 목록 자리를 비운 템플릿
@@ -284,25 +298,25 @@ async function main() {
     let head = null; const foots = []; let alt = null;
     try {
       for (let s = 0; s < nfoot; s++) {
-        const R = s === 0 ? R0 : await pg.evaluate(([n, k]) => FC_EXPORT.raster(n, 'ja', k), [no, s]);
+        const R = s === 0 ? R0 : await pg.evaluate(([n, k, l]) => FC_EXPORT.raster(n, l, k), [no, s, LANG]);
         const L = R.L.slice();
         for (let y = 16; y < 32; y++) for (let x = 144; x < 256; x++) L[y * 256 + x] = no === 759 || no === 757 ? 2 : 1;   // 날짜·시각·아이콘 자리(알람 화면은 빨간 띠)
         if (!head) head = packBand(L, 16, pals, R.bg, pool);
         foots.push(packBand(L, 208, pals, R.bg, pool));
       }
       if (R0.gated) {                         // 고르기 전(커서 없음) 바닥줄 = 마지막
-        const R = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0, false), [no]);
+        const R = await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l, 0, false), [no, LANG]);
         const L = R.L.slice();
         // 본문에서 고르기 전·뒤가 다른 줄(안내 글 등) → 두 가지를 띠로 들고 있다가 바꿔 씀
         const rows = new Set();
         // 같은 상태로 여러 번 더 그려 시계처럼 저절로 바뀌는 줄은 빼기
-        const R1 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
-        const R2 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0, false), [no]);
+        const R1 = await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l, 0), [no, LANG]);
+        const R2 = await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l, 0, false), [no, LANG]);
         const vol = new Set();
         for (let i = 32 * 256; i < 208 * 256; i++) if (R1.L[i] !== R0.L[i] || R2.L[i] !== R.L[i]) vol.add((i >> 8) >> 3);
         // 초가 바뀌는 순간을 피하려고 한 번 더 비교
         await new Promise(r => setTimeout(r, 1100));
-        const R3 = await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
+        const R3 = await pg.evaluate(([n, l]) => FC_EXPORT.raster(n, l, 0), [no, LANG]);
         for (let i = 32 * 256; i < 208 * 256; i++) if (R3.L[i] !== R1.L[i]) vol.add((i >> 8) >> 3);
         const ign = no === 750 ? r => r >= 5 && r <= 12 : () => false;   // 750: 큰 시각·말풍선 줄은 카트가 씀
         for (let i = 32 * 256; i < 208 * 256; i++) if (R.L[i] !== R0.L[i] && !vol.has((i >> 8) >> 3) && !ign((i >> 8) >> 3)) rows.add((i >> 8) >> 3);
@@ -332,15 +346,20 @@ async function main() {
   let bi = 0, used = 0;
   // 반각 영문 글꼴을 가진 페이지(800·810·811·850)는 한 뱅크에 모아 글꼴을 한 벌만(12/27)
   const ASCG = new Set([800, 810, 811, 850]);
-  for (const p of pages) { if (ASCG.has(p.no)) continue; if (used + p.size > 16300) { bi++; used = 0; } p.bank = banks[bi]; used += p.size; }
-  { const g = pages.filter(p => ASCG.has(p.no)); const gs = g.reduce((a, p) => a + p.size, 0) - 1600 * (g.length - 1);
-    if (used + gs > 16300) { bi++; used = 0; } for (const p of g) p.bank = banks[bi]; used += gs; }
+  { // 큰 것부터 빈자리가 있는 첫 뱅크에(12/27, 판 하나를 16뱅크 안에 넣으려고). 영문 글꼴 묶음은 한 덩어리
+    const items = [{ ps: pages.filter(p => ASCG.has(p.no)) }, ...pages.filter(p => !ASCG.has(p.no)).map(p => ({ ps: [p] }))];
+    for (const it of items) it.size = it.ps.reduce((a, p) => a + p.size, 0) - (it.ps.length > 1 ? 1600 * (it.ps.length - 1) : 0);
+    items.sort((x, y) => y.size - x.size);
+    const fill = [];
+    for (const it of items) { let k = fill.findIndex(u => u + it.size <= 16300); if (k < 0) { k = fill.length; fill.push(0); } fill[k] += it.size; for (const p of it.ps) p.bank = banks[k]; }
+    bi = fill.length - 1; used = fill[bi]; }
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
   const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
   const YB = banks[bi + 4];                         // 모듈 뱅크 2: MODY·MODZ (12/25, 코드가 늘어 추가)
   const FB = banks[bi + 5];                         // 머리줄·바닥줄 타일 공용 묶음(12/27): 타일 한 벌 + 페이지마다 주소 목록
-  let nbank = Math.max(2, FB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
+  const nbank = 16;                                  // 판 하나 = 256KB(12/27: 앞 판 일본어, 뒤 판 한국어)
+  if (FB + 1 > nbank) throw new Error(`뱅크 ${FB + 1}개 > ${nbank}`);
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
   // 머리줄·바닥줄·바꿈 줄 자료: 같은 뱅크 안에서 내용이 같으면 한 벌만 두고 이름만 더함(12/26, 약 14KB 절약)
@@ -368,7 +387,7 @@ async function main() {
   const nextOf = p => p.topic && p.no !== 100 ? idx(topics[(topics.indexOf(p) + 1) % topics.length].no) : 255;
   const T = (name, f) => asm.push(`${name}: .byte ${pages.map(f).join(',')}`);
   asm.push('.segment "RODATA"', `NPAGES = ${pages.length}`);
-  T('t_no_lo', p => `<${p.no}`); T('t_no_hi', p => `>${p.no}`); T('t_bank', p => p.bank);
+  T('t_no_lo', p => `<${p.no}`); T('t_no_hi', p => `>${p.no}`); T('t_bank', p => p.bank + BASE);
   T('t_pg_lo', p => `<pg${p.no}`); T('t_pg_hi', p => `>pg${p.no}`);
   T('t_fcl_lo', p => `<fcl${p.no}`); T('t_fcl_hi', p => `>fcl${p.no}`); T('t_fn', p => p.ntiles);
   { const fp = new Map(), lists = [];
@@ -377,7 +396,7 @@ async function main() {
     const sz = fp.size * 16 + pages.reduce((a, p) => a + p.ntiles * 2, 0);
     if (sz > 16384) throw new Error(`머리·바닥 타일 묶음 ${sz}B > 16K`);
     console.log(`머리·바닥 타일 공용 ${fp.size}개(${pages.reduce((a, p) => a + p.ntiles, 0)}개 중), ${sz}B`);
-    asm.push(`.segment "BANK${FB}"`, `fc_pool: .incbin "fcpool.chr"`, ...lists, '.segment "RODATA"', `FC_BANK = ${FB}`); }
+    asm.push(`.segment "BANK${FB}"`, `fc_pool: .incbin "fcpool.chr"`, ...lists, '.segment "RODATA"', `FC_BANK = ${FB + BASE}`); }
   T('t_fh_lo', p => `<fh${p.no}`); T('t_fh_hi', p => `>fh${p.no}`); T('t_fhp_lo', p => `<fhp${p.no}`); T('t_fhp_hi', p => `>fhp${p.no}`);
   T('t_nfoot', p => p.foots.length); T('t_parent', p => { const i = idx(p.parent); return i < 0 ? 255 : i; });
   T('t_flags', p => p.flags);
@@ -397,11 +416,11 @@ async function main() {
     asm.push(`gbs_lo: .byte ${lo.join(',')}`, `gbs_hi: .byte ${hi.join(',')}`, `gbs_col: .byte ${GB.col.map(c => 'KBRMGCYW'.indexOf(c)).join(',')}`, `gb_dash: .byte ${hex(await phraseBytes('―'))}`);
   }
   // 伝言板 문구(정해진 글 + 기본 글, 보낸 사람) → 예비 모듈(MODX)
-  { const B = await pg.evaluate(() => FC_EXPORT.board());
+  { const B = await pg.evaluate(l => FC_EXPORT.board(l), LANG);
     const texts = [...B.presets]; for (const m of B.def) if (!texts.includes(m.text)) texts.push(m.text);
     asm.push('.segment "MODX"');
     asm.push('.segment "MODY"');   // 伝言板 화면(board.s)이 MODY 에
-    asm.push(`bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
+    asm.push(`bd_new: .byte ${hex(await phraseBytes(t('＋ 新しく書く')))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
     asm.push('.segment "MODX"');
     // 테레코(스프라이트): 전신(750·알람) + 얼굴 3가지(680 이스터에그, 위 40줄). 같은 타일은 한 번만
     { const tiles = [], dict = new Map();
@@ -472,17 +491,36 @@ async function main() {
   asm.push('.segment "MODN"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
   asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, `SL_IDX = ${idx(661)}`, ...sgAsm, `TRAFFIC = ${TRAFFIC ? 1 : 0}`, ...(TRAFFIC ? [`TR_IDX = ${idx(300)}`, `TO_IDX = ${idx(310)}`, `TL_IDX = ${idx(311)}`, '.segment "MODZ"', ...trAsm] : []), '.segment "ASSETS"');   // 300 交通(TRAFFIC=0 이면 빠짐)
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
-  const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P';
-  asm.push(`G_P = ${[...FONT].indexOf('P')}`);
+  // 글자 칸(slot): 카트 코드는 번호로 씀. 한국어판은 같은 칸에 같은 뜻의 글자(12/27). '' = 아무것도 안 씀(0열), 여러 글자도 됨
+  const FONT = [...'0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P'];
+  const FKO = { '月': '월', '日': '일', '時': '시', '分': '분', 'ご': '경', 'ろ': '', '深': '깊', 'さ': '이 ', '弱': '약', '強': '강', '（': ' (', '）': ')', '火': '화', '水': '수', '木': '목', '金': '금', '土': '토',
+    '降': '강', '晴': '맑', 'れ': '음', '曇': '흐', 'り': '림', '雨': '비', '雪': '눈', 'い': '지', 'ま': '금', 'き': '오', 'ょ': '늘', 'う': '', 'あ': '내', 'す': '일', '第': '', '位': '위', '中': '중' };
+  const FG = FONT.map(c => LANG === 'ko' && FKO[c] != null ? FKO[c] : c);
+  const fslot = c => FONT.indexOf(c);
+  // 뜻이 다른 자리(날짜의 「月」 뒤 띄어쓰기 등)는 덧붙인 칸으로
+  const XT = LANG === 'ko' ? { TSUKI: '월 ', JI: '시 ', JO: '조' } : {};   // 晴曇 = 구름 그림 옆 「조금」(12/27 Da.D)
+  const xi = {}; for (const [k, v] of Object.entries(XT)) { xi[k] = FG.length; FG.push(v); }
+  const G = (k, c) => xi[k] ?? fslot(c);
+  asm.push(`G_P = ${fslot('P')}`, `G_TSUKI = ${G('TSUKI', '月')}`, `G_HI = ${fslot('日')}`, `G_JI = ${G('JI', '時')}`, `G_FUN = ${fslot('分')}`, `G_GO = ${fslot('ご')}`, `G_RO = ${fslot('ろ')}`,
+    `G_M = ${fslot('M')}`, `G_DOT = ${fslot('.')}`, `G_FUKA = ${fslot('深')}`, `G_SA = ${fslot('さ')}`, `G_K = ${fslot('k')}`, `G_SMALLM = ${fslot('m')}`, `G_JAKU = ${fslot('弱')}`, `G_KYOU = ${fslot('強')}`,
+    `G_DASH = ${fslot('-')}`, `G_UP = ${fslot('▲')}`, `G_DOWN = ${fslot('▼')}`, `G_DOT_MARK = ${fslot('●')}`, `G_DAI = ${fslot('第')}`, `G_I = ${fslot('位')}`, `G_STAR = ${fslot('★')}`, `G_N = ${fslot('N')}`, `G_COLON = ${fslot(':')}`,
+    `G_WD_SUN = ${fslot('日')}`, `G_WD_MON = ${fslot('月')}`);
+  // 900 날씨 글자(아이콘마다 2칸까지, $FF = 없음): 晴れ / 晴曇 / 曇り / 雨 / 雪
+  const cond = LANG === 'ko' ? [[fslot('晴'), fslot('れ')], [xi.JO, fslot('金')], [fslot('曇'), fslot('り')], [fslot('雨'), 255], [fslot('雪'), 255]]
+    : [[fslot('晴'), fslot('れ')], [fslot('晴'), fslot('曇')], [fslot('曇'), fslot('り')], [fslot('雨'), 255], [fslot('雪'), 255]];
+  asm.push(`cond_tab: .byte $FF,$FF, ${cond.flat().join(',')}`);
   const fnl = [], fnh = [];
-  for (let i = 0; i < [...FONT].length; i++) {
-    const ch = [...FONT][i];
-    const G = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [ch]);
-    let x0 = G.w, x1 = -1;
-    for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
-    x0 &= ~7; const cols = ch.charCodeAt(0) < 128 ? 1 : 2;
-    const bytes = [cols];
-    for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let b = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) b |= 0x80 >> x; bytes.push(b); }
+  for (let i = 0; i < FG.length; i++) {
+    const ch = FG[i];
+    const bytes = [0];
+    if (ch.length) {
+      const G = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [ch]);
+      let x0 = G.w; for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x] && x < x0) x0 = x;
+      const cols = [...ch].reduce((a, c) => a + (c.charCodeAt(0) < 128 ? 1 : 2), 0);
+      if (ch[0] === ' ') x0 = Math.max(0, x0 - 8);   // 앞 띄어쓰기
+      x0 &= ~7; bytes[0] = cols;
+      for (let c = 0; c < cols; c++) for (let r = 0; r < 2; r++) for (let y = 0; y < 8; y++) { let b = 0; for (let x = 0; x < 8; x++) if (G.L[(r * 8 + y) * G.w + x0 + c * 8 + x]) b |= 0x80 >> x; bytes.push(b); }
+    }
     asm.push(`font_${i}: .byte ${hex(bytes)}`); fnl.push(`<font_${i}`); fnh.push(`>font_${i}`);
   }
   asm.push(`font_lo: .byte ${fnl.join(',')}`, `font_hi: .byte ${fnh.join(',')}`);
@@ -515,7 +553,7 @@ async function main() {
   }
   // 지역 이름(지금은 東京 고정): 1비트 글자 조각 [열 수][열마다 위 8 + 아래 8]
   {
-    const name = '東京都　東京地方';
+    const name = t('東京都　東京地方');
     const G = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 7), [name]);
     let x0 = G.w, x1 = -1;
     for (let y = 0; y < 16; y++) for (let x = 0; x < G.w; x++) if (G.L[y * G.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
@@ -555,7 +593,7 @@ async function main() {
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.'; const kk = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
     glyph.push(t);
   }
-  const NOTES = ['受信中…', '受信完了', '新しい号あり', '通信エラー', '最新です', '更新あり'];
+  const NOTES = ['受信中…', '受信完了', '新しい号あり', '通信エラー', '最新です', '更新あり'].map(t);
   const iconTile = (ic) => { for (let r = 0; r < 2; r++) {
     const t = Buffer.alloc(16);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const py = r * 8 + y - 4, px = x - 1, c = py >= 0 && py < 8 && px >= 0 ? ic[py][px] : '.'; const kk = c === 'W' ? 3 : c === 'Y' ? 2 : 1; if (kk & 1) t[y] |= 0x80 >> x; if (kk & 2) t[y + 8] |= 0x80 >> x; }
@@ -590,27 +628,27 @@ async function main() {
     asm.push('.segment "MODS"', `met_tiles: .byte ${hex([...Buffer.concat(tiles)])}`, `MET_NT = ${tiles.length}`, `met_map: .byte ${map.join(',')}`);
     console.log(`음악실 미터 타일 ${tiles.length}`);
   }
-  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `UI_RX = ${UI_RX}`, `UI_DASH = ${UI_DASH}`, `ASSET_BANK = ${AB}`);
+  asm.push('.segment "UIDATA"', `ui_chr: .incbin "ui.chr"`, `ui_ntiles = ${glyph.length}`, `UI_ICON = 52`, `UI_NOTE = 58`, `UI_RX = ${UI_RX}`, `UI_DASH = ${UI_DASH}`, `ASSET_BANK = ${AB + BASE}`);
   await writeFile(`${OUT}/assets.s`, asm.join('\n') + '\n');
   const mem = [], seg = [];
   for (let b = 0; b < nbank; b++) {
     if (b === 1) {                                  // 16K 뱅크 1 = 8K 뱅크 2(페이지 모듈, $C000) + 3(코어, $E000)
-      mem.push(`  MODP: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = 2;`, `  CORE: start = $E000, size = $2000, type = ro, file = %O, fill = yes, bank = 3;`);
+      mem.push(`  MODP: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${2 + BASE * 2};`, `  CORE: start = $E000, size = $2000, type = ro, file = %O, fill = yes, bank = ${3 + BASE * 2};`);
       seg.push(`  MODP: load = MODP, type = ro;`);
       continue;
     }
     if (b === NB) {
-      mem.push(`  MODN: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2};`, `  MODX: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${NB * 2 + 1};`);
+      mem.push(`  MODN: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(NB + BASE) * 2};`, `  MODX: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(NB + BASE) * 2 + 1};`);
       seg.push(`  MODN: load = MODN, type = ro;`, `  MODX: load = MODX, type = ro, optional = yes;`);
       continue;
     }
     if (b === SB) {
-      mem.push(`  MODS: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2};`, `  MODS2: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${SB * 2 + 1};`);
+      mem.push(`  MODS: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(SB + BASE) * 2};`, `  MODS2: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(SB + BASE) * 2 + 1};`);
       seg.push(`  MODS: load = MODS, type = ro;`, `  MODS2: load = MODS2, type = ro, optional = yes;`);
       continue;
     }
     if (b === YB) {
-      mem.push(`  MODY: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${YB * 2};`, `  MODZ: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${YB * 2 + 1};`);
+      mem.push(`  MODY: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(YB + BASE) * 2};`, `  MODZ: start = $C000, size = $2000, type = ro, file = %O, fill = yes, bank = ${(YB + BASE) * 2 + 1};`);
       seg.push(`  MODY: load = MODY, type = ro, optional = yes;`, `  MODZ: load = MODZ, type = ro, optional = yes;`);
       continue;
     }
@@ -623,7 +661,8 @@ async function main() {
     if (b !== 1) seg.push(`  BANK${b}: load = BANK${b}, type = ro, optional = yes;`);
   }
   await writeFile(`${OUT}/rainbow.cfg`, `MEMORY {\n  ZP: start = $0000, size = $0100, type = rw;\n  RAM: start = $0300, size = $0500, type = rw;\n  WRAM: start = $7000, size = $1000, type = rw;\n  HDR: start = $0000, size = $0010, type = ro, file = %O, fill = yes;\n${mem.join('\n')}\n}\nSEGMENTS {\n  ZEROPAGE: load = ZP, type = zp;\n  BSS: load = RAM, type = bss;\n  WRAM: load = WRAM, type = bss, define = yes;\n  HEADER: load = HDR, type = ro;\n  CODE: load = CORE, type = ro;\n  RODATA: load = CORE, type = ro;\n  VECTORS: load = CORE, type = ro, start = $FFFA;\n${seg.join('\n')}\n}\n`);
-  await writeFile(`${OUT}/prg.inc`, `PRG_16K = ${nbank}\n`);
+  await writeFile(`${OUT}/prg.inc`, `PRG_16K = ${TOTAL16 || nbank}\n`);
+  await writeFile(`${OUT}/lang.inc`, `.define LANGS "${LANG}"\nBASE16 = ${BASE}\nLANG_KO = ${LANG === 'ko' ? 1 : 0}\nLANG_ID = ${LANG === 'ko' ? 1 : 0}\n`);
   console.log(`페이지 ${pages.length}개, PRG ${nbank * 16}KB, UI 타일 ${glyph.length}`);
   await browser.close();
 }

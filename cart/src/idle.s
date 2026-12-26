@@ -87,7 +87,7 @@ big_pat:  ; 숫자 0~9, 5줄 × 3비트(왼쪽 = bit2)
   .byte 0,0,7,0,0          ; 10 = 「-」(시각을 아직 못 맞춤)
 .segment "MODP"
 sep_tile: .byte $08,$08,$08,$08,$08,$08,$08,$08
-wd_glyph: .byte G_HI,G_TSUKI,27,28,29,30,31     ; 日月火水木金土
+wd_glyph: .byte G_WD_SUN,G_WD_MON,27,28,29,30,31     ; 日月火水木金土
 .segment "MODN"
 st_names_lo: .byte <stn0,<stn1,<stn2,<stn3,<stn4
 st_names_hi: .byte >stn0,>stn1,>stn2,>stn3,>stn4
@@ -95,11 +95,11 @@ st_bit: .byte 1, 2, 4, 8, 16, 0, 0, 0, 0, 0, 0
 .if TRAFFIC
 st_ord: .byte 0, 1, 5, 6, 7, 8, 9, 10, 2, 3, 4   ; 받는 순서(자리가 모자라면 뒤가 빠짐)
 .endif
-stn0: .byte "rt/ja/quake.st",0
-stn1: .byte "rt/ja/stop.st",0
-stn2: .byte "rt/ja/special.st",0
-stn3: .byte "s001ja.st",0
-stn4: .byte "s002ja.st",0
+stn0: .byte "rt/", LANGS, "/quake.st",0
+stn1: .byte "rt/", LANGS, "/stop.st",0
+stn2: .byte "rt/", LANGS, "/special.st",0
+stn3: .byte "s001", LANGS, ".st",0
+stn4: .byte "s002", LANGS, ".st",0
 
 ; ---------------------------------------------------------------------
 ; $8000 뱅크 바꾸기(그림자 함께)
@@ -668,7 +668,7 @@ mod7:
 
 ; --- 날씨 한 칸 (pcnt = 0 いま, 1 きょう, 2 あす)
 panel_label: .byte 42,43,$FF,0,  44,45,46,$FF,  47,48,$FF,0
-cond_tab:    .byte $FF,$FF, 36,37, 36,38, 38,39, 40,$FF, 41,$FF   ; 아이콘별 날씨 글자(2개까지)
+; cond_tab(아이콘별 날씨 글자 2개까지)는 gen_assets.mjs 가 언어별로(12/27)
 draw_panel:
   ; x0 = 2 + 10i
   lda pcnt
