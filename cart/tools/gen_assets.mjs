@@ -325,14 +325,19 @@ async function main() {
   let nbank = Math.max(2, YB + 1); while (nbank & (nbank - 1)) nbank++;   // 2의 거듭제곱
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   const segs = {};
+  // 머리줄·바닥줄·바꿈 줄 자료: 같은 뱅크 안에서 내용이 같으면 한 벌만 두고 이름만 더함(12/26, 약 14KB 절약)
+  const shared = {};
+  const blob = (b, name, body) => { const m = (shared[b] ||= new Map()); const k = body;
+    if (m.has(k)) return `${name} = ${m.get(k)}`; m.set(k, name); return `${name}: .byte ${body}`; };
   for (const p of pages) {
     const s = (segs[p.bank] ||= []);
-    s.push(`pg${p.no}: .incbin "p${p.no}.pg"`, `fc${p.no}: .incbin "f${p.no}.chr"`,
-      `fh${p.no}: .byte ${hex(p.head.map)}`, `fhp${p.no}: .byte ${p.head.pal.join(',')}`);
-    if (p.alt) for (const k of ['on', 'off']) s.push(`fa${k}${p.no}: .byte ${hex(p.alt[k].map)}`, `fap${k}${p.no}: .byte ${p.alt[k].pal.join(',')}`);
+    const B = (name, body) => s.push(blob(p.bank, name, body));
+    s.push(`pg${p.no}: .incbin "p${p.no}.pg"`, `fc${p.no}: .incbin "f${p.no}.chr"`);
+    B(`fh${p.no}`, hex(p.head.map)); B(`fhp${p.no}`, p.head.pal.join(','));
+    if (p.alt) for (const k of ['on', 'off']) { B(`fa${k}${p.no}`, hex(p.alt[k].map)); B(`fap${k}${p.no}`, p.alt[k].pal.join(',')); }
     if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);
     if (p.extra) s.push(...p.extra);
-    p.foots.forEach((f, i) => s.push(`ff${p.no}_${i}: .byte ${hex(f.map)}`, `ffp${p.no}_${i}: .byte ${f.pal.join(',')}`));
+    p.foots.forEach((f, i) => { B(`ff${p.no}_${i}`, hex(f.map)); B(`ffp${p.no}_${i}`, f.pal.join(',')); });
   }
   for (const [b, lines] of Object.entries(segs)) asm.push(`.segment "BANK${b}"`, ...lines);
   const idx = n => pages.findIndex(p => p.no === n);
