@@ -1,7 +1,7 @@
 {
  "format": 1,
  "note": "manifest.bin 의 사람이 읽는 사본(카트는 쓰지 않음)",
- "generated": 1798291258,
+ "generated": 1798305304,
  "issue": 1,
  "latest": "0.1.0",
  "flags": 0,
@@ -95,6 +95,60 @@
    "size": 1560,
    "crc": 2807998466,
    "rev": 4
+  },
+  {
+   "type": 1,
+   "lang": 1,
+   "id": 680,
+   "name": "p680ko.pg",
+   "size": 4888,
+   "crc": 2770758633,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 1,
+   "id": 681,
+   "name": "p681ko.pg",
+   "size": 7404,
+   "crc": 3858742685,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 1,
+   "id": 682,
+   "name": "p682ko.pg",
+   "size": 4396,
+   "crc": 2653698988,
+   "rev": 1
+  },
+  {
+   "type": 1,
+   "lang": 1,
+   "id": 683,
+   "name": "p683ko.pg",
+   "size": 7436,
+   "crc": 1239488672,
+   "rev": 1
+  },
+  {
+   "type": 2,
+   "lang": 1,
+   "id": 1,
+   "name": "s001ko.st",
+   "size": 1088,
+   "crc": 2978076212,
+   "rev": 1
+  },
+  {
+   "type": 2,
+   "lang": 1,
+   "id": 2,
+   "name": "s002ko.st",
+   "size": 1328,
+   "crc": 377888614,
+   "rev": 1
   }
  ]
 }

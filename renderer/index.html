@@ -1034,7 +1034,8 @@ function compile(p,mode){
 /* ===== 변환기 연결 (GitHub Actions의 scripts/build/broadcast.mjs가 이 파일을 브라우저로 열어 씀) =====
    apply: content/broadcast/issue.json + 그림(색 글자 줄) → BC.  raster: 페이지의 논리 화면(색 번호 0~7, 256×240) + 링크 */
 window.FC_EXPORT={
-  lang(l){st.lang=l},   // 변환기: 언어별 판을 만들 때(12/27)
+  lang(l){st.lang=l},
+  koPlace(){return KO_PLACE},   // 한국어 지명(서버 스크립트가 wregions.rt 한국어판에)   // 변환기: 언어별 판을 만들 때(12/27)
   bcNone(v){window.__BCN=v===null?undefined:!!v},   // 변환기: 롬의 680~683 은 「받기 전」 판으로
   drive:{go:n=>{st.boot=null;go(+n)},press:k=>press(k),shot:()=>Array.from(raster(cur()).L||raster(cur())),ev:x=>eval(x)},   // 시험용: 키로 움직여 화면 얻기
   apply(ij,picRows,illRows){const I=ij.issue,N=ij.notice,C=ij.chat,P=ij.picture,jk=o=>J(o.ja||'',o.ko||'');

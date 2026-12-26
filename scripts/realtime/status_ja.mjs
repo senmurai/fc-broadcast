@@ -5,7 +5,7 @@
 //   날씨(매시): 실패 1~2회 = 遅れ, 3회 이상 = 停止. 예보 발표가 13시간 넘게 그대로여도 遅れ
 //   時計 = 정상(카트가 NTP로 직접), 交通 = traffic.rt 가 있으면 정상(실패 1~2회 遅れ, 3회 이상 停止), 없으면 準備中, 放送 = 정상, 音楽 = 곡이 없으면 準備中
 import { readJSON, writeIfChanged } from './lib.mjs';
-import { unlink, writeFile, readFile } from 'node:fs/promises';
+import { unlink, writeFile, readFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { openRenderer, packStrip } from '../build/broadcast.mjs';
 
@@ -38,10 +38,11 @@ async function main() {
   // 전광판 조각: 기념일(오늘) — 있으면 special.st, 없으면 지움
   const up = await readJSON('dist/special/upcoming.json', { days: [] });
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  const sp = (up.days.find(d => d.date === today) || {}).ja;
+  const dd = up.days.find(d => d.date === today) || {}, sp = dd.ja, spk = dd.ko;
   const { browser, pg } = await openRenderer();
-  const put = async (name, text, kind, color) => {
-    const path = `${OUT}/${name}`;
+  const put = async (name, text, kind, color, dir = OUT) => {
+    const path = `${dir}/${name}`;
+    await mkdir(dir, { recursive: true });
     if (!text) { try { await unlink(path); console.log(`${name}: 지움`); } catch {} return; }
     const T = await pg.evaluate(([t, c]) => FC_EXPORT.ticker(t, c), [text, [2, 6, 5][color]]);
     const b = packStrip(T, kind, 0, color);
@@ -51,6 +52,11 @@ async function main() {
   await put('special.st', sp ? `◆【今日の絵】${sp.name}　${sp.say}　P683` : '', 6, 2);
   // 정지 공지(빨강) — 자동 판정에서 停止인 계통
   await put('stop.st', stop.length ? `◆【お知らせ】${stop.join('・')} 受信停止中` : '', 2, 0);
+  // 한국어판(12/27): 같은 내용을 한국어로 dist/rt/ko 에
+  const NK = { clock: '시계', cloud: '날씨', train: '교통', quake: '지진', tower: '방송', note: '음악' };
+  const stopK = bad.filter(([, v]) => v === 'stop').map(([k]) => NK[k]);
+  await put('special.st', spk ? `◆[오늘의 그림] ${spk.name}  ${spk.say}  P683` : '', 6, 2, 'dist/rt/ko');
+  await put('stop.st', stopK.length ? `◆[공지] ${stopK.join('・')} 수신 정지 중` : '', 2, 0, 'dist/rt/ko');
   await browser.close();
 }
 main().catch(e => { console.error(e); process.exit(1); });

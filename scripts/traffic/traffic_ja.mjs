@@ -78,6 +78,16 @@ async function main() {
       await putIfChanged(`${OUT}/${name}`, packStrip(T, 3, x.i, color));
     }
     for (const f of await readdir(OUT)) if (/^t\d\d\.st$/.test(f) && !keep.has(f)) { await unlink(`${OUT}/${f}`); console.log('지움:', f); }
+    // 한국어판 전광판 조각(12/27): 노선 이름·상태 글만 한국어. traffic.rt 는 숫자뿐이라 ja 하나를 같이 씀
+    const OK = 'dist/rt/ko'; await mkdir(OK, { recursive: true });
+    const K = await pg.evaluate(() => { FC_EXPORT.lang('ko'); const r = FC_EXPORT.lines(); return { lines: r.lines.map(l => l.name), tstat: r.tstat.map(t => [t[0], t[1], t[2]]) }; });
+    for (const x of res) {
+      if (!(x.s >= 1 && x.s <= 6)) continue;
+      const [, col, say] = K.tstat[x.s], color = col === 'R' ? 0 : 1;
+      const T = await pg.evaluate(([t, c]) => FC_EXPORT.ticker(t, c), [`◆[교통] ${K.lines[x.i]}  ${say}`, [2, 6][color]]);
+      await putIfChanged(`${OK}/t${String(x.i).padStart(2, '0')}.st`, packStrip(T, 3, x.i, color));
+    }
+    for (const f of await readdir(OK)) if (/^t\d\d\.st$/.test(f) && !keep.has(f)) { await unlink(`${OK}/${f}`); console.log('지움: ko/', f); }
     console.log('교통:', res.map(x => `${x.key}=${x.s}`).join(' '));
   } finally { await browser.close(); }
 }

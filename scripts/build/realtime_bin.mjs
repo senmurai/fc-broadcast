@@ -1,5 +1,5 @@
 // 실시간 데이터 → 카트용 바이너리 (docs/format.md 6장, type 5)
-// dist/realtime/ja/*.json → dist/rt/ja/
+// dist/realtime/ja/*.json → dist/rt/ja/ + dist/rt/ko/(12/27 한국어판: 이름 글자 조각만 한국어. w*.rt 는 숫자뿐이라 ja 하나를 같이 씀)
 //   wregions.rt  지역 목록(都道府県 → 구역) + 이름 글자 조각
 //   w<코드>.rt   구역별 날씨(숫자·아이콘 번호만, 이름 없음)
 //   quake.rt     최근 지진(진앙 이름·쓰나미 문구 글자 조각, 지도 좌표 포함)
@@ -7,8 +7,9 @@
 // 글자는 renderer(목업 글꼴)로 그려 1비트 타일로 넣는다. 카트에 일본어 글꼴 전체가 없어도 이름을 띄울 수 있게.
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { crc32, packStrip, openRenderer } from './broadcast.mjs';
+import { quakeAreaKo, unknown as koUnknown } from '../i18n/ko_names.mjs';
 
-const SRC = 'dist/realtime/ja', OUT = 'dist/rt/ja';
+const SRC = 'dist/realtime/ja';
 const ICON = { sun: 1, sunc: 2, cloud: 3, rain: 4, snow: 5 };
 const INT = { '1': 1, '2': 2, '3': 3, '4': 4, '5-': 5, '5+': 6, '6-': 7, '6+': 8, '7': 9 };
 const s8 = v => (v == null ? 0x80 : (v < 0 ? 256 + Math.max(-127, v) : Math.min(127, v)));
@@ -64,8 +65,19 @@ async function writeIfChanged(path, buf) {
 }
 
 async function main() {
-  await mkdir(OUT, { recursive: true });
   const { browser, pg } = await openRenderer();
+  let changed = 0;
+  for (const LANG of ['ja', 'ko']) changed += await one(pg, LANG);
+  await browser.close();
+  if (koUnknown.size) console.log('한국어로 못 옮긴 진앙 이름(일본어 그대로):', [...koUnknown].join(', '));
+  console.log(`바뀐 파일 ${changed}개`);
+}
+
+async function one(pg, LANG) {
+  const OUT = `dist/rt/${LANG}`, KO = LANG === 'ko';
+  await mkdir(OUT, { recursive: true });
+  await pg.evaluate(l => FC_EXPORT.lang(l), LANG);
+  const KP = KO ? await pg.evaluate(() => FC_EXPORT.koPlace()) : null;
   const strip = t => pg.evaluate(([s]) => FC_EXPORT.ticker(s, 7), [t]);
   let changed = 0;
 
@@ -83,23 +95,25 @@ async function main() {
   const S = new Strings(), body = [];
   const hdr = Buffer.alloc(2); hdr[0] = prefs.length; body.push(hdr);
   for (const p of prefs) {
-    const b = Buffer.alloc(4); b.writeUInt16LE(S.add(await strip(p.name)), 0); b[2] = p.areas.length; body.push(b);
+    const b = Buffer.alloc(4); b.writeUInt16LE(S.add(await strip(KO ? KP.pref[p.name] || p.name : p.name)), 0); b[2] = p.areas.length; body.push(b);
     const pi = S.list.length - 1;   // 방금 넣은 都道府県 이름 조각
     for (const a of p.areas) {
       // [코드 u32][이름 조각 u16][짧은 이름 조각 u16] — 이름이 都道府県와 같으면 같은 조각 번호(카트가 900에서 겹쳐 쓰지 않게)
       const e = Buffer.alloc(8); e.writeUInt32LE(a.code, 0);
-      e.writeUInt16LE(a.name === p.name ? pi : S.add(await strip(a.name)), 4);
-      const sh = RG[String(a.code).padStart(6, '0')]?.short || a.name;
+      const ck = String(a.code).padStart(6, '0'), ka = KO && KP.area[ck];
+      const an = ka ? ka[0].replace(KP.pref[p.name] + ' ', '') : a.name;   // 한국어: 구역 이름(都道府県 뺀 것)
+      e.writeUInt16LE(a.name === p.name ? pi : S.add(await strip(an)), 4);
+      const sh = ka ? ka[1] : RG[ck]?.short || a.name;
       e.writeUInt16LE(S.add(await strip(sh)), 6); body.push(e);
     }
   }
   body.push(S.bytes());
   const regBuf = wrap(2, 0, null, Buffer.concat(body));
   if (await writeIfChanged(`${OUT}/wregions.rt`, regBuf)) changed++;
-  console.log(`wregions.rt: 都道府県 ${prefs.length}, 구역 ${prefs.reduce((n, p) => n + p.areas.length, 0)}, 글자 타일 ${S.pool.length}, ${regBuf.length}B`);
+  console.log(`${LANG}/wregions.rt: 都道府県 ${prefs.length}, 구역 ${prefs.reduce((n, p) => n + p.areas.length, 0)}, 글자 타일 ${S.pool.length}, ${regBuf.length}B`);
 
-  // ----- 구역별 날씨 (kind 3) -----
-  const files = (await readdir(SRC)).filter(f => /^wx_\d{6}\.json$/.test(f));
+  // ----- 구역별 날씨 (kind 3) — 숫자뿐이라 일본어판에만(한국어판 카트도 rt/ja/w*.rt 를 받음) -----
+  const files = KO ? [] : (await readdir(SRC)).filter(f => /^wx_\d{6}\.json$/.test(f));
   let wsz = 0;
   for (const f of files) {
     const w = JSON.parse(await readFile(`${SRC}/${f}`, 'utf8'));
@@ -113,7 +127,7 @@ async function main() {
     wsz += buf.length;
     if (await writeIfChanged(`${OUT}/w${w.key}.rt`, buf)) changed++;
   }
-  console.log(`w*.rt: ${files.length}개, 평균 ${Math.round(wsz / files.length)}B`);
+  if (files.length) console.log(`w*.rt: ${files.length}개, 평균 ${Math.round(wsz / files.length)}B`);
 
   // ----- 지진 (kind 1) + 전광판 조각 -----
   const q = JSON.parse(await readFile(`${SRC}/quake.json`, 'utf8'));
@@ -127,24 +141,25 @@ async function main() {
     const xy = e.lat == null ? { x: 255, y: 255 } : await pg.evaluate(([a, o]) => FC_EXPORT.qproj(a, o), [e.lat, e.lon]);
     b[8] = xy.x; b[9] = xy.y;                       // 화면 좌표(px). 255 = 없음
     b[10] = e.tsunamiSafe ? 1 : 0;
-    const lines = (await pg.evaluate(([t]) => FC_EXPORT.wrap(t, 15), [e.show.area])).slice(0, 2);   // 400 화면과 같은 줄바꿈(15열)
+    const lines = (await pg.evaluate(([t, l]) => FC_EXPORT.wrap(t, 15, l), [KO ? quakeAreaKo(e.show.area) : e.show.area, LANG])).slice(0, 2);   // 400 화면과 같은 줄바꿈(15열)
     b.writeUInt16LE(QS.addLines(await Promise.all(lines.map(strip)), 15), 11);
     // 400 화면은 15열 한 줄: 기상청 문구를 짧게
-    const ts = !e.show.tsunami ? null : e.tsunamiSafe ? '津波の心配なし' : /海面変動/.test(e.show.tsunami) ? '海面変動あり' : '津波情報に注意';
+    const ts = !e.show.tsunami ? null : e.tsunamiSafe ? (KO ? '쓰나미 안정적' : '津波の心配なし') : /海面変動/.test(e.show.tsunami) ? (KO ? '해면 변동 있음' : '海面変動あり') : (KO ? '쓰나미 정보 주의' : '津波情報に注意');
     b.writeUInt16LE(ts ? QS.add(await strip(ts)) : 0xFFFF, 13);
     qb.push(b);
   }
   qb.push(QS.bytes());
   const qBuf = wrap(1, 0, q.updated || null, Buffer.concat(qb));
   if (await writeIfChanged(`${OUT}/quake.rt`, qBuf)) changed++;
-  console.log(`quake.rt: ${list.length}건, ${qBuf.length}B`);
+  console.log(`${LANG}/quake.rt: ${list.length}건, ${qBuf.length}B`);
   if (q.latest) {
-    const T = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 2), ['◆【地震】' + q.latest.show.ticker]);
+    const L0 = q.latest, tm = jstParts(L0.time), two = n => String(n).padStart(2, '0'), MI = { '5-': '5약', '5+': '5강', '6-': '6약', '6+': '6강' };
+    const tk = KO ? `◆[지진] ${two(tm[3])}시 ${two(tm[4])}분경  ${quakeAreaKo(L0.area) || '조사 중'}  최대 진도 ${MI[L0.maxInt] || L0.maxInt || '-'}` : '◆【地震】' + L0.show.ticker;
+    const T = await pg.evaluate(([t]) => FC_EXPORT.ticker(t, 2), [tk]);
     const st = packStrip(T, 1, 0, 0);
     if (st && await writeIfChanged(`${OUT}/quake.st`, st)) changed++;
-    console.log(`quake.st: 「${q.latest.show.ticker}」 ${st.length}B`);
+    console.log(`${LANG}/quake.st: 「${tk}」 ${st.length}B`);
   }
-  await browser.close();
-  console.log(`바뀐 파일 ${changed}개`);
+  return changed;
 }
 main().catch(e => { console.error(e); process.exit(1); });

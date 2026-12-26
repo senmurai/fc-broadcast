@@ -2,7 +2,7 @@
 // 1) renderer/index.html(목업 사본)을 헤드리스 Chrome으로 열어 페이지의 논리 화면(색 번호)을 받는다
 // 2) 본문(4~25행)만 잘라 팔레트·타일·배치로 묶어 .pg 를 만든다. 전광판 조각 .st, manifest.bin 도 만든다
 // 3) 만든 .pg 를 다시 풀어 원래 화면과 한 점씩 비교한다(어긋나면 실패)
-// 지금은 일본어판(lang 0)만 만든다(12/23 결정). 곡(.sg/.tl)은 곡이 생기면 추가.
+// 일본어판(lang 0) + 한국어판(lang 1, 12/27: 화면 언어만 한국어, 데이터는 일본).
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
 
 const DIST = 'dist';
-const LANGS = [['ja', 0]];
+const LANGS = [['ja', 0], ['ko', 1]];
 const PAGES = [680, 681, 682, 683];
 const TOPIC = new Set([680]);           // 바닥줄에 빨강(←이전 주제)이 나오는 페이지
 const OVERLAY = { 681: 1 };
@@ -208,11 +208,12 @@ async function main() {
     }
     // 전광판 조각: 4 새 호 도착, 5 한마디, 2 정지 공지
     const I = ij.issue, strips = [];
-    strips.push([4, 0, 2, `◆【放送局だより】第${I.no}号が届きました　P680`]);
-    strips.push([5, 0, 2, '◆【ひとこと】' + (I.hitokoto.ja || []).filter(Boolean).join(' ')]);
-    const NAME = { clock: '時計', cloud: '天気', train: '交通', quake: '地震', tower: '放送', note: '音楽' };
-    // 손으로 「停止」로 둔 계통만(자동 판정의 정지는 예약 실행의 dist/rt/ja/stop.st 가 맡음)
-    ij.notice.status.forEach((s, i) => { if (s.s === 'stop' && !s.auto) strips.push([2, i, 0, `◆【お知らせ】${NAME[s.k] || s.k} 停止中`]); });
+    const KO = lc === 'ko';
+    strips.push([4, 0, 2, KO ? `◆[방송국 소식] 제${I.no}호가 도착했어요  P680` : `◆【放送局だより】第${I.no}号が届きました　P680`]);
+    strips.push([5, 0, 2, (KO ? '◆[한마디] ' : '◆【ひとこと】') + ((KO ? I.hitokoto.ko : I.hitokoto.ja) || I.hitokoto.ja || []).filter(Boolean).join(' ')]);
+    const NAME = KO ? { clock: '시계', cloud: '날씨', train: '교통', quake: '지진', tower: '방송', note: '음악' } : { clock: '時計', cloud: '天気', train: '交通', quake: '地震', tower: '放送', note: '音楽' };
+    // 손으로 「停止」로 둔 계통만(자동 판정의 정지는 예약 실행의 dist/rt/<언어>/stop.st 가 맡음)
+    ij.notice.status.forEach((s, i) => { if (s.s === 'stop' && !s.auto) strips.push([2, i, 0, KO ? `◆[공지] ${NAME[s.k] || s.k} 정지 중` : `◆【お知らせ】${NAME[s.k] || s.k} 停止中`]); });
     let sn = 1;
     for (const [kind, key, color, text] of strips) {
       const T = await pg.evaluate(([t, c]) => FC_EXPORT.ticker(t, c), [text, [2, 6, 5][color]]);
