@@ -226,7 +226,7 @@ NES 2비트 평면 형식(앞 8바이트 낮은 비트, 뒤 8바이트 높은 �
 | 원본 (`content/`) | 결과 (`dist/`) |
 |---|---|
 | `broadcast/issue.json` + `picture.png` + `illust.png` | `p680~p683 × ja/ko .pg`, 전광판 조각(새 호 도착, 한마디, 정지 공지) |
-| `music/songs.json` + `*.s` | `*.sg`, `*.tl` |
+| `music/songs.json` + `*.s` | `music/mXXXX.sg`, `music/today.bin` (docs/music.md) |
 | (예약 실행) 기상청·Open-Meteo·ODPT | type 5 |
 | 모두 | `manifest.bin` |
 

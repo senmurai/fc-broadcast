@@ -35,11 +35,15 @@ jobs:
         run: node scripts/special/upcoming.mjs
       - name: 변환 (content → dist)
         run: node scripts/build/broadcast.mjs
+      - name: 곡 (content/music → dist/music, ca65 로 조립해 확인)
+        run: |
+          sudo apt-get install -y -qq cc65 >/dev/null
+          node scripts/build/music.mjs
       - name: 바뀐 것만 커밋
         run: |
           git config user.name  "build-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json dist/special
+          git add -A dist/*.pg dist/*.st dist/manifest.bin dist/manifest.json dist/special dist/music
           if git diff --cached --quiet; then echo "바뀐 것 없음"; exit 0; fi
           git commit -m "build: 방송국 카트용 파일 갱신"
           git stash -u -q || true   # 커밋하지 않는 나머지(npm 이 만든 package-lock.json 등)를 치워야 pull --rebase 가 됨(12/25~ 실패 원인)

@@ -39,12 +39,12 @@ net_input:
   pha
   lda prg_hi
   pha
-  lda main_lo              ; 화면 쪽 $8000 으로
-  sta PRG8_LO
+  lda main_lo              ; 화면 쪽 $8000 으로 (그림자 먼저: NMI 가 곡 뱅크를 놓았다 되돌릴 때 맞게)
   sta prg_lo
+  sta PRG8_LO
   lda main_hi
-  sta PRG8_HI
   sta prg_hi
+  sta PRG8_HI
   lda #$80
   sta nest
   lda mode900              ; 900 에서는 아무 버튼 → 메뉴
@@ -63,7 +63,7 @@ net_input:
   sta PRG8_HI
   pla
   sta prg_lo
-  sta PRG8_LO
+  sta PRG8_LO   ; (그림자 먼저)
   ldx #NSV-1
 : ldy nsv_tab,x
   lda nsv_buf,x
@@ -136,6 +136,8 @@ ret_restore:
   cmp #AL_IDX
   beq @x
   cmp #FM_IDX
+  beq @x
+  cmp #SL_IDX
   beq @x
 .if TRAFFIC
   cmp #TL_IDX

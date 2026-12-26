@@ -1,4 +1,16 @@
 {
-  "format": 1,
-  "songs": []
+ "format": 1,
+ "songs": [
+  {
+   "id": "the_flowerpot",
+   "file": "the_flowerpot.s",
+   "title": {
+    "ja": "ザ・フラワーポット",
+    "ko": ""
+   },
+   "creator": "Da.D",
+   "loop": true,
+   "bytes": 12226
+  }
+ ]
 }

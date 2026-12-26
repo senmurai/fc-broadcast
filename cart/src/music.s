@@ -35,6 +35,7 @@ mus_fc:   .res 2              ; 재생한 프레임(첫 바퀴 세기)
 mus_bgm:  .res 1              ; 1 = 반복부터 리드·에코(2A03 펄스) 끔
 mus_lock: .res 1              ; ≠0: 메인이 엔진을 만지는 중 → NMI 는 건너뜀
 mus_nb:   .res 1              ; NMI 안에서 엔진이 도는 중(겹침 방지)
+mus_ext:  .res 1              ; 1 = 받은 곡(데이터는 PRG-RAM 뱅크 SG_RAM 의 $8000, song.s)
 
 .segment "MODS"
 mus_init:
@@ -42,6 +43,9 @@ mus_init:
   sta $41A9
   lda #$0F
   sta $41AA
+mus_init_b:                 ; 내장곡으로 엔진 준비
+  lda #0
+  sta mus_ext
   ldx #<music_data_musamura_no_swing
   ldy #>music_data_musamura_no_swing
   lda #1                    ; NTSC
@@ -52,7 +56,11 @@ mus_play_m:
   inc mus_lock
   pha
   jsr snd_stop              ; 차임 끄기
-  pla
+  lda mus_ext               ; 받은 곡을 틀고 있었으면 내장곡으로 다시 준비
+  beq :+
+  jsr mus_stop_e
+  jsr mus_init_b
+: pla
   sta mus_song
   jsr famistudio_music_play
   lda #%00001111            ; 펄스 다시 켜기(반복 구간에서 껐을 수 있음)
@@ -70,8 +78,51 @@ mus_stop_m:
   inc mus_lock
   lda #0
   sta mus_on
+  jsr mus_stop_e
+  dec mus_lock
+  rts
+mus_stop_e:                 ; 엔진 멈춤(받은 곡이면 데이터 뱅크를 잠깐 $8000 에)
   jsr famistudio_music_stop
+  lda mus_ext
+  beq :+
+  jsr mus_map_e
   jsr famistudio_update     ; 멈춘 뒤 한 번 더 돌려야 음량 0 이 실제로 써짐(안 그러면 마지막 음이 계속 울림)
+  jmp mus_unmap
+: jmp famistudio_update
+mus_map_e:
+  lda #SG_RAM
+  sta PRG8_LO
+  lda #$80
+  sta PRG8_HI
+  rts
+mus_unmap:                  ; 메인의 $8000 으로 되돌리기(그림자)
+  lda prg_hi
+  sta PRG8_HI
+  lda prg_lo
+  sta PRG8_LO
+  rts
+
+; 받은 곡 틀기 (song.s sg_play_x 에서, 데이터 뱅크가 $8000 에 있는 채로). 「첫 바퀴만 리드」는 내장곡만
+mus_play_ext:
+  inc mus_lock
+  jsr snd_stop
+  lda #1
+  sta mus_ext
+  ldx #<$8000
+  ldy #>$8000
+  lda #1                    ; NTSC
+  jsr famistudio_init
+  lda #0
+  sta mus_song
+  jsr famistudio_music_play
+  lda #%00001111
+  sta $4015
+  lda #0
+  sta mus_fc
+  sta mus_fc+1
+  sta mus_bgm
+  lda #1
+  sta mus_on
   dec mus_lock
   rts
 
@@ -80,7 +131,12 @@ mus_stop_m:
 ;   (곡을 다시 틀 때 mus_play_m 이 $4015 = $0F 로 되돌림)
 MUS_ONCE = 28*24*5
 mus_nmi_upd:
+  lda mus_ext               ; 받은 곡: 데이터 뱅크를 $8000 에 놓고 한 프레임, 끝나면 메인 뱅크로
+  beq :+
+  jsr mus_map_e
   jsr famistudio_update
+  jmp mus_unmap
+: jsr famistudio_update
   lda mus_bgm
   bne @mute
   inc mus_fc
@@ -110,34 +166,7 @@ mus_frame:                  ; 메인: 660 미터만 (엔진은 NMI)
 ; ---------------------------------------------------------------------
 ; 660 화면 (load_page 안, 화면 꺼짐): 상태 줄·♪ 표시, 미터 타일 → 스프라이트 CHR 뱅크 1
 mus_overlay:
-  lda #1
-  sta tcol
-  lda #4
-  sta trow
-  lda mus_on
-  bne :+
-  lda #1                    ; 파랑 「停止中」
-  jsr set_color
-  lda #<ph660_stop
-  ldx #>ph660_stop
-  jsr put_phrase
-  jmp @list
-: lda #6                    ; 노랑 「♪ 곡 이름」
-  jsr set_color
-  lda #<ph660_s0
-  ldx #>ph660_s0
-  jsr put_phrase
-  lda #7                    ; 목록 줄 앞 ♪ (흰색) — 곡 이름 앞 빈칸(커서 오른쪽, 목업 label 의 첫 글자 자리)
-  jsr set_color
-  lda links                 ; 링크 0 의 커서 열 + 2
-  clc
-  adc #2
-  sta tcol
-  lda links+1
-  sta trow
-  lda #<ph660_note
-  ldx #>ph660_note
-  jsr put_phrase
+  FAR sg_660                ; 상태 줄·♪·きょうの曲·저장 곡 수 (song.s)
 @list:
   ; 미터 타일 + 커서 → 스프라이트 뱅크 1
   lda #1

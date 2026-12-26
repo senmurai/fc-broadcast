@@ -269,7 +269,7 @@ file_open:                 ; A = 파일 번호
   sta TXBUF+1
   lda #0                   ; ESP 플래시, 자동 모드
   sta TXBUF+2
-  lda #2                   ; USER
+  lda fpath                ; 경로(song.s)
   sta TXBUF+3
   ldx #5
   jmp tx_send
@@ -369,7 +369,7 @@ download:
   clc
   adc #4
   tax
-  lda #2                   ; USER
+  lda fpath                ; 경로: 보통 USER(2), 받은 곡은 SAVE(0) (song.s)
   sta TXBUF,x
   inx
   pla
@@ -396,21 +396,21 @@ download:
 ; ---------------------------------------------------------------------
 ; PRG-RAM 뱅크 A 를 $8000 에
 .segment "CODE"
-map_ram:
-  sta PRG8_LO
+map_ram:                   ; (그림자 먼저: NMI 가 곡 뱅크를 놓았다 되돌릴 때 맞게)
   sta prg_lo
+  sta PRG8_LO
   lda #$80
-  sta PRG8_HI
   sta prg_hi
+  sta PRG8_HI
   rts
 map_rom_cur:               ; 지금 페이지의 ROM 뱅크로 되돌리기
   ldx pidx
   lda t_bank,x
-  sta PRG8_LO
   sta prg_lo
+  sta PRG8_LO
   lda #0
-  sta PRG8_HI
   sta prg_hi
+  sta PRG8_HI
   rts
 
 ; 슬롯 X 의 색인 위치 → Y
@@ -556,13 +556,13 @@ net_sync:
 : ; --- Wi-Fi
   lda #C_WIFI_GET_STATUS
   jsr tx_cmd1
-  bcs @err1
+  jcs @err1
   lda #<120
   ldx #>120
   jsr set_tmo
   lda #R_WIFI_STATUS
   jsr rx_wait
-  bcs @err1
+  jcs @err1
   lda RXBUF+2
   pha
   jsr rx_ack
@@ -591,6 +591,7 @@ net_sync:
   ldx #RX_TR
   jsr rx_mark
 .endif
+  jsr sg_sync              ; 音楽室: 저장한 곡 목록·오늘 곡 (song.s, 실패해도 계속)
   ; 전광판 조각: 처음, 무엇이 바뀌었을 때, 매시 0~9분
   lda tk_on
   beq :+
@@ -610,6 +611,7 @@ net_sync:
   sta tr_selchg
 .endif
 :
+  FAR sg_after             ; 받는 중이라 못 틀었던 곡
   jsr map_rom_cur
   lda nchanged
   bne :+
@@ -1340,6 +1342,17 @@ ram_page:
 
 ; 보고 있는 페이지가 이번에 바뀐 슬롯을 쓰는지 (Z = 0 이면 바뀜)
 cur_changed:
+  lda pidx                 ; 660·661: 오늘 곡이 바뀜 / 661 제목을 못 읽었음
+  cmp #MUS_IDX
+  bne :+
+  lda sg_chg
+  rts
+: cmp #SL_IDX
+  bne :+
+  lda sg_chg
+  ora sg_tpend
+  rts
+:
 .if TRAFFIC
   lda pidx
   cmp #TR_IDX

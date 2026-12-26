@@ -12,7 +12,7 @@ const OUT = 'cart/build';
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
 const TRAFFIC = process.env.TRAFFIC !== '0';   // 300 交通(ODPT). 떼어낼 때 TRAFFIC=0 (docs/traffic.md)
-const EXTRA = [...(TRAFFIC ? [310, 311] : []), 401, 510, 651, 701, 702, 703, 704, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759, 751, 758, 757];   // 751 おやすみ通知 설정, 758 おやすみ 알림 화면(목업 rasterOya)   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
+const EXTRA = [...(TRAFFIC ? [310, 311] : []), 661, 401, 510, 651, 701, 702, 703, 704, 810, 811, 681, 682, 683, 821, 823, 830, 840, 850, 759, 751, 758, 757];   // 751 おやすみ通知 설정, 758 おやすみ 알림 화면(목업 rasterOya)   // 759 = 알람이 울릴 때 화면(목업 alarmPage)               // 주제 페이지 외에 넣을 하위 페이지
 const MAXFOOT = 14;
 
 class Pool { constructor() { this.t = [Buffer.alloc(16)]; this.d = new Map([['0'.repeat(32), 0]]); } add(t) { const k = t.toString('hex'); let i = this.d.get(k); if (i == null) { i = this.t.length; this.d.set(k, i); this.t.push(t); } return i; } }
@@ -40,7 +40,7 @@ async function main() {
   const { sorted } = await pg.evaluate(() => FC_EXPORT.pages());
   const list = [100, ...sorted, ...EXTRA];
   const pages = [];
-  let qkBase = 0, extraAsm = null, trAsm = null;
+  let qkBase = 0, extraAsm = null, trAsm = null; const sgAsm = [];
   // 1비트 문구 조각 [열 수][열마다 위 8 + 아래 8]
   const phraseBytes = async t => {
     const G = await pg.evaluate(([x]) => FC_EXPORT.ticker(x, 7), [t]);
@@ -65,8 +65,11 @@ async function main() {
     lines.push(`asc${tag}: .byte ${lo.join(',')}`, `  .byte ${hi.join(',')}`);   // 아래 95 + 위 95
     return lines;
   };
-  if (TRAFFIC) await pg.evaluate(() => FC_EXPORT.setLines(FC_EXPORT.lines().def, null, 'metro'));   // 311 템플릿에 목록 줄(커서 자리)이 생기게
+  if (TRAFFIC) await pg.evaluate(() => FC_EXPORT.setLines(FC_EXPORT.lines().def, null, 'metro'));
+  // 660 은 저장 곡 1개(오늘 곡) 상태, 661 은 9개(목록 8줄 자리가 생기게)
+  const LIBN = n => pg.evaluate(k => FC_EXPORT.setLib(k, true), n);   // 311 템플릿에 목록 줄(커서 자리)이 생기게
   for (const no of list) {
+    await LIBN(no === 661 ? 9 : 1);
     const R0 = no === 759 ? await pg.evaluate(() => FC_EXPORT.rasterAlarm('ja')) : no === 758 ? await pg.evaluate(() => FC_EXPORT.rasterOya('ja')) : no === 757 ? await pg.evaluate(() => FC_EXPORT.rasterJiho('ja')) : await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
     let body, dyn = null;
     if (no === 200) {
@@ -135,13 +138,18 @@ async function main() {
       // 音楽室: 상태 줄·목록 ♪ 자리를 비운 템플릿 + 문구 조각(이 페이지 뱅크에). 미터는 카트가 스프라이트로
       const T = { ...R0, L: R0.L.slice() };
       const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
-      fill(1, 4, 31, 2); fill(1, 16, 2, 2);
-      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 1]);   // W Y B
+      fill(1, 4, 31, 2); fill(1, 16, 2, 2); fill(2, 18, 30, 2); fill(20, 20, 12, 2);   // (12/26) きょうの曲 줄·저장 곡 수는 카트가 그림(song.s)
+      body = packPage(T, no, 0, [1 << 7, 1 << 6, 1 << 1, 1 << 5]);   // W Y B C
       if (!body.errs.length) {
         const songs = await pg.evaluate(() => { const r = []; for (let i = 0; ; i++) { const s = FC_EXPORT.song(i); if (!s) break; r.push(s.title.ja); } return r; });
         const lines = [`ph660_stop: .byte ${hex(await phraseBytes('停止中'))}`, `ph660_note: .byte ${hex(await phraseBytes('♪'))}`];
         for (let i = 0; i < songs.length; i++) lines.push(`ph660_s${i}: .byte ${hex(await phraseBytes('♪ ' + songs[i]))}`);
         lines.push(`MUS_NSONG = ${songs.length}`);
+        const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
+        const T660 = ['きょう', 'きょうの曲はまだ', '曲', 'いっぱい', ...'0123456789'];
+        for (let i = 0; i < T660.length; i++) lines.push(`ph660_x${i}: .byte ${hex(await phraseBytes(T660[i]))}`);
+        lines.push(`ph660_x_lo: .byte ${T660.map((_, i) => `<ph660_x${i}`).join(',')}`, `ph660_x_hi: .byte ${T660.map((_, i) => `>ph660_x${i}`).join(',')}`);
+        sgAsm.push(`SG_TC = ${1 + await SC('♪ ')}`, `SG_RC_KYO = ${30 - await SC('きょう')}`, `SG_RC_FULL = ${30 - await SC('いっぱい')}`, `SG_W_KYOKU = ${await SC('曲')}`);
         extraAsm = lines;
       }
     } else if (TRAFFIC && (no === 300 || no === 310 || no === 311)) {
@@ -168,6 +176,21 @@ async function main() {
           `tr_opst: .byte ${[...TL.ops.map(o => TL.lines.findIndex(l => l.op === o[0])), TL.lines.length].join(',')}`,
           `TR_NOP = ${TL.ops.length}`,
           '.segment "MODN"', `tr_def: .byte ${[...TL.def.map(k => TL.lines.findIndex(l => l.key === k) + 1), 0, 0, 0, 0, 0, 0].slice(0, 6).join(',')}`];
+      }
+    } else if (no === 661) {
+      // 保存した曲: 목록·수·안내 줄을 비운 템플릿 + 글 조각 (제목은 카트가 ESP 파일에서 읽어 그림, song.s)
+      const T = { ...R0, L: R0.L.slice() };
+      const fill = (x0, y0, w, h) => { for (let y = y0 * 8; y < (y0 + h) * 8; y++) for (let x = x0 * 8; x < (x0 + w) * 8; x++) T.L[y * 256 + x] = R0.bg; };
+      fill(20, 4, 12, 2); fill(2, 6, 30, 16); fill(1, 22, 31, 2); fill(1, 24, 31, 2);
+      body = packPage(T, no, 0, [1 << 7, 1 << 5, 1 << 2, 1 << 4, 1 << 6]);   // W C R G Y
+      if (!body.errs.length) {
+        const SC = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
+        const TX = [...'0123456789', '/', 'けす？', 'Aできく　←→でけす', 'Aでけす　Bでやめる', 'いっぱいです。1曲以上けしてね', '保存した曲はありません', '♪'];
+        const lines = [];
+        for (let i = 0; i < TX.length; i++) lines.push(`ph661_${i}: .byte ${hex(await phraseBytes(TX[i]))}`);
+        lines.push(`ph661_lo: .byte ${TX.map((_, i) => `<ph661_${i}`).join(',')}`, `ph661_hi: .byte ${TX.map((_, i) => `>ph661_${i}`).join(',')}`);
+        extraAsm = lines;
+        sgAsm.push(`SL_RC_DEL = ${30 - await SC('けす？')}`);
       }
     } else if (no === 750 || no === 759 || no === 751 || no === 758 || no === 757) {
       // 750 アラーム설정 / 759 알람 화면: 시각·문구 자리를 비운 템플릿 + 문구 조각
@@ -341,7 +364,7 @@ async function main() {
   { const B = await pg.evaluate(() => FC_EXPORT.board());
     const texts = [...B.presets]; for (const m of B.def) if (!texts.includes(m.text)) texts.push(m.text);
     asm.push('.segment "MODX"');
-    asm.push('.segment "MODN"');   // 伝言板 코드(board.s)가 MODN 에
+    asm.push('.segment "MODY"');   // 伝言板 화면(board.s)이 MODY 에
     asm.push(`bd_new: .byte ${hex(await phraseBytes('＋ 新しく書く'))}`, `bd_env: .byte ${hex([..."WWWWWWWW|WW....WW|W.W..W.W|W..WW..W|W......W|WWWWWWWW|........|........".split('|').map(r => [...r].reduce((v, c, i) => v | (c === 'W' ? 0x80 >> i : 0), 0)), 0, 0, 0, 0, 0, 0, 0, 0])}`);
     asm.push('.segment "MODX"');
     // 테레코(스프라이트): 전신(750·알람) + 얼굴 3가지(680 이스터에그, 위 40줄). 같은 타일은 한 번만
@@ -403,7 +426,7 @@ async function main() {
     asm.push(`kn_tab: .byte ${K.tab.flatMap(t => t.flatMap(row => [...row].map(code))).join(',')}`);
     for (const [k, nm] of [['゛', 'd'], ['゜', 'h'], ['小', 's']]) { const [f, t] = K.marks[k]; asm.push(`km_${nm}f: .byte ${[...f].map(code).join(',')}`, `km_${nm}t: .byte ${[...t].map(code).join(',')}`, `KM_${nm.toUpperCase()}N = ${[...f].length}`); }
     asm.push(`kn_pre: .byte ${K.presets.flatMap(t => { const a = [...t].map(code).slice(0, 10); while (a.length < 10) a.push(0); return a; }).join(',')}`, `KN_NPRE = ${K.presets.length}`);
-    asm.push('.segment "MODN"');   // 기능 키 이름은 board.s(MODN)가 그림
+    asm.push('.segment "MODY"');   // 기능 키 이름은 board.s(MODY)가 그림
     for (let i = 0; i < K.fkeys.length; i++) { const t = K.fkeys[i]; asm.push(`kn_fk${i}: .byte 5,${hex(await cellBytes(t, 5, 4))}`); }
     asm.push(`kn_fk_lo: .byte ${K.fkeys.map((_, i) => `<kn_fk${i}`).join(',')}`, `kn_fk_hi: .byte ${K.fkeys.map((_, i) => `>kn_fk${i}`).join(',')}`);
     asm.push(`K_DAK = ${code('゛')}`, `K_HAN = ${code('゜')}`, `K_SMALL = ${code('小')}`, `K_US = ${code('_')}`, `KN_MAXCOL = ${K.max}`, `KN_NCH = ${CH.length}`);
@@ -411,7 +434,7 @@ async function main() {
   }
   asm.push('.segment "MODX"'); T('t_prev', prevOf); T('t_next', nextOf);   // ←→ 주제 이동은 MODX 에서만(12/26 코어 정리)
   asm.push('.segment "MODN"', `gb_def: .byte ${GB.def.flat().join(',')}`, `GB_NT = ${GB.long.length}`);
-  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, `TRAFFIC = ${TRAFFIC ? 1 : 0}`, ...(TRAFFIC ? [`TR_IDX = ${idx(300)}`, `TO_IDX = ${idx(310)}`, `TL_IDX = ${idx(311)}`, '.segment "MODZ"', ...trAsm] : []), '.segment "ASSETS"');   // 300 交通(TRAFFIC=0 이면 빠짐)
+  asm.push(`MUS_IDX = ${idx(660)}`, `BC_IDX = ${idx(680)}`, `WN_IDX = ${idx(810)}`, `KB_IDX = ${idx(811)}`, `BD_IDX = ${idx(700)}`, `BW_IDX = ${idx(701)}`, `BA_IDX = ${idx(702)}`, `KN_IDX = ${idx(703)}`, `KN2_IDX = ${idx(704)}`, `GB_IDX = ${idx(500)}`, `GE_IDX = ${idx(510)}`, `ALM_IDX = ${idx(750)}`, `RING_IDX = ${idx(759)}`, `OYE_IDX = ${idx(751)}`, `OYA_IDX = ${idx(758)}`, `JH_IDX = ${idx(757)}`, `ST_IDX = ${idx(850)}`, `FM_IDX = ${idx(650)}`, `FT_IDX = ${idx(651)}`, `SET_IDX = ${idx(800)}`, `BM_IDX = ${idx(840)}`, `RL_IDX = ${idx(821)}`, `AL_IDX = ${idx(823)}`, `QL_IDX = ${idx(401)}`, `QK_IDX = ${idx(400)}`, `QK_BASE = ${qkBase}`, `SL_IDX = ${idx(661)}`, ...sgAsm, `TRAFFIC = ${TRAFFIC ? 1 : 0}`, ...(TRAFFIC ? [`TR_IDX = ${idx(300)}`, `TO_IDX = ${idx(310)}`, `TL_IDX = ${idx(311)}`, '.segment "MODZ"', ...trAsm] : []), '.segment "ASSETS"');   // 300 交通(TRAFFIC=0 이면 빠짐)
   // 카트 글꼴(지진 화면 등): 목업 글꼴에서 한 글자씩. 글자마다 [열 수] + 열마다 16바이트(위 8 + 아래 8, 1비트)
   const FONT = '0123456789月日時分ごろM.深さkm弱強-（）火水木金土℃%/降晴れ曇り雨雪いまきょうあす▲▼●第位★☆OFN:中P';
   asm.push(`G_P = ${[...FONT].indexOf('P')}`);

@@ -261,7 +261,7 @@ al_fire:
   beq @snd                 ; 이미 울리는 중
 :
   sta al_prev
-  lda mus_on               ; 울리기 전에 곡이 나오고 있었으면 끈 뒤 다시 틀기
+  jsr mus_code             ; 울리기 전에 곡이 나오고 있었으면 끈 뒤 다시 틀기(받은 곡 포함, song.s)
   sta al_pmus
   lda sel
   sta al_psel
@@ -301,10 +301,11 @@ ring_input:
   jsr mus_stop
   lda al_pmus              ; 울리기 전에 듣던 곡 다시
   beq :+
+  pha
   lda #0
   sta al_pmus
-  lda mus_song
-  jsr mus_play
+  pla
+  jsr mus_resume
 : lda al_was900
   beq :+
   jmp enter_900

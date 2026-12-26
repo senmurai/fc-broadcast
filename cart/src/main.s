@@ -182,6 +182,7 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .include "oyasumi.s"
 .segment "CODE"
 .include "vc.s"
+.include "song.s"          ; 받은 곡 저장·듣기(660·661)
 .segment "CODE"
 .if TRAFFIC
 .include "traffic.s"       ; 300 交通(떼어낼 수 있게 따로)
@@ -586,6 +587,10 @@ load_page:
   cmp #MUS_IDX
   bne :+
   FAR mus_overlay
+: lda pidx                 ; 661 保存した曲
+  cmp #SL_IDX
+  bne :+
+  FAR sl_overlay
 : FAR ch_overlay            ; 테레코(750·759·680)
   lda pidx
   cmp #WN_IDX
@@ -1123,6 +1128,12 @@ handle_input:
 : FAR dl_input
   rts
 :
+  lda pidx                 ; 661 保存した曲은 따로
+  cmp #SL_IDX
+  bne :+
+  FAR sl_input
+  rts
+:
 .if TRAFFIC
   FAR tr_input             ; 311 은 여기서 끝(C = 1), 310 의 A 는 회사만 기억하고 보통 링크로
   bcc :+
@@ -1306,10 +1317,11 @@ handle_input:
   lda sel
   cmp #5
   jeq @idle_step
-: lda pidx                 ; 660 音楽室: 재생 / 정지
+: lda pidx                 ; 660 音楽室: 내장곡·오늘 곡 재생 / 정지, 「保存した曲」 은 보통 링크
   cmp #MUS_IDX
   bne :+
-  FAR mus_toggle
+  FAR sg_660a
+  bcc :+
   rts
 : lda sel
   asl
@@ -2166,6 +2178,7 @@ reset2:
   sta sig
 
   FAR mus_init              ; 소리 엔진 (APU·Rainbow 확장음 초기화)
+  FAR sg_init               ; 받은 곡 목록(다음 받기에서 읽음)
 .ifdef MUS_TEST
   lda #0
   jsr mus_play

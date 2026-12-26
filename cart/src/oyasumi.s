@@ -20,7 +20,7 @@ oy_fire:
   beq @snd
 :
   sta oy_prev
-  lda mus_on               ; 듣던 곡은 닫을 때 다시
+  jsr mus_code             ; 듣던 곡은 닫을 때 다시
   sta oy_pmus
   lda sel
   sta oy_psel
@@ -62,10 +62,11 @@ oy_input:
   sta idle_s+1
   lda oy_pmus
   beq :+
+  pha
   lda #0
   sta oy_pmus
-  lda mus_song
-  jsr mus_play
+  pla
+  jsr mus_resume
 : lda oy_was900
   beq :+
   jmp enter_900

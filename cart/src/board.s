@@ -85,6 +85,7 @@ bd_save:
   jsr tx_send
   jmp file_close
 
+.segment "MODY"              ; 전언판 화면·입력(ESP 를 쓰는 bd_load·bd_save 만 MODN)
 ; X = 글 번호 → kstr 에 문구, Y = 이름 위치
 bd_kstr_txt:
   txa
@@ -327,7 +328,7 @@ bd_input:
   inx
   bne :-
 : dec bd_n
-  jsr bd_save
+  FAR bd_save
   jmp @back
 @ab:
   lda padnew
@@ -658,7 +659,7 @@ kn_done:
   inx
   cpx #10
   bne :--
-  jsr bd_save
+  FAR bd_save
   lda #BW_IDX
   sta pidx
   lda #1
@@ -707,7 +708,7 @@ kn_done:
   cpx #8
   bcs :+
   inc bd_n
-: jsr bd_save
+: FAR bd_save
   lda #0
   sta rs_n                 ; 700 으로 돌아갈 때 예전 커서를 되살리지 않게
   lda #BD_IDX
