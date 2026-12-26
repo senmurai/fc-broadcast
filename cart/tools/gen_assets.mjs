@@ -1,6 +1,6 @@
 // 카트 자원 만들기 → cart/build/
 //  ROM에 넣는 페이지(시험용. 실기에서 680~683·실시간 페이지는 받아 온 파일로 바뀜):
-//   100 메뉴, 주제 페이지(200~800), 681~683
+//   100 메뉴, 주제 페이지(200~800), 681~683(680~683 은 「받기 전」 안내 판)
 //  페이지마다: 본문 .pg(4~25행) + 머리줄·바닥줄 타일(커서 위치마다 바닥줄 A:번호가 다름)
 //  UI: 날짜·시각 숫자, 전파 아이콘, 머리줄 알림 글
 //  16KB 데이터 뱅크에 페이지를 차례로 채운다(뱅크 1은 코드 고정)
@@ -70,6 +70,7 @@ async function main() {
   const LIBN = n => pg.evaluate(k => FC_EXPORT.setLib(k, true), n);   // 311 템플릿에 목록 줄(커서 자리)이 생기게
   for (const no of list) {
     await LIBN(no === 661 ? 9 : 1);
+    await pg.evaluate(v => FC_EXPORT.bcNone(v), no >= 680 && no <= 683);   // 680~683 은 「받기 전」 판만 롬에(12/26 Da.D, 받으면 받은 판이 보임)
     const R0 = no === 759 ? await pg.evaluate(() => FC_EXPORT.rasterAlarm('ja')) : no === 758 ? await pg.evaluate(() => FC_EXPORT.rasterOya('ja')) : no === 757 ? await pg.evaluate(() => FC_EXPORT.rasterJiho('ja')) : await pg.evaluate(([n]) => FC_EXPORT.raster(n, 'ja', 0), [no]);
     let body, dyn = null;
     if (no === 200) {
@@ -311,7 +312,7 @@ async function main() {
     const extra = extraAsm; extraAsm = null;
     if (extra) size += extra.join('').length / 3;
     if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }
-    pages.push({ no, head, foots, ntiles: pool.t.length, size, links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
+    pages.push({ no, head, foots, ntiles: pool.t.length, size, pgKey: (k => { k[5] = k[6] = k[14] = 0; return k.toString("base64"); })(Buffer.from(body.buf)) /* 페이지 번호·OVERLAY 칸은 카트가 롬 판에서 안 읽음 */, fcKey: chr.toString('base64'), links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
     console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
   // 뱅크 채우기(뱅크 1 = 코드)
@@ -332,7 +333,9 @@ async function main() {
   for (const p of pages) {
     const s = (segs[p.bank] ||= []);
     const B = (name, body) => s.push(blob(p.bank, name, body));
-    s.push(`pg${p.no}: .incbin "p${p.no}.pg"`, `fc${p.no}: .incbin "f${p.no}.chr"`);
+    const F = (name, file, key) => { const m = (shared[p.bank] ||= new Map()), k = 'F' + key;
+      if (m.has(k)) s.push(`${name} = ${m.get(k)}`); else { m.set(k, name); s.push(`${name}: .incbin "${file}"`); } };
+    F(`pg${p.no}`, `p${p.no}.pg`, p.pgKey); F(`fc${p.no}`, `f${p.no}.chr`, p.fcKey);   // 본문·타일이 같은 페이지(681~683 받기 전 판 등)도 한 벌
     B(`fh${p.no}`, hex(p.head.map)); B(`fhp${p.no}`, p.head.pal.join(','));
     if (p.alt) for (const k of ['on', 'off']) { B(`fa${k}${p.no}`, hex(p.alt[k].map)); B(`fap${k}${p.no}`, p.alt[k].pal.join(',')); }
     if (p.dyn) s.push(`dyn${p.no}: .incbin "d${p.no}.chr"`, ...p.dyn.asm);

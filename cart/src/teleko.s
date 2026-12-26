@@ -218,6 +218,8 @@ ch_ov:
   jmp ch_show
 : cmp #BC_IDX
   bne @no
+  lda idx+I_VALID          ; 680 을 아직 안 받았으면(롬의 「받기 전」 판) 미리보기 칸이 없음 → 안 나옴(12/26)
+  beq @no
   ; 680: 가끔(1/6) — 들어간 순간의 프레임·초로
   lda frames
   clc
