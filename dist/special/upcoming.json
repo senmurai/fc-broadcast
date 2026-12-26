@@ -2,11 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2026-12-26",
-   "ja": null,
-   "ko": null
-  },
-  {
    "date": "2026-12-27",
    "ja": null,
    "ko": null
@@ -48,6 +43,11 @@
     "title": "初日の出",
     "say": "あけましておめでとうございます"
    },
+   "ko": null
+  },
+  {
+   "date": "2027-01-02",
+   "ja": null,
    "ko": null
   }
  ]
