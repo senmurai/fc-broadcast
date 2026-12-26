@@ -46,6 +46,7 @@ oy_pmus:  .res 1
 al_hit:   .res 1           ; 이번 분에 알람·おやすみ 가 울림 → 時報 건너뜀
 jh_req:   .res 1           ; 時報 화면 띄우기
 jh_t:     .res 1           ; 時報 화면 남은 프레임
+jh_pmus:  .res 1           ; 時報 전에 나오던 곡(mus_code), 닫을 때 다시
 alm_bb:   .res 2           ; 750 큰 시각 첫 타일(꺼짐 파랑)
 alm_bc:   .res 2           ; (켜짐 하늘)
 snd_t:    .res 1

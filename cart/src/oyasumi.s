@@ -309,6 +309,8 @@ oya_overlay:
 ; ---------------------------------------------------------------------
 ; 時報 화면(757): 900 에서 정각에 6초. 버튼이나 6초 뒤 900 으로 (목업 fireAlarm('jiho'))
 jh_fire:
+  jsr mus_code             ; 듣던 곡(받은 곡 포함)은 닫을 때 다시 (12/26 Da.D)
+  sta jh_pmus
   jsr idle_leave
   lda #JH_IDX
   sta pidx
@@ -327,7 +329,14 @@ jh_input:
   rts
 jh_close:
   jsr snd_stop
-  jmp enter_900
+  lda jh_pmus              ; 時報 전에 듣던 곡 다시
+  beq :+
+  pha
+  lda #0
+  sta jh_pmus
+  pla
+  jsr mus_resume
+: jmp enter_900
 
 ; 757 그리기: 「7時をお知らせします」(노랑), 날씨 줄, 화면 조정 그림 속 「07:00」(흰)
 jh_overlay:
