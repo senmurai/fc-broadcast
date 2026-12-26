@@ -31,6 +31,15 @@ function packBand(L, y0, pals, bg, pool) {
   return { map, pal };
 }
 const hex = a => a.map(v => `$${v.toString(16).padStart(2, '0')}`).join(',');
+/* 롬 판 .pg(판 2): 네임테이블 704B·확장 속성 704B 를 따로 RLE(12/27). 카트 src/rle.s 가 풂. 받는 판(broadcast.mjs)은 판 1 그대로 */
+function rle(buf) { const o = []; let i = 0, lit = [];
+  const flush = () => { while (lit.length) { const n = Math.min(128, lit.length); o.push(n - 1, ...lit.splice(0, n)); } };
+  while (i < buf.length) { let j = i; while (j < buf.length && buf[j] === buf[i] && j - i < 128) j++;
+    if (j - i >= 3) { flush(); o.push(0x80 | (j - i - 1), buf[i]); i = j; } else lit.push(buf[i++]); }
+  flush(); return Buffer.from(o); }
+function packRom(pg) { const h = Buffer.from(pg.subarray(0, 28)); h[4] = 2;
+  return Buffer.concat([h, rle(pg.subarray(28, 28 + 704)), rle(pg.subarray(28 + 704, 28 + 1408)), pg.subarray(28 + 1408)]); }
+function unrle(b, at, n) { const o = []; while (o.length < n) { const c = b[at++]; if (c & 0x80) { const v = b[at++]; for (let k = 0; k <= (c & 0x7F); k++) o.push(v); } else for (let k = 0; k <= c; k++) o.push(b[at++]); } if (o.length !== n) throw new Error('rle 길이'); return [Buffer.from(o), at]; }
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -307,8 +316,11 @@ async function main() {
     } catch (e) { console.log(`p${no}: 건너뜀 (${e.message})`); continue; }
     if (pool.t.length > 255) { console.log(`p${no}: 건너뜀 (머리·바닥 타일 ${pool.t.length})`); continue; }
     const chr = Buffer.concat(pool.t);
-    await writeFile(`${OUT}/p${no}.pg`, body.buf); await writeFile(`${OUT}/f${no}.chr`, chr);
-    let size = body.buf.length + chr.length + 128 + foots.length * 128;
+    const rom = packRom(body.buf);
+    { const [nt, a1] = unrle(rom, 28, 704), [ex, a2] = unrle(rom, a1, 704);   // 되풀어 확인
+      if (!nt.equals(body.buf.subarray(28, 732)) || !ex.equals(body.buf.subarray(732, 1436)) || !rom.subarray(a2).equals(body.buf.subarray(1436))) throw new Error(`p${no} rle 확인 실패`); }
+    await writeFile(`${OUT}/p${no}.pg`, rom); await writeFile(`${OUT}/f${no}.chr`, chr);
+    let size = rom.length + chr.length + 128 + foots.length * 128;
     const extra = extraAsm; extraAsm = null;
     if (extra) size += extra.join('').length / 3;
     if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }

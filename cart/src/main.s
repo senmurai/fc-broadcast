@@ -155,6 +155,8 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .segment "CODE"
 .include "idle.s"
 .segment "CODE"
+.include "rle.s"
+.segment "CODE"
 .include "region.s"
 .segment "CODE"
 .include "fortune.s"
@@ -364,19 +366,7 @@ load_page:
   lda ptr+1
   adc #0
   sta src+1
-  lda #<704
-  sta cnt
-  lda #>704
-  sta cnt+1
-  jsr copy_to_ppu
-  ; 확장 속성 704바이트 → $5080
-  lda #<(EXT+128)
-  sta tmp
-  lda #>(EXT+128)
-  sta tmp+1
-  ldx #<704
-  ldy #>704
-  jsr copy_src_to_tmp
+  FAR load_body            ; 본문 네임테이블·속성(롬 판 2 는 압축, src/rle.s)
   ; 링크 표
   ldy #12
   lda (ptr),y
