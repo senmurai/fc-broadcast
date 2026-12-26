@@ -75,6 +75,15 @@ function build(r, fc, am) {
   const today = dayKey(short.reportDatetime);
   if (temps[today] && temps[today].lo != null && temps[today].lo === temps[today].hi) temps[today].lo = null;
   if (temps[today] && temps[today].lo == null && s?.minTemp && s.minTemp[1] === 0) temps[today].lo = Math.round(num(s.minTemp[0]));
+  // 7) 오늘 최고·최저가 예보에서 빠졌으면(17시 발표부터는 오늘 최고도 빠짐) 아메다스의 오늘 관측값으로 채움 (12/26 Da.D)
+  const day0 = jst(new Date().toISOString());
+  const todayNow = `${day0.y}-${String(day0.mo).padStart(2, '0')}-${String(day0.d).padStart(2, '0')}`;
+  if (am && dayKey(am.time) === todayNow) {
+    temps[todayNow] ??= {};
+    const T = temps[todayNow];
+    if (T.hi == null && s?.maxTemp && s.maxTemp[1] === 0) T.hi = Math.round(num(s.maxTemp[0]));
+    if (T.lo == null && s?.minTemp && s.minTemp[1] === 0) T.lo = Math.round(num(s.minTemp[0]));
+  }
   for (const d of weekDays) if (d.date === today && temps[today]) d.lo = temps[today].lo;
   return {
     format: 1,

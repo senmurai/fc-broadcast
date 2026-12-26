@@ -1,15 +1,19 @@
-# 創刊号 683 그림 「計器盤」 208×144 — 레트로 잡지 표지 + 방송국 계기판
+# 創刊号 683 그림 「計器盤」 212×148 (12/26: 테두리 없앤 자리까지, 제호를 크게) — 레트로 잡지 표지 + 방송국 계기판
+# 화면 위치 (22,38): 8×8칸 경계는 그림 안에서 x·y ≡ 2 (mod 8)
 # 문자방송 8색, 8×8칸마다 검정 + 3색, 조합은 {파랑·흰·노랑} {파랑·흰·시안} {파랑·흰·빨강} {파랑·흰·초록} 4개만
 import math, sys
 from PIL import Image
 
-W, H = 208, 144
+W, H = 212, 148
+OX, OY = 2, 2            # 화면 8×8칸 경계까지의 어긋남
+DX, DY = 0, 0            # 지금 그리는 부분의 옮김
 C = {'K': (0, 0, 0), 'B': (0, 88, 248), 'R': (248, 56, 0), 'M': (216, 0, 204), 'G': (0, 184, 0),
      'C': (0, 232, 216), 'Y': (248, 216, 0), 'W': (252, 252, 252)}
 COMBOS = [set('BWY'), set('BWC'), set('BWR'), set('BWG')]
 im = [['K'] * W for _ in range(H)]
 
 def px(x, y, c):
+    x += DX; y += DY
     if 0 <= x < W and 0 <= y < H: im[y][x] = c
 def rect(x0, y0, x1, y1, c):          # 끝점 포함
     for y in range(y0, y1 + 1):
@@ -81,21 +85,23 @@ def _put(g, x0, y0, col, thr):
         for x in range(g.size[0]):
             if g.getpixel((x, y)) > thr: px(x0 + x, y0 + y, col)
 rect(0, 0, W - 1, 1, 'W')
-g = _render('mm', 'dela-gothic-one_latin.ttf', 40, -0.5)                # Dela Gothic One (SIL OFL)
-mm = g.resize((round(g.size[0] * 21 / g.size[1] * 0.62), 21), Image.LANCZOS)
-g = _render('でんぱ帳', 'yusei-magic_subset.ttf', 30, -0.12)              # Yusei Magic (SIL OFL)
-den = g.resize((round(g.size[0] * 16 / g.size[1]), 16), Image.LANCZOS)
-_put(mm.filter(ImageFilter.MaxFilter(3)), 4, 2, 'W', 60)                # 흰 테두리
-_put(mm, 5, 3, 'R', 110)
-dx = 5 + mm.size[0] - 4
-_put(den, dx + 1, 9, 'K', 120)                                          # 검은 그림자
-_put(den, dx, 8, 'Y', 120)
-text(dx + den.size[0] + 6, 9, 'FC', 'W'); text(dx + den.size[0] + 6, 16, '2027.01', 'W')
+g = _render('mm', 'dela-gothic-one_latin.ttf', 48, -0.5)                # Dela Gothic One (SIL OFL)
+mm = g.resize((round(g.size[0] * 27 / g.size[1] * 0.62), 27), Image.LANCZOS)
+g = _render('でんぱ帳', 'yusei-magic_subset.ttf', 40, -0.10)              # Yusei Magic (SIL OFL)
+den = g.resize((round(g.size[0] * 23 / g.size[1]), 23), Image.LANCZOS)
+den_b = den.filter(ImageFilter.MaxFilter(3))                             # 굵게(작은 화면에서 「帳」 획이 뭉개지지 않게)
+_put(mm.filter(ImageFilter.MaxFilter(3)), 3, 2, 'W', 60)                # 흰 테두리
+_put(mm, 4, 3, 'R', 110)
+dx = 4 + mm.size[0] - 3
+_put(den_b, dx + 1, 7, 'K', 140)                                        # 검은 그림자
+_put(den, dx, 6, 'Y', 90)
 # 오른쪽: 호수 7세그 (검은 창, 노랑)
-rect(152, 2, 205, 22, 'K'); frame(151, 1, 206, 23, 'W')
-text(155, 4, 'NO', 'Y')
-seg7(170, 4, '0', 'Y', 12, 17); seg7(186, 4, '1', 'Y', 12, 17)
-rect(0, 24, W - 1, 25, 'Y')                   # 노란 띠
+rect(159, 3, 208, 26, 'K'); frame(158, 2, 209, 27, 'W')
+text(162, 5, 'NO', 'Y'); text(162, 20, '2027', 'W')
+seg7(180, 6, '0', 'Y', 12, 18); seg7(195, 6, '1', 'Y', 12, 18)
+rect(0, 30, W - 1, 31, 'Y')                   # 노란 띠
+DX, DY = 2, 6                                  # 아래 판들: 가운데로·띠 아래로
+
 
 # ---------------------------------------------------------------- 왼쪽: 바늘 계기 2개 (빨강) x 0-79
 def meter(cx, cy, val, label):
@@ -145,7 +151,9 @@ for i, n in enumerate(names):
     text(cx - len(n) * 2 + 1, cy + 9, n, 'W')
 
 # ---------------------------------------------------------------- 아래: 페이더 + VU (노랑) y 112-143
-rect(0, 108, W - 1, 108, 'W')
+DX, DY = 0, 0
+rect(0, 110, W - 1, 110, 'W')
+DX, DY = 2, 4
 caps = [6, 14, 10, 4, 16, 12]
 for i, h in enumerate(caps):
     x = 43 + i * 11
@@ -166,8 +174,9 @@ for row, n in ((114, 15), (130, 11)):
 from PIL import ImageFont, ImageDraw
 import os
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'yuji-boku_subset.ttf')   # Yuji Boku (SIL OFL)
-rect(3, 28, 29, 141, 'W')
-rect(30, 29, 30, 142, 'K'); rect(4, 142, 30, 142, 'K')        # 그림자
+DX, DY = 2, 0
+rect(3, 35, 29, 144, 'W')
+rect(30, 36, 30, 145, 'K'); rect(4, 145, 30, 145, 'K')        # 그림자
 def brush(ch, cx, y0, size):
     S = 8; big = Image.new('L', (size * S + 40, size * S + 40), 255)
     ImageDraw.Draw(big).text((20, 20), ch, font=ImageFont.truetype(FONT, size * S), fill=0, stroke_width=S // 4, stroke_fill=0)
@@ -178,25 +187,25 @@ def brush(ch, cx, y0, size):
         for x in range(g.size[0]):
             if g.getpixel((x, y)) < 110: px(cx - g.size[0] // 2 + x, y0 + y, 'K')
 for i, ch in enumerate('祝創刊'):
-    brush(ch, 16, 33 + i * 31, 25)
+    brush(ch, 16, 39 + i * 31, 25)
 # 낙관(붉은 도장)
-rect(11, 127, 21, 137, 'R'); frame(12, 128, 20, 136, 'W'); rect(14, 130, 18, 130, 'W'); rect(16, 130, 16, 134, 'W'); rect(14, 134, 18, 134, 'W')
+rect(11, 132, 21, 142, 'R'); frame(12, 133, 20, 141, 'W'); rect(14, 135, 18, 135, 'W'); rect(16, 135, 16, 139, 'W'); rect(14, 139, 18, 139, 'W')
+DX, DY = 0, 0
 
 # ---------------------------------------------------------------- 8×8칸 색 맞추기
 def nearest_in(c, allow):
     if c in allow or c == 'K': return c
     return 'W' if 'W' in allow else sorted(allow)[0]
 bad = 0
-for ty in range(0, H, 8):
-    for tx in range(0, W, 8):
+for ty in range(OY - 8, H, 8):
+    for tx in range(OX - 8, W, 8):
         cnt = {}
-        for y in range(ty, ty + 8):
-            for x in range(tx, tx + 8):
+        cells = [(x, y) for y in range(max(0, ty), min(H, ty + 8)) for x in range(max(0, tx), min(W, tx + 8))]
+        for x, y in cells:
                 c = im[y][x]
                 if c != 'K': cnt[c] = cnt.get(c, 0) + 1
         best = max(COMBOS, key=lambda s: sum(v for k, v in cnt.items() if k in s))
-        for y in range(ty, ty + 8):
-            for x in range(tx, tx + 8):
+        for x, y in cells:
                 n = nearest_in(im[y][x], best)
                 if n != im[y][x]: bad += 1; im[y][x] = n
 print('바꾼 점', bad, file=sys.stderr)

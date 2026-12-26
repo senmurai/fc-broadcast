@@ -511,8 +511,7 @@ mb_read:
   bcs @fc
   cmp #4
   bne @ack
-  lda RXBUF+3+3
-  and #(1<<MUS_NSONG)-1
+  lda #0                   ; 내장곡은 늘 있음(숨김 없앰, 12/26 Da.D) — 예전 판이 저장한 숨김 비트는 무시
   sta mb_hide
   lda RXBUF+3
   cmp #1
@@ -1837,10 +1836,10 @@ sl_input:
   lda padnew
   and #(BTN_LEFT|BTN_RIGHT)
   beq @a
-  lda sg_idx               ; 새 곡(아직 안 받음)은 못 지움
+  lda sg_idx               ; 지울 수 있는 것은 저장한 곡만(내장곡·아직 안 받은 새 곡은 못 지움, 12/26 Da.D)
   jsr sl_row
-  cpx #1
-  beq @x
+  cpx #2
+  bne @x
   lda sg_idx
   sta sg_del
   jmp load_page

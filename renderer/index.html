@@ -535,7 +535,7 @@ function renderSong(s){if(MUS.cache[s.id])return MUS.cache[s.id];const{ev,rows}=
 const LIB_MAX=30,LIB=[];let TODAY={id:'the_flowerpot',title:'ザ・フラワーポット',sec:53};   /* LIB 항목 {id,title,sec} */   /* TODAY = 서버의 새 곡(today.bin). LIB 에 없으면 660 에 작은 new, 고르면 받아서 LIB 에 넣고 틂 */
 function playLib(i){stopSong();if(LIB[i])MUS.now={lib:i,t0:performance.now()/1000,fake:true}}
 /* 뮤직박스(660): 장착한 곡 MLOAD = {b:내장곡 번호} 또는 {lib:곡 id}, null = 비어 있음(「曲をえらんでね」, A → 661).
-   661 목록의 곡은 새 곡(아직 안 받음) 말고 모두 지울 수 있음(내장곡은 숨김 BHIDE, 끄고 켜면 다시 나옴). 장착한 곡을 지우면 비어 있음.
+   661 에서 지울 수 있는 것은 저장한 곡만(내장곡은 롬이라 지워도 자리가 안 생김 → 늘 있음, 12/26 Da.D). 장착한 곡을 지우면 비어 있음.
    목록이 비면 「曲がありません」 */
 let MLOAD=null;const BHIDE=new Set();   /* 처음은 비어 있음: 661 에서 골라 장착하는 것부터 (12/26 Da.D) */
 function mLoaded(){if(MLOAD&&MLOAD.lib!=null){const i=LIB.findIndex(x=>x.id===MLOAD.lib);if(i>=0)return{lib:i,title:LIB[i].title}}
@@ -638,17 +638,19 @@ function bcElements(p){const e=[],P=BC.pic.rows;
     D.body.forEach((t,i)=>e.push(T(14,9+i*2,L(t),'W')));
     e.push(T(1,24,L(J('文 Da.D  ','글 Da.D  '))+D.date,'C'))}
   else if(p.bc==='pic'&&special()){const sp=special(),d=new Date();
-    /* 기념일 그림은 208×144로 크게(글은 아래 한 줄: 「한 줄　월/일」) */
-    e.push(...FRAME(22,38,212,148,'Y'),{type:'pixels',x:24,y:40,rows:sp.rows});
+    /* 기념일 그림 208×144(또는 212×148), 테두리 없음(12/26). 글은 아래 한 줄: 「한 줄　월/일」 */
+    e.push(picAt(sp.rows));
     e.push(T(1,24,L(sp.say)+'　'+(sp.md||((d.getMonth()+1)+'/'+d.getDate())),'W'))}
   else if(p.bc==='pic'){
-    /* 이달의 그림도 208×144. 아래 한 줄: 월(하늘) 제목(노랑) 작자(흰, 오른쪽 맞춤) */
-    e.push(...FRAME(22,38,212,148,'C'),{type:'pixels',x:24,y:40,rows:P});
+    /* 이달의 그림 212×148(예전 테두리 자리까지, 12/26 Da.D. 208×144 도 받아 가운데). 아래 한 줄: 월(하늘) 제목(노랑) 작자(흰, 오른쪽 맞춤) */
+    e.push(picAt(P));
     {const ar=BC.pic.artist||'Da.D',mo=L(J(BC.month+'月',BC.month+'월'));e.push(T(1,24,mo,'C'),T(2+colsOf(mo),24,L(BC.pic.title),'Y'),T(32-colsOf(ar)-1,24,ar,'W'))}}
   return e}
 
 /* ===== 6. 화면 부품 (헤더·메뉴·리스트·서브페이지·키보드·시계·부팅·푸터) ===== */
 const two=n=>String(n).padStart(2,'0');
+/* 683 그림 자리: 212×148 이면 (22,38), 208×144 이면 가운데 (24,40) */
+const picAt=rows=>{const w=rows[0]?rows[0].length:0,h=rows.length;return{type:'pixels',x:22+((212-w)>>1),y:38+((148-h)>>1),rows}};
 const BOX=['R','B'];
 /* 2열 메뉴: 오른쪽 열은 왼쪽 열의 가장 긴 이름이 끝난 뒤 1칸 띄워 시작 (최소 15칸, 오른쪽 이름이 화면 안에 들어가는 한도까지) */
 function menuRightX(p){const w=f=>Math.max(0,...(p.menu||[]).filter((m,i)=>f(i)).map(m=>strCols(L(m.label))));return Math.max(15,Math.min(5+w(i=>!(i&1)),27-w(i=>i&1)))}
@@ -1276,7 +1278,7 @@ function press(k){
         if(x&&x.lib!=null){const i=x.lib;if(MUS.now&&MUS.now.lib!=null){if(MUS.now.lib===i)stopSong();else if(MUS.now.lib>i)MUS.now.lib--}LIB.splice(i,1)}
         else if(x&&x.b!=null){if(rowPlaying(x))stopSong();BHIDE.add(x.b)}st.libDel=null;const m=libRows().length;st.sel[661]=Math.min(s,Math.max(0,m-1));st.top[661]=Math.floor((st.sel[661]|0)/8)*8;return rebuild()}
       st.libDel=null;if(k==='b')return rebuild()}
-    if(lr){if(rows[s]&&!rows[s].nw)st.libDel=s;return rebuild()}   /* 새 곡(아직 안 받음)만 못 지움 */
+    if(lr){if(rows[s]&&rows[s].lib!=null)st.libDel=s;return rebuild()}   /* 지울 수 있는 것은 저장한 곡만(내장곡은 늘 있음, 12/26 Da.D) */
     if(ud){s=(s+(k==='up'?n-1:1))%n;st.sel[661]=s;st.top[661]=Math.floor(s/8)*8;st.blink=true;return rebuild()}
     if(k==='a')return openItem(p,{action:'pick:'+s});
     if(k==='b')return back();return}
