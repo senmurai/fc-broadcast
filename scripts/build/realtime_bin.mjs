@@ -141,7 +141,13 @@ async function one(pg, LANG) {
     const xy = e.lat == null ? { x: 255, y: 255 } : await pg.evaluate(([a, o]) => FC_EXPORT.qproj(a, o), [e.lat, e.lon]);
     b[8] = xy.x; b[9] = xy.y;                       // 화면 좌표(px). 255 = 없음
     b[10] = e.tsunamiSafe ? 1 : 0;
-    const lines = (await pg.evaluate(([t, l]) => FC_EXPORT.wrap(t, 15, l), [KO ? quakeAreaKo(e.show.area) : e.show.area, LANG])).slice(0, 2);   // 400 화면과 같은 줄바꿈(15열)
+    let an = KO ? quakeAreaKo(e.show.area) : e.show.area;
+    if (KO) {   // 401 목록은 한 줄 20열: 넘치면 띄어쓰기를 빼고, 그래도 넘치면 끝의 「지방」을 뺌(12/27 Da.D)
+      const cols = t => pg.evaluate(x => FC_EXPORT.strCols(x), t);
+      if (await cols(an) > 20) an = an.replace(/ /g, '');
+      if (await cols(an) > 20) an = an.replace(/지방$/, '');
+    }
+    const lines = (await pg.evaluate(([t, l]) => FC_EXPORT.wrap(t, 15, l), [an, LANG])).slice(0, 2);   // 400 화면과 같은 줄바꿈(15열)
     b.writeUInt16LE(QS.addLines(await Promise.all(lines.map(strip)), 15), 11);
     // 400 화면은 15열 한 줄: 기상청 문구를 짧게
     const ts = !e.show.tsunami ? null : e.tsunamiSafe ? (KO ? '쓰나미 안정적' : '津波の心配なし') : /海面変動/.test(e.show.tsunami) ? (KO ? '해면 변동 있음' : '海面変動あり') : (KO ? '쓰나미 정보 주의' : '津波情報に注意');

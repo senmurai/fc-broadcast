@@ -98,7 +98,7 @@ async function main() {
     let body, dyn = null;
     if (no === 200) {
       // 天気予報: 값 자리를 비운 템플릿 + 카트가 얹을 조각
-      const pieces = await renderPieces(pg, R0.bg);
+      const pieces = await renderPieces(pg, R0.bg, LANG);
       const extra = new Set();
       for (const k of KINDS) for (const cells of pieces[k[0]]) if (cells) for (const px of cells) extra.add(maskOf(px, R0.bg));
       const T = { ...R0, L: R0.L.slice() };

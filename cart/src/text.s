@@ -192,11 +192,12 @@ put_glyph:
   ldy #0
   lda (gp),y
   beq @none                ; 0열(한국어판의 빈 칸)
-  sta ttmp2                ; 열 수
+  sta ttmp2                ; 열 수(1~4, 한국어판은 「월 」 처럼 3열도)
   inc gp
-  bne :+
+  bne @col
   inc gp+1
-: lda gp
+@col:
+  lda gp
   clc
   adc #8
   sta gq
@@ -204,25 +205,16 @@ put_glyph:
   adc #0
   sta gq+1
   jsr put_col
-  dec ttmp2
-  beq :+
   lda gp
   clc
   adc #16
   sta gp
-  bcc :++
+  bcc :+
   inc gp+1
-  bcs :++
+: dec ttmp2
+  bne @col
 @none:
-: rts
-: lda gp
-  clc
-  adc #8
-  sta gq
-  lda gp+1
-  adc #0
-  sta gq+1
-  jmp put_col
+  rts
 
 ; tbuf 쓰기
 put_tbuf:

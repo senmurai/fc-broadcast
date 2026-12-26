@@ -648,7 +648,7 @@ ql_overlay:
   ; 진앙 (흰, 한 줄 18열)
   lda #8
   sta tcol
-  lda #18
+  lda #18+LANG_KO*2        ; 한국어판은 20열(진도는 30열 끝)
   sta qk_max
   lda #1
   sta qk_flat

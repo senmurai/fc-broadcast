@@ -28,10 +28,10 @@ export function eraseTemplate(L, bg) {
 }
 
 // 값을 넣어 그리기 → 조각마다 칸 픽셀(색 번호 배열)
-export async function renderPieces(pg, bgOf) {
+export async function renderPieces(pg, bgOf, lang = 'ja') {   // lang: 한국어판(12/27)
   const out = Object.fromEntries(KINDS.map(k => [k[0], []]));
   const cut = (R, x0, y0, w, h) => { const c = []; for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) { const px = []; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px.push(R.L[((y0 + cy) * 8 + y) * 256 + (x0 + cx) * 8 + x]); c.push(px); } return c; };
-  const draw = async (days, now) => { await pg.evaluate(([o]) => FC_EXPORT.wx(o), [{ days, now }]); return pg.evaluate(() => FC_EXPORT.raster(200, 'ja', 0)); };
+  const draw = async (days, now) => { await pg.evaluate(([o]) => FC_EXPORT.wx(o), [{ days, now }]); return pg.evaluate(l => FC_EXPORT.raster(200, l, 0), lang); };
   // 7칸씩 값을 바꿔 가며
   const N = Math.max(32, NT + 1);
   for (let base = 0; base < N; base += 7) {
