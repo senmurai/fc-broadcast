@@ -335,12 +335,16 @@ async function main() {
     const rom = packRom(body.buf);
     { const [nt, a1] = unrle(rom, 28, 704), [ex, a2] = unrle(rom, a1, 704);   // 되풀어 확인
       if (!nt.equals(body.buf.subarray(28, 732)) || !ex.equals(body.buf.subarray(732, 1436)) || !rom.subarray(a2).equals(body.buf.subarray(1436))) throw new Error(`p${no} rle 확인 실패`); }
-    await writeFile(`${OUT}/p${no}.pg`, rom); await writeFile(`${OUT}/f${no}.chr`, chr);
-    let size = rom.length + pool.t.length * 2 + 128 + foots.length * 128;   // 머리·바닥 타일은 공용 묶음(FC_BANK)에, 페이지는 번호 목록만
+    // 본문 타일(12/27): 롬 판은 타일 대신 공용 묶음 번호(2바이트) — 묶음·번호는 뱅크를 정한 뒤 씀
+    const nT = body.buf.readUInt16LE(8), tOff = rom.length - nT * 16, btiles = [];
+    for (let i = 0; i < nT; i++) btiles.push(rom.subarray(tOff + i * 16, tOff + i * 16 + 16).toString('hex'));
+    const romHead = rom.subarray(0, tOff);
+    await writeFile(`${OUT}/f${no}.chr`, chr);
+    let size = romHead.length + nT * 2 + pool.t.length * 2 + 128 + foots.length * 128;   // 머리·바닥 타일은 공용 묶음(FC_BANK)에, 페이지는 번호 목록만
     const extra = extraAsm; extraAsm = null;
     if (extra) size += extra.join('').length / 3;
     if (dyn) { await writeFile(`${OUT}/d${no}.chr`, dyn.chr); size += dyn.chr.length + dyn.asm.join('').length / 3; }
-    pages.push({ no, head, foots, ntiles: pool.t.length, ftiles: pool.t, size, pgKey: (k => { k[5] = k[6] = k[14] = 0; return k.toString("base64"); })(Buffer.from(body.buf)) /* 페이지 번호·OVERLAY 칸은 카트가 롬 판에서 안 읽음 */, fcKey: chr.toString('base64'), links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
+    pages.push({ no, head, foots, ntiles: pool.t.length, ftiles: pool.t, size, romHead, btiles, pgKey: (k => { k[5] = k[6] = k[14] = 0; return k.toString("base64"); })(Buffer.from(body.buf)) /* 페이지 번호·OVERLAY 칸은 카트가 롬 판에서 안 읽음 */, fcKey: chr.toString('base64'), links: R0.links.length, topic: R0.topic, parent: R0.parent, flags: (R0.grid ? 1 : 0) | (R0.gated ? 2 : 0), alt, dyn, base: body.tiles, extra });
     console.log(`p${no}: 본문 ${body.buf.length}B, 머리·바닥 타일 ${pool.t.length}, 바닥줄 ${foots.length}, 링크 ${R0.links.length}`);
   }
   // 뱅크 채우기(뱅크 1 = 코드)
@@ -360,9 +364,18 @@ async function main() {
   const SB = banks[bi + 3];                         // 소리 뱅크: 앞 8K = FamiStudio 엔진 + 내장 곡(MODS, $C000), 뒤 8K = 예비
   const YB = banks[bi + 4];                         // 모듈 뱅크 2: MODY·MODZ (12/25, 코드가 늘어 추가)
   const FB = banks[bi + 5];                         // 머리줄·바닥줄 타일 공용 묶음(12/27): 타일 한 벌 + 페이지마다 주소 목록
+  // 본문 타일 공용 묶음(12/27): FB 다음 뱅크부터 1024개씩. 페이지 파일 = 롬 판 머리 + 번호 목록
+  const bp = new Map(); for (const p of pages) for (const t of p.btiles) if (!bp.has(t)) bp.set(t, bp.size);
+  const PB = FB + 1, npb = Math.ceil(bp.size / 1024), HB = PB + npb;
+  for (const p of pages) { const l = Buffer.alloc(p.btiles.length * 2); p.btiles.forEach((t, i) => l.writeUInt16LE(bp.get(t), i * 2));
+    await writeFile(`${OUT}/p${p.no}.pg`, Buffer.concat([p.romHead, l])); }
+  console.log(`본문 타일 공용 ${bp.size}개(${pages.reduce((a, p) => a + p.btiles.length, 0)}개 중), ${bp.size * 16}B, 뱅크 ${PB}~${HB - 1}`);
   const nbank = 16;                                  // 판 하나 = 256KB(12/27: 앞 판 일본어, 뒤 판 한국어)
-  if (FB + 1 > nbank) throw new Error(`뱅크 ${FB + 1}개 > ${nbank}`);
+  if (HB > nbank) throw new Error(`뱅크 ${HB}개 > ${nbank}`);
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
+  { const all = [...bp.keys()].map(k => Buffer.from(k, 'hex'));
+    for (let k = 0; k < npb; k++) { await writeFile(`${OUT}/bpool${k}.chr`, Buffer.concat(all.slice(k * 1024, k * 1024 + 1024))); asm.push(`.segment "BANK${PB + k}"`, `.incbin "bpool${k}.chr"`); }
+    asm.push('.segment "RODATA"', `PT_BANK = ${PB + BASE}`); }
   const segs = {};
   // 머리줄·바닥줄·바꿈 줄 자료: 같은 뱅크 안에서 내용이 같으면 한 벌만 두고 이름만 더함(12/26, 약 14KB 절약)
   const shared = {};
@@ -506,15 +519,15 @@ async function main() {
       hgFont = F;
       // 글꼴 뱅크 FB+1~: 맨 앞에 조각 번호 표(2바이트씩, 이미 HG_OFS 를 더한 칸 번호), 그 뒤 칸(32바이트)
       const tb = F.cp.length * 2 + F.vp.length * 2 + F.tp.length * 2, OFS = Math.ceil(tb / 32), nsl = OFS + F.glyphs.length, nbk = Math.ceil(nsl / 512);
-      if (FB + 1 + nbk > 16) throw new Error('한글 글꼴 뱅크 자리 없음');
+      if (HB + nbk > 16) throw new Error('한글 글꼴 뱅크 자리 없음');
       const w = a => a.flatMap(x => [(x + OFS) & 255, (x + OFS) >> 8]);
       const all = [...Array.from({ length: OFS }, () => null), ...F.glyphs];
-      for (let k = 0; k < nbk; k++) { asm.push(`.segment "BANK${FB + 1 + k}"`);
+      for (let k = 0; k < nbk; k++) { asm.push(`.segment "BANK${HB + k}"`);
         if (k === 0) { for (const [nm, t] of [['hgt_cp', F.cp], ['hgt_vp', F.vp], ['hgt_tp', F.tp]]) { const b = w(t); asm.push(`${nm}:`); for (let i = 0; i < b.length; i += 32) asm.push(`.byte ${b.slice(i, i + 32).join(',')}`); }
           asm.push(`.res ${OFS * 32 - tb}`); }
         const part = all.slice(Math.max(k * 512, k ? 0 : OFS) || k * 512, k * 512 + 512).filter(Boolean);
         for (let i = 0; i < part.length; i += 16) asm.push(`.byte ${part.slice(i, i + 16).flat().join(',')}`); }
-      asm.push('.segment "MODS2"', `HG_BANK = ${FB + 1 + BASE}`, `HG_EX0 = ${OFS + F.np}`);
+      asm.push('.segment "MODS2"', `HG_BANK = ${HB + BASE}`, `HG_EX0 = ${OFS + F.np}`);
       console.log(`한글 조각 ${F.np}개 + 예외 ${F.ex.length}자 = ${F.glyphs.length * 32}B (+표 ${tb}B)`);
     }
     asm.push('.segment "MODY"');   // 기능 키 이름은 board.s(MODY)가 그림

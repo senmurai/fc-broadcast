@@ -416,48 +416,7 @@ load_page:
   lda (ptr),y
   sta cnt+1
   sta dyn+1
-  ldx #4
-  ; cnt *= 16
-  .repeat 4
-  asl cnt
-  rol cnt+1
-  .endrepeat
-@bank_loop:
-  stx CHR0_LO
-  lda #0
-  sta PPUADDR
-  sta PPUADDR
-  ; 이번 뱅크에 넣을 양 = min(cnt, 4096)
-  lda cnt+1
-  cmp #$10
-  bcc @last
-  txa
-  pha
-  lda cnt
-  pha
-  lda cnt+1
-  pha
-  lda #0
-  sta cnt
-  lda #$10
-  sta cnt+1
-  jsr copy_to_ppu
-  pla
-  sec
-  sbc #$10
-  sta cnt+1
-  pla
-  sta cnt
-  pla
-  tax
-  inx
-  lda cnt
-  ora cnt+1
-  bne @bank_loop
-  jmp @tiles_done
-@last:
-  jsr copy_to_ppu
-@tiles_done:
+  FAR load_tiles           ; 본문 타일 → CHR 뱅크 4~(롬 판은 공용 묶음에서, src/rle.s)
 
   ; --- 머리줄·바닥줄 타일 → 뱅크 2 (ROM 쪽 자료)
   jsr map_rom_cur

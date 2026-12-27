@@ -136,3 +136,121 @@ load_fc:
   bne @l
 @d:
   rts
+
+; ---------------------------------------------------------------------
+; 본문 타일(12/27): in src = 타일 자리(받은 판) 또는 타일 번호 목록(롬 판 2), cnt = 타일 수
+;  받은 판 1: 타일 16바이트 × cnt 그대로 / 롬 판 2: 2바이트 번호 × cnt → 공용 묶음 PT_BANK~(뱅크마다 1024개)
+load_tiles:
+  ldy #4
+  lda (ptr),y
+  cmp #2
+  beq pool_tiles
+  ldx #4
+  ; cnt *= 16
+  .repeat 4
+  asl cnt
+  rol cnt+1
+  .endrepeat
+@bank_loop:
+  stx CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  ; 이번 뱅크에 넣을 양 = min(cnt, 4096)
+  lda cnt+1
+  cmp #$10
+  bcc @last
+  txa
+  pha
+  lda cnt
+  pha
+  lda cnt+1
+  pha
+  lda #0
+  sta cnt
+  lda #$10
+  sta cnt+1
+  jsr copy_to_ppu
+  pla
+  sec
+  sbc #$10
+  sta cnt+1
+  pla
+  sta cnt
+  pla
+  tax
+  inx
+  lda cnt
+  ora cnt+1
+  bne @bank_loop
+  rts
+@last:
+  jsr copy_to_ppu
+  rts
+
+.segment "WRAM"
+pt_b:     .res 1           ; 지금 CHR 뱅크
+pt_n:     .res 1
+.segment "MODY"
+pool_tiles:
+  lda #4
+  sta pt_b
+@bank:
+  lda pt_b
+  sta CHR0_LO
+  lda #0
+  sta PPUADDR
+  sta PPUADDR
+  sta pt_n                 ; 이 CHR 뱅크에 넣은 수(256개면 다음 뱅크)
+@t:
+  lda cnt
+  ora cnt+1
+  beq @done
+  ldy #0
+  lda (src),y              ; 번호 아래(뱅크를 바꾸기 전에 둘 다 읽음)
+  sta tmp
+  iny
+  lda (src),y              ; 번호 위
+  pha
+  lsr
+  lsr
+  clc
+  adc #PT_BANK
+  sta prg_lo               ; 그림자 먼저(NMI 의 음악 엔진이 되돌릴 때 씀)
+  sta PRG8_LO
+  lda #0
+  sta prg_hi
+  sta PRG8_HI
+  pla
+  and #3
+  sta tmp+1
+  .repeat 4
+  asl tmp
+  rol tmp+1
+  .endrepeat
+  lda tmp+1
+  ora #$80
+  sta tmp+1
+  ldy #0
+: lda (tmp),y
+  sta PPUDATA
+  iny
+  cpy #16
+  bne :-
+  jsr map_rom_cur          ; 페이지 뱅크로 되돌림
+  lda src
+  clc
+  adc #2
+  sta src
+  bcc :+
+  inc src+1
+: lda cnt
+  bne :+
+  dec cnt+1
+: dec cnt
+  inc pt_n
+  bne @t
+  inc pt_b
+  jmp @bank
+@done:
+  jmp map_rom_cur
