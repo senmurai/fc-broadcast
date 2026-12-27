@@ -2,11 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2026-12-27",
-   "ja": null,
-   "ko": null
-  },
-  {
    "date": "2026-12-28",
    "ja": null,
    "ko": null
@@ -61,6 +56,11 @@
   },
   {
    "date": "2027-01-02",
+   "ja": null,
+   "ko": null
+  },
+  {
+   "date": "2027-01-03",
    "ja": null,
    "ko": null
   }
