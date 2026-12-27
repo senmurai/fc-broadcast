@@ -99,12 +99,7 @@ rl_put:
 ; 머리줄·바닥줄 타일(12/27): FC_BANK 의 공용 묶음에서 페이지 목록(.word 타일 주소 × t_fn)대로 PPU 에
 ;  in: PPUADDR·CHR 뱅크는 load_page 가 맞춰 둠. $8000 을 FC_BANK 로 바꾸므로 뒤에 map_rom_cur
 load_fc:
-  lda #FC_BANK
-  sta prg_lo
-  sta PRG8_LO
-  lda #0
-  sta prg_hi
-  sta PRG8_HI
+  jsr fc_own
   ldx pidx
   lda t_fcl_lo,x
   sta tmp
@@ -119,13 +114,23 @@ load_fc:
   sta src
   iny
   lda (tmp),y
+  cmp #$C0                 ; $C000~ = 일본어판 FC 뱅크의 타일(한국어판, 12/27)
+  bcc @own
+  and #$BF
   sta src+1
+  lda #JA_FC_BANK
+  jsr fc_map
+  jmp @cp
+@own:
+  sta src+1
+@cp:
   ldy #0
 : lda (src),y
   sta PPUDATA
   iny
   cpy #16
   bne :-
+  jsr fc_own               ; 목록은 제 FC 뱅크에 있으므로 되돌림
   lda tmp
   clc
   adc #2
@@ -136,10 +141,19 @@ load_fc:
   bne @l
 @d:
   rts
+fc_own:
+  lda #FC_BANK
+fc_map:
+  sta prg_lo
+  sta PRG8_LO
+  lda #0
+  sta prg_hi
+  sta PRG8_HI
+  rts
 
 ; ---------------------------------------------------------------------
 ; 본문 타일(12/27): in src = 타일 자리(받은 판) 또는 타일 번호 목록(롬 판 2), cnt = 타일 수
-;  받은 판 1: 타일 16바이트 × cnt 그대로 / 롬 판 2: 2바이트 번호 × cnt → 공용 묶음 PT_BANK~(뱅크마다 1024개)
+;  받은 판 1: 타일 16바이트 × cnt 그대로 / 롬 판 2: 2바이트 번호 × cnt → 공용 묶음(뱅크마다 1024개, 뱅크 번호는 pt_bk 표)
 load_tiles:
   ldy #4
   lda (ptr),y
@@ -214,8 +228,8 @@ pool_tiles:
   pha
   lsr
   lsr
-  clc
-  adc #PT_BANK
+  tax
+  lda pt_bk,x              ; 묶음 뱅크(한국어판은 앞쪽이 일본어판 뱅크)
   sta prg_lo               ; 그림자 먼저(NMI 의 음악 엔진이 되돌릴 때 씀)
   sta PRG8_LO
   lda #0

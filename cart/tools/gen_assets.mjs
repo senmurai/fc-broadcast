@@ -56,6 +56,19 @@ function packRom(pg) { const h = Buffer.from(pg.subarray(0, 28)); h[4] = 2;
   return Buffer.concat([h, rle(pg.subarray(28, 28 + 704)), rle(pg.subarray(28 + 704, 28 + 1408)), pg.subarray(28 + 1408)]); }
 function unrle(b, at, n) { const o = []; while (o.length < n) { const c = b[at++]; if (c & 0x80) { const v = b[at++]; for (let k = 0; k <= (c & 0x7F); k++) o.push(v); } else for (let k = 0; k <= c; k++) o.push(b[at++]); } if (o.length !== n) throw new Error('rle 길이'); return [Buffer.from(o), at]; }
 
+// 한국어판 빌드 때: 먼저 만든 일본어판(cart/build)의 본문·머리 타일 묶음과 뱅크 번호
+async function jaShared() {
+  const bt = new Map(), fc = new Map(); let pb = 0, fcb = null;
+  if (LANG === 'ja') return { bt, fc, pb, fcb };
+  const A = await readFile('cart/build/assets.s', 'utf8');
+  const pk = (A.match(/pt_bk: \.byte ([\d,]+)/) || [])[1]; if (!pk) throw new Error('일본어판을 먼저 빌드해야 함');
+  pb = +pk.split(',')[0]; fcb = +A.match(/^FC_BANK = (\d+)/m)[1];
+  for (let k = 0; ; k++) { let b; try { b = await readFile(`cart/build/bpool${k}.chr`); } catch { break; }
+    for (let i = 0; i < b.length; i += 16) { const h = b.subarray(i, i + 16).toString('hex'); if (!bt.has(h)) bt.set(h, k * 1024 + i / 16); } }
+  const f = await readFile('cart/build/fcpool.chr'); for (let i = 0; i < f.length; i += 16) { const h = f.subarray(i, i + 16).toString('hex'); if (!fc.has(h)) fc.set(h, i / 16); }
+  return { bt, fc, pb, fcb };
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const { browser, pg } = await openRenderer();
@@ -365,9 +378,15 @@ async function main() {
   const YB = banks[bi + 4];                         // 모듈 뱅크 2: MODY·MODZ (12/25, 코드가 늘어 추가)
   const FB = banks[bi + 5];                         // 머리줄·바닥줄 타일 공용 묶음(12/27): 타일 한 벌 + 페이지마다 주소 목록
   // 본문 타일 공용 묶음(12/27): FB 다음 뱅크부터 1024개씩. 페이지 파일 = 롬 판 머리 + 번호 목록
-  const bp = new Map(); for (const p of pages) for (const t of p.btiles) if (!bp.has(t)) bp.set(t, bp.size);
+  //  12/27: 한국어판은 일본어판 묶음에 이미 있는 타일을 일본어판 뱅크에서 읽음(번호 0~ = 일본어판 묶음, JN~ = 한국어판에만 있는 것)
+  const JA = await jaShared();
+  const bp = new Map(); for (const p of pages) for (const t of p.btiles) if (!JA.bt.has(t) && !bp.has(t)) bp.set(t, bp.size);
+  const JN = JA.bt.size ? Math.ceil(JA.bt.size / 1024) * 1024 : 0;
   const PB = FB + 1, npb = Math.ceil(bp.size / 1024), HB = PB + npb;
-  for (const p of pages) { const l = Buffer.alloc(p.btiles.length * 2); p.btiles.forEach((t, i) => l.writeUInt16LE(bp.get(t), i * 2));
+  const ptbk = [...Array.from({ length: JN / 1024 }, (_, k) => JA.pb + k), ...Array.from({ length: npb }, (_, k) => PB + k + BASE)];
+  const bnum = t => JA.bt.has(t) ? JA.bt.get(t) : JN + bp.get(t);
+  if (JN) console.log(`본문 타일: 일본어판 묶음에서 ${new Set(pages.flatMap(p => p.btiles).filter(t => JA.bt.has(t))).size}개 빌려 씀`);
+  for (const p of pages) { const l = Buffer.alloc(p.btiles.length * 2); p.btiles.forEach((t, i) => l.writeUInt16LE(bnum(t), i * 2));
     await writeFile(`${OUT}/p${p.no}.pg`, Buffer.concat([p.romHead, l])); }
   console.log(`본문 타일 공용 ${bp.size}개(${pages.reduce((a, p) => a + p.btiles.length, 0)}개 중), ${bp.size * 16}B, 뱅크 ${PB}~${HB - 1}`);
   const nbank = 16;                                  // 판 하나 = 256KB(12/27: 앞 판 일본어, 뒤 판 한국어)
@@ -375,7 +394,7 @@ async function main() {
   const asm = ['; gen_assets.mjs 가 만든 파일. 고치지 말 것'];
   { const all = [...bp.keys()].map(k => Buffer.from(k, 'hex'));
     for (let k = 0; k < npb; k++) { await writeFile(`${OUT}/bpool${k}.chr`, Buffer.concat(all.slice(k * 1024, k * 1024 + 1024))); asm.push(`.segment "BANK${PB + k}"`, `.incbin "bpool${k}.chr"`); }
-    asm.push('.segment "RODATA"', `PT_BANK = ${PB + BASE}`); }
+    asm.push('.segment "MODY"', `pt_bk: .byte ${ptbk.join(',')}`); }
   const segs = {};
   // 머리줄·바닥줄·바꿈 줄 자료: 같은 뱅크 안에서 내용이 같으면 한 벌만 두고 이름만 더함(12/26, 약 14KB 절약)
   const shared = {};
@@ -406,7 +425,10 @@ async function main() {
   T('t_pg_lo', p => `<pg${p.no}`); T('t_pg_hi', p => `>pg${p.no}`);
   T('t_fcl_lo', p => `<fcl${p.no}`); T('t_fcl_hi', p => `>fcl${p.no}`); T('t_fn', p => p.ntiles);
   { const fp = new Map(), lists = [];
-    for (const p of pages) lists.push(`fcl${p.no}: .word ${p.ftiles.map(t => { const k = t.toString('hex'); if (!fp.has(k)) fp.set(k, fp.size); return `fc_pool+${fp.get(k) * 16}`; }).join(',')}`);
+    // 12/27: 한국어판은 일본어판 묶음에 있는 타일을 그 뱅크에서(주소 위 바이트 $40 = 일본어판 FC 뱅크 JA_FC_BANK)
+    for (const p of pages) lists.push(`fcl${p.no}: .word ${p.ftiles.map(t => { const k = t.toString('hex'); if (JA.fc.has(k)) return `$${(0xC000 + JA.fc.get(k) * 16).toString(16)}`;
+      if (!fp.has(k)) fp.set(k, fp.size); return `fc_pool+${fp.get(k) * 16}`; }).join(',')}`);
+    lists.push(`JA_FC_BANK = ${JA.fcb ?? 0}`);
     await writeFile(`${OUT}/fcpool.chr`, Buffer.concat([...fp.keys()].map(k => Buffer.from(k, 'hex'))));
     const sz = fp.size * 16 + pages.reduce((a, p) => a + p.ntiles * 2, 0);
     if (sz > 16384) throw new Error(`머리·바닥 타일 묶음 ${sz}B > 16K`);
