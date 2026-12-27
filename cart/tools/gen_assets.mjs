@@ -499,17 +499,23 @@ async function main() {
       asm.push(`hg_kty: .byte ${kty.join(',')}`, `hg_kix: .byte ${kix.join(',')}`, `hg_c2j: .byte ${cho2jong.join(',')}`, `hg_j2c: .byte ${jong2cho.join(',')}`,
         `hg_dba: .byte ${D.map(([k]) => H.JONG.indexOf(k[0])).join(',')}`, `hg_dbb: .byte ${D.map(([k]) => H.CHO.indexOf(k[1])).join(',')}`, `hg_dbr: .byte ${D.map(([, v]) => H.JONG.indexOf(v)).join(',')}`, `HG_NDB = ${D.length}`,
         `hg_cc: .byte ${[...H.CHO].map(code).join(',')}`, `hg_vc: .byte ${[...H.JUNG].map(code).join(',')}`,
-        `hg_kcv: .byte ${H.KCV.join(',')}`, `hg_kvc: .byte ${H.KVC.join(',')}`, `hg_ktv: .byte ${H.KTV.join(',')}`,
-        `hg_cpl: .byte ${F.cp.map(x => x & 255).join(',')}`, `hg_cph: .byte ${F.cp.map(x => x >> 8).join(',')}`,
-        `hg_vpl: .byte ${F.vp.map(x => x & 255).join(',')}`, `hg_vph: .byte ${F.vp.map(x => x >> 8).join(',')}`,
-        `hg_tpl: .byte ${F.tp.map(x => x & 255).join(',')}`, `hg_tph: .byte ${F.tp.map(x => x >> 8).join(',')}`,
-        `hg_exl: .byte ${F.ex.map(x => x & 255).join(',')}`, ...(() => { if (F.ex.some((x, i) => i && F.ex[i - 1] >= x)) throw new Error('예외 차례'); const st = []; for (let h = 0; h <= 44; h++) st.push(F.ex.findIndex(x => (x >> 8) >= h) < 0 ? F.ex.length : F.ex.findIndex(x => (x >> 8) >= h)); return [`hg_exbl: .byte ${st.map(x => x & 255).join(',')}`, `hg_exbh: .byte ${st.map(x => x >> 8).join(',')}`]; })(), `HG_NEX = ${F.ex.length}`, `HG_NP = ${F.np}`);
+        `hg_kvc: .byte ${H.KVC.join(',')}`,
+        `hg_c42l: .byte ${Array.from({ length: 19 }, (_, c) => (c * 42) & 255).join(',')}`, `hg_c42h: .byte ${Array.from({ length: 19 }, (_, c) => (c * 42) >> 8).join(',')}`,
+        `hg_t21l: .byte ${Array.from({ length: 28 }, (_, t) => (t * 21) & 255).join(',')}`, `hg_t21h: .byte ${Array.from({ length: 28 }, (_, t) => (t * 21) >> 8).join(',')}`,
+        `hg_exl: .byte ${F.ex.map(x => x & 255).join(',')}`, ...(() => { if (F.ex.some((x, i) => i && F.ex[i - 1] >= x)) throw new Error('예외 차례'); const st = []; for (let h = 0; h <= 44; h++) st.push(F.ex.findIndex(x => (x >> 8) >= h) < 0 ? F.ex.length : F.ex.findIndex(x => (x >> 8) >= h)); return [`hg_exbl: .byte ${st.map(x => x & 255).join(',')}`, `hg_exbh: .byte ${st.map(x => x >> 8).join(',')}`]; })(), `HG_NEX = ${F.ex.length}`);
       hgFont = F;
-      if (FB + 3 > 16) throw new Error('한글 글꼴 뱅크 자리 없음');
-      for (let k = 0; k < 2; k++) { const part = F.glyphs.slice(k * 512, k * 512 + 512); if (!part.length) continue;
-        asm.push(`.segment "BANK${FB + 1 + k}"`); for (let i = 0; i < part.length; i += 16) asm.push(`.byte ${part.slice(i, i + 16).flat().join(',')}`); }
-      asm.push('.segment "MODS2"', `HG_BANK = ${FB + 1 + BASE}`);
-      console.log(`한글 조각 ${F.np}개 + 예외 ${F.ex.length}자 = ${F.glyphs.length * 32}B`);
+      // 글꼴 뱅크 FB+1~: 맨 앞에 조각 번호 표(2바이트씩, 이미 HG_OFS 를 더한 칸 번호), 그 뒤 칸(32바이트)
+      const tb = F.cp.length * 2 + F.vp.length * 2 + F.tp.length * 2, OFS = Math.ceil(tb / 32), nsl = OFS + F.glyphs.length, nbk = Math.ceil(nsl / 512);
+      if (FB + 1 + nbk > 16) throw new Error('한글 글꼴 뱅크 자리 없음');
+      const w = a => a.flatMap(x => [(x + OFS) & 255, (x + OFS) >> 8]);
+      const all = [...Array.from({ length: OFS }, () => null), ...F.glyphs];
+      for (let k = 0; k < nbk; k++) { asm.push(`.segment "BANK${FB + 1 + k}"`);
+        if (k === 0) { for (const [nm, t] of [['hgt_cp', F.cp], ['hgt_vp', F.vp], ['hgt_tp', F.tp]]) { const b = w(t); asm.push(`${nm}:`); for (let i = 0; i < b.length; i += 32) asm.push(`.byte ${b.slice(i, i + 32).join(',')}`); }
+          asm.push(`.res ${OFS * 32 - tb}`); }
+        const part = all.slice(Math.max(k * 512, k ? 0 : OFS) || k * 512, k * 512 + 512).filter(Boolean);
+        for (let i = 0; i < part.length; i += 16) asm.push(`.byte ${part.slice(i, i + 16).flat().join(',')}`); }
+      asm.push('.segment "MODS2"', `HG_BANK = ${FB + 1 + BASE}`, `HG_EX0 = ${OFS + F.np}`);
+      console.log(`한글 조각 ${F.np}개 + 예외 ${F.ex.length}자 = ${F.glyphs.length * 32}B (+표 ${tb}B)`);
     }
     asm.push('.segment "MODY"');   // 기능 키 이름은 board.s(MODY)가 그림
     const fkdc = [];   // 키 폭 5열 안 가운데(목업 kanaKey dx). 넘치면 한 열 왼쪽에서 6열

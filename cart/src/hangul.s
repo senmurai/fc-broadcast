@@ -17,6 +17,7 @@ hc_t:     .res 1
 hg_c:     .res 1
 hg_v:     .res 1
 hg_t:     .res 1
+hg_q:     .res 6           ; 초·중·종 조각 칸 번호
 
 .segment "MODS2"
 ; hg_s → hgbuf
@@ -55,7 +56,7 @@ hg_make:
   bne @ex
   beq @dec
 @found:
-  tya                      ; 칸 = HG_NP + exb[h] + y
+  tya                      ; 칸 = HG_EX0 + exb[h] + y
   clc
   adc hg_exbl,x
   sta hg_g
@@ -64,10 +65,10 @@ hg_make:
   sta hg_g+1
   lda hg_g
   clc
-  adc #<HG_NP
+  adc #<HG_EX0
   sta hg_g
   lda hg_g+1
-  adc #>HG_NP
+  adc #>HG_EX0
   sta hg_g+1
   jsr hg_or
   jmp hg_rest
@@ -107,27 +108,32 @@ hg_make:
   bne :-
 : stx hg_v
   sta hg_t
-  ; 초성 조각: c*12 + kcv[v] (+6 받침)
-  lda hg_c
+  ; 조각 번호 표는 글꼴 첫 뱅크 앞쪽($8000~)에 있음 → 표 뱅크를 걸고 세 번호를 먼저 읽음(hg_or 가 뱅크를 바꾸므로)
+  lda #HG_BANK
+  sta prg_lo
+  sta PRG8_LO
+  lda #0
+  sta prg_hi
+  sta PRG8_HI
+  ; 초성: c*42 + v*2 + (받침 1)
+  lda hg_v
   asl
-  asl
-  sta tmp                  ; c*4
-  asl                      ; c*8
-  clc
-  adc tmp                  ; c*12
-  ldx hg_v
-  adc hg_kcv,x
   ldx hg_t
   beq :+
+  ora #1
+: ldx hg_c
   clc
-  adc #6
-: tax
-  lda hg_cpl,x
-  sta hg_g
-  lda hg_cph,x
-  sta hg_g+1
-  jsr hg_or
-  ; 중성 조각: v*6 + kvc[c] (+3)
+  adc hg_c42l,x
+  sta gp
+  lda hg_c42h,x
+  adc #0
+  sta gp+1
+  lda #<hgt_cp
+  ldx #>hgt_cp
+  jsr hg_rd
+  sta hg_q
+  stx hg_q+1
+  ; 중성: v*6 + kvc[c] (+3 받침)
   lda hg_v
   asl
   sta tmp                  ; v*2
@@ -140,26 +146,46 @@ hg_make:
   beq :+
   clc
   adc #3
-: tax
-  lda hg_vpl,x
-  sta hg_g
-  lda hg_vph,x
-  sta hg_g+1
-  jsr hg_or
-  ; 종성 조각: t*4 + ktv[v]
-  lda hg_t
-  beq hg_rest
-  asl
-  asl
-  ldx hg_v
-  clc
-  adc hg_ktv,x
+: asl
   tax
-  lda hg_tpl,x
+  lda hgt_vp,x
+  sta hg_q+2
+  lda hgt_vp+1,x
+  sta hg_q+3
+  ; 종성: t*21 + v
+  ldx hg_t
+  beq :+
+  lda hg_v
+  clc
+  adc hg_t21l,x
+  sta gp
+  lda hg_t21h,x
+  adc #0
+  sta gp+1
+  lda #<hgt_tp
+  ldx #>hgt_tp
+  jsr hg_rd
+  sta hg_q+4
+  stx hg_q+5
+: ldx #0
+@pc:
+  cpx #4
+  bcc :+
+  bne hg_rest              ; 6: 끝
+  lda hg_t                 ; 4: 받침이 있을 때만
+  beq hg_rest
+: lda hg_q,x
   sta hg_g
-  lda hg_tph,x
+  lda hg_q+1,x
   sta hg_g+1
+  txa
+  pha
   jsr hg_or
+  pla
+  tax
+  inx
+  inx
+  bne @pc
 hg_rest:
   lda hg_sv
   sta prg_lo
@@ -169,6 +195,22 @@ hg_rest:
   sta PRG8_HI
   rts
 
+; 표 읽기: gp = 번호, A·X = 표 주소(2바이트씩: 아래·위) → A = 아래, X = 위
+hg_rd:
+  asl gp
+  rol gp+1
+  clc
+  adc gp
+  sta gp
+  txa
+  adc gp+1
+  sta gp+1
+  ldy #1
+  lda (gp),y
+  tax
+  dey
+  lda (gp),y
+  rts
 ; 칸 hg_g 를 hgbuf 에 겹침
 hg_or:
   lda hg_g+1
