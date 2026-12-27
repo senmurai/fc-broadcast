@@ -11,6 +11,7 @@ import { renderPieces, eraseTemplate, packPieces, maskOf, KINDS, TEMP_MIN, TEMP_
 const OUT = process.env.OUT || 'cart/build';
 const LANG = process.env.FC_LANG || 'ja';          // 화면 언어(12/27): ja = 앞 판, ko = 뒤 판(BANK_BASE 16)
 const BASE = +(process.env.BANK_BASE || 0);         // 이 판의 16K 뱅크 시작(롬 안 위치)
+const PACK = +(process.env.PACK_LIMIT || 16300);   // 뱅크 채우기 어림 한도(크기 어림이 넉넉해서 실제보다 큼)
 const TOTAL16 = +(process.env.TOTAL_16K || 0);      // 머리(iNES)에 적을 전체 PRG 16K 수(0 = 이 판 크기)
 /* 변환기가 직접 쓰는 글(카트가 덧쓰는 조각). 목업 J() 와 같은 한국어 */
 const KO = {'曲':'곡','曲をえらんでね':'곡을 골라 줘','曲がありません':'곡이 없어요','新しい曲がとどきました':'새 곡이 도착했어요','いっぱいです。1曲以上けしてね':'가득 찼어요. 1곡 이상 지워 줘',
@@ -22,6 +23,7 @@ const KO = {'曲':'곡','曲をえらんでね':'곡을 골라 줘','曲があ�
   '1回':'1회','毎週くり返す':'매주 반복','この日だけ':'이 날만','再検索':'다시 검색','＋ 新しく書く':'＋ 새로 쓰기',
   '受信中…':'수신 중…','受信完了':'수신 완료','新しい号あり':'새 호 있음','通信エラー':'통신 오류','最新です':'최신이에요','更新あり':'갱신 있음','東京都　東京地方':'도쿄 지방'};
 const t = x => LANG === 'ko' && KO[x] != null ? KO[x] : x;
+let hgFont = null;   // 한국어판 伝言板 한글 조각 글꼴(뱅크 FB+1·FB+2)
 const NES = [0x0F, 0x12, 0x16, 0x24, 0x2A, 0x2C, 0x28, 0x30];
 const PAL0 = [1, 6, 7];
 const TRAFFIC = process.env.TRAFFIC !== '0';   // 300 交通(ODPT). 떼어낼 때 TRAFFIC=0 (docs/traffic.md)
@@ -351,7 +353,7 @@ async function main() {
     for (const it of items) it.size = it.ps.reduce((a, p) => a + p.size, 0) - (it.ps.length > 1 ? 1600 * (it.ps.length - 1) : 0);
     items.sort((x, y) => y.size - x.size);
     const fill = [];
-    for (const it of items) { let k = fill.findIndex(u => u + it.size <= 16300); if (k < 0) { k = fill.length; fill.push(0); } fill[k] += it.size; for (const p of it.ps) p.bank = banks[k]; }
+    for (const it of items) { let k = fill.findIndex(u => u + it.size <= PACK); if (k < 0) { k = fill.length; fill.push(0); } fill[k] += it.size; for (const p of it.ps) p.bank = banks[k]; }
     bi = fill.length - 1; used = fill[bi]; }
   const AB = banks[bi + 1];                         // 자원 뱅크: $6000 창(4K)에 글꼴 등, $9000~ 에 UI 타일
   const NB = banks[bi + 2];                         // 모듈 뱅크: 앞 8K = 통신 모듈(MODN), 뒤 8K = 예비(MODX)
@@ -454,15 +456,17 @@ async function main() {
     }
   }
   // 伝言板 かな 글꼴·키보드 표(MODS2, $C000). 글자 번호 1~26 = A~Z(이름에 쓸 수 있는 글자), 0 = 끝
-  { const K = await pg.evaluate(() => FC_EXPORT.kana());
+  { const K = await pg.evaluate(l => FC_EXPORT.kana(l), LANG);
+    const isSyl = c => c >= '\uAC00' && c <= '\uD7A3';   // 한국어판: 한글 음절은 2바이트(위 $80|상위, 아래), 글꼴은 조각(hangul.mjs)
     const CH = ['', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
     const add = c => { if (!CH.includes(c)) CH.push(c); };
     for (const t of K.tab) for (const row of t) for (const c of row) add(c);
     for (const k of Object.keys(K.marks)) for (const str of K.marks[k]) for (const c of str) add(c);
-    for (const t of K.presets) for (const c of t) add(c);
+    for (const t of K.presets) for (const c of t) if (!isSyl(c)) add(c);
     add('_');
-    if (CH.length > 250) throw new Error('かな 글자 수가 너무 많음');
+    if (CH.length > (LANG === 'ko' ? 128 : 250)) throw new Error('かな 글자 수가 너무 많음');
     const code = c => { const i = CH.indexOf(c); if (i < 0) throw new Error('글자 없음 ' + c); return i; };
+    const codes = c => isSyl(c) ? [0x80 | ((c.charCodeAt(0) - 0xAC00) >> 8), (c.charCodeAt(0) - 0xAC00) & 255] : [code(c)];
     const half = await pg.evaluate(cs => cs.map(c => FONT_HALF_R.some(([a, b]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b)), CH.slice(1));
     // 글자 원점: 「あ」 뒤에 붙여 그려서 17번째 px 부터(왼쪽 여백이 있는 글자도 칸에 맞게)
     const B0 = await pg.evaluate(() => FC_EXPORT.ticker('あ', 7));
@@ -479,12 +483,41 @@ async function main() {
     for (let i = 1; i < CH.length; i++) { const cols = half[i - 1] ? 1 : 2; data.push(`kf_${i}: .byte ${cols},${hex(await cellBytes(CH[i], cols))}`); lo.push(`<kf_${i}`); hi.push(`>kf_${i}`); }
     asm.push(`kf_lo: .byte 0,${lo.join(',')}`, `kf_hi: .byte 0,${hi.join(',')}`, ...data);
     asm.push(`kn_tab: .byte ${K.tab.flatMap(t => t.flatMap(row => [...row].map(code))).join(',')}`);
-    for (const [k, nm] of [['゛', 'd'], ['゜', 'h'], ['小', 's']]) { const [f, t] = K.marks[k]; asm.push(`km_${nm}f: .byte ${[...f].map(code).join(',')}`, `km_${nm}t: .byte ${[...t].map(code).join(',')}`, `KM_${nm.toUpperCase()}N = ${[...f].length}`); }
-    asm.push(`kn_pre: .byte ${K.presets.flatMap(t => { const a = [...t].map(code).slice(0, 10); while (a.length < 10) a.push(0); return a; }).join(',')}`, `KN_NPRE = ${K.presets.length}`);
+    if (LANG !== 'ko') for (const [k, nm] of [['゛', 'd'], ['゜', 'h'], ['小', 's']]) { const [f, t] = K.marks[k]; asm.push(`km_${nm}f: .byte ${[...f].map(code).join(',')}`, `km_${nm}t: .byte ${[...t].map(code).join(',')}`, `KM_${nm.toUpperCase()}N = ${[...f].length}`); }
+    const PL = LANG === 'ko' ? 20 : 10;   // 문구 바이트(한국어판은 음절 2바이트라 20)
+    asm.push(`kn_pre: .byte ${K.presets.flatMap(t => { const a = [...t].flatMap(codes); if (a.length > PL) throw new Error('문구가 김 ' + t); while (a.length < PL) a.push(0); return a; }).join(',')}`, `KN_NPRE = ${K.presets.length}`);
+    if (LANG === 'ko') {   // 자모 키 → 종류·번호, 조각 글꼴
+      const H = await import('./hangul.mjs');
+      const { readFile: rf } = await import('node:fs/promises');
+      const F = H.build('renderer/font.js', [...await rf('cart/tools/ks2350.txt', 'utf8')]);
+      const kty = [], kix = [];
+      for (let i = 0; i < CH.length; i++) { const c = CH[i], ci = H.CHO.indexOf(c), vi = H.JUNG.indexOf(c); kty.push(c && ci >= 0 ? 1 : c && vi >= 0 ? 2 : 0); kix.push(c && ci >= 0 ? ci : c && vi >= 0 ? vi : 0); }
+      const cho2jong = [...H.CHO].map(c => { const j = H.JONG.indexOf(c); return j > 0 ? j : 255; });
+      const jong2cho = H.JONG.map(c => { const i = c ? H.CHO.indexOf(c) : -1; return i >= 0 ? i : 255; });
+      const DBL = { 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
+      const D = Object.entries(DBL);
+      asm.push(`hg_kty: .byte ${kty.join(',')}`, `hg_kix: .byte ${kix.join(',')}`, `hg_c2j: .byte ${cho2jong.join(',')}`, `hg_j2c: .byte ${jong2cho.join(',')}`,
+        `hg_dba: .byte ${D.map(([k]) => H.JONG.indexOf(k[0])).join(',')}`, `hg_dbb: .byte ${D.map(([k]) => H.CHO.indexOf(k[1])).join(',')}`, `hg_dbr: .byte ${D.map(([, v]) => H.JONG.indexOf(v)).join(',')}`, `HG_NDB = ${D.length}`,
+        `hg_cc: .byte ${[...H.CHO].map(code).join(',')}`, `hg_vc: .byte ${[...H.JUNG].map(code).join(',')}`,
+        `hg_kcv: .byte ${H.KCV.join(',')}`, `hg_kvc: .byte ${H.KVC.join(',')}`, `hg_ktv: .byte ${H.KTV.join(',')}`,
+        `hg_cpl: .byte ${F.cp.map(x => x & 255).join(',')}`, `hg_cph: .byte ${F.cp.map(x => x >> 8).join(',')}`,
+        `hg_vpl: .byte ${F.vp.map(x => x & 255).join(',')}`, `hg_vph: .byte ${F.vp.map(x => x >> 8).join(',')}`,
+        `hg_tpl: .byte ${F.tp.map(x => x & 255).join(',')}`, `hg_tph: .byte ${F.tp.map(x => x >> 8).join(',')}`,
+        `hg_exl: .byte ${F.ex.map(x => x & 255).join(',')}`, ...(() => { if (F.ex.some((x, i) => i && F.ex[i - 1] >= x)) throw new Error('예외 차례'); const st = []; for (let h = 0; h <= 44; h++) st.push(F.ex.findIndex(x => (x >> 8) >= h) < 0 ? F.ex.length : F.ex.findIndex(x => (x >> 8) >= h)); return [`hg_exbl: .byte ${st.map(x => x & 255).join(',')}`, `hg_exbh: .byte ${st.map(x => x >> 8).join(',')}`]; })(), `HG_NEX = ${F.ex.length}`, `HG_NP = ${F.np}`);
+      hgFont = F;
+      if (FB + 3 > 16) throw new Error('한글 글꼴 뱅크 자리 없음');
+      for (let k = 0; k < 2; k++) { const part = F.glyphs.slice(k * 512, k * 512 + 512); if (!part.length) continue;
+        asm.push(`.segment "BANK${FB + 1 + k}"`); for (let i = 0; i < part.length; i += 16) asm.push(`.byte ${part.slice(i, i + 16).flat().join(',')}`); }
+      asm.push('.segment "MODS2"', `HG_BANK = ${FB + 1 + BASE}`);
+      console.log(`한글 조각 ${F.np}개 + 예외 ${F.ex.length}자 = ${F.glyphs.length * 32}B`);
+    }
     asm.push('.segment "MODY"');   // 기능 키 이름은 board.s(MODY)가 그림
-    for (let i = 0; i < K.fkeys.length; i++) { const t = K.fkeys[i]; asm.push(`kn_fk${i}: .byte 5,${hex(await cellBytes(t, 5, 4))}`); }
+    const fkdc = [];   // 키 폭 5열 안 가운데(목업 kanaKey dx). 넘치면 한 열 왼쪽에서 6열
+    for (let i = 0; i < K.fkeys.length; i++) { const t = K.fkeys[i], w = [...t].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? 1 : 2), 0) * 8, dx = (40 - w) / 2 | 0;
+      const dc = dx < 0 ? -1 : 0, cols = Math.max(5, Math.ceil((dx - dc * 8 + w) / 8)); fkdc.push(dc & 255); asm.push(`kn_fk${i}: .byte ${cols},${hex(await cellBytes(t, cols, dx - dc * 8))}`); }
+    asm.push(`kn_fk_dc: .byte ${fkdc.join(',')}`);
     asm.push(`kn_fk_lo: .byte ${K.fkeys.map((_, i) => `<kn_fk${i}`).join(',')}`, `kn_fk_hi: .byte ${K.fkeys.map((_, i) => `>kn_fk${i}`).join(',')}`);
-    asm.push(`K_DAK = ${code('゛')}`, `K_HAN = ${code('゜')}`, `K_SMALL = ${code('小')}`, `K_US = ${code('_')}`, `KN_MAXCOL = ${K.max}`, `KN_NCH = ${CH.length}`);
+    asm.push(LANG === 'ko' ? 'K_DAK = 255\nK_HAN = 255\nK_SMALL = 255' : `K_DAK = ${code('゛')}\nK_HAN = ${code('゜')}\nK_SMALL = ${code('小')}`, `K_US = ${code('_')}`, `K_SP = ${LANG === 'ko' ? code(' ') : 0}`, `KN_MAXCOL = ${K.max}`, `KN_NCH = ${CH.length}`, `BD_PL = ${PL}`, `KN_NMODE = ${K.tab.length}`);
     console.log(`かな 글꼴 ${CH.length - 1}자`);
   }
   asm.push('.segment "MODX"'); T('t_prev', prevOf); T('t_next', nextOf);   // ←→ 주제 이동은 MODX 에서만(12/26 코어 정리)

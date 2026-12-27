@@ -4,18 +4,34 @@
 ;   글자는 かな 글꼴 번호(kana.s). ESP 파일 23 에 저장(160바이트)
 ; =====================================================================
 
-BD_FID = 23
 BD_VER = 1
 
+; A × BD_PL → A (A 는 0~12, 결과 255 이하). t = 잠깐 쓰는 자리
+.macro MUL_PL t
+  asl
+  sta t
+  asl
+  asl
+  clc
+  adc t                    ; × 10
+.if BD_PL = 20
+  asl                      ; × 20
+.endif
+.endmacro
+.if LANG_KO
+BD_FID = 34                ; 한국어판 伝言板 은 따로(글자 방식이 달라서). 일본어판 = 23
+.else
+BD_FID = 23
+.endif
 .segment "BSS"
 bd_n:     .res 1
 bd_sel:   .res 1           ; 702 에서 다루는 글
 
 .segment "WRAM"
-bd_blk:                    ; 파일에 그대로 쓰는 묶음(158바이트)
+bd_blk:                    ; 파일에 그대로 쓰는 묶음(일본어판 158바이트, 한국어판 298바이트)
 bd_name:  .res 2           ; 지난번 이름
-bd_pre:   .res 60          ; 문구 6 × 10
-bd_txt:   .res 80          ; 글 8 × 10
+bd_pre:   .res 6*BD_PL     ; 문구 6 × BD_PL
+bd_txt:   .res 8*BD_PL     ; 글 8 × BD_PL
 bd_nm:    .res 16          ; 글 8 × 2
 BD_BLK = * - bd_blk
 
@@ -32,6 +48,9 @@ bd_defaults:
 
 ; 저장한 글·문구 읽기(net_init 뒤 rg_load_saved 가 부름)
 bd_load:
+.if LANG_KO
+  jmp bd_load_ko
+.else
   lda #BD_FID
   jsr file_open
   bcs @x
@@ -60,7 +79,11 @@ bd_load:
 @x:
   rts
 
+.endif
 bd_save:
+.if LANG_KO
+  jmp bd_save_ko
+.else
   lda #BD_FID
   jsr file_open
   lda #C_FILE_SET_CUR
@@ -85,25 +108,113 @@ bd_save:
   jsr tx_send
   jmp file_close
 
+.endif
+.if LANG_KO
+; 한국어판: 298바이트라 ESP 한 번에 못 보냄 → 앞 BD_K1 + 뒤 나머지 두 번
+BD_K1 = 150
+bd_load_ko:
+  lda #BD_FID
+  jsr file_open
+  bcs @x
+  lda #BD_K1+2
+  jsr file_read
+  bcs @c
+  cmp #BD_K1+2
+  bcc @ack
+  lda RXBUF+3
+  cmp #BD_VER
+  bne @ack
+  lda RXBUF+4
+  cmp #9
+  bcs @ack
+  pha
+  ldx #0
+: lda RXBUF+5,x
+  sta bd_blk,x
+  inx
+  cpx #BD_K1
+  bne :-
+  jsr rx_ack
+  lda #BD_BLK-BD_K1
+  jsr file_read
+  bcs @p
+  cmp #BD_BLK-BD_K1
+  bcc @pa
+  ldx #0
+: lda RXBUF+3,x
+  sta bd_blk+BD_K1,x
+  inx
+  cpx #BD_BLK-BD_K1
+  bne :-
+  pla
+  sta bd_n                 ; 둘 다 읽혔을 때만 글 수를 씀
+  jmp @ack
+@pa:
+  jsr rx_ack
+@p:
+  pla
+  jsr kn_defaults_far      ; 반쯤 읽힌 것은 버림
+  jmp @c
+@ack:
+  jsr rx_ack
+@c:
+  jsr file_close
+@x:
+  rts
+kn_defaults_far:
+  FAR kn_defaults
+  rts
+bd_save_ko:
+  lda #BD_FID
+  jsr file_open
+  lda #C_FILE_SET_CUR
+  sta TXBUF+1
+  lda #0
+  sta TXBUF+2
+  ldx #3
+  jsr tx_send
+  lda #C_FILE_WRITE
+  sta TXBUF+1
+  lda #BD_VER
+  sta TXBUF+2
+  lda bd_n
+  sta TXBUF+3
+  ldx #0
+: lda bd_blk,x
+  sta TXBUF+4,x
+  inx
+  cpx #BD_K1
+  bne :-
+  ldx #BD_K1+4
+  jsr tx_send
+  lda #C_FILE_WRITE
+  sta TXBUF+1
+  ldx #0
+: lda bd_blk+BD_K1,x
+  sta TXBUF+2,x
+  inx
+  cpx #BD_BLK-BD_K1
+  bne :-
+  ldx #BD_BLK-BD_K1+2
+  jsr tx_send
+  jmp file_close
+.endif
+
 .segment "MODY"              ; 전언판 화면·입력(ESP 를 쓰는 bd_load·bd_save 만 MODN)
 ; X = 글 번호 → kstr 에 문구, Y = 이름 위치
 bd_kstr_txt:
   txa
-  asl
-  sta kput_i
-  asl
-  asl
-  adc kput_i               ; ×10
+  MUL_PL kput_i
   tax
   ldy #0
 : lda bd_txt,x
   sta kstr,y
   inx
   iny
-  cpy #10
+  cpy #BD_PL
   bne :-
   lda #0
-  sta kstr+10
+  sta kstr+BD_PL
   rts
 bd_kstr_nm:
   txa
@@ -207,21 +318,17 @@ bw_overlay:
   lda #4
   sta tcol
   lda pbase
-  asl
-  sta kput_i
-  asl
-  asl
-  adc kput_i
+  MUL_PL kput_i
   tax
   ldy #0
 : lda bd_pre,x
   sta kstr,y
   inx
   iny
-  cpy #10
+  cpy #BD_PL
   bne :-
   lda #0
-  sta kstr+10
+  sta kstr+BD_PL
   FAR kput
   inc pbase
   lda pbase
@@ -264,8 +371,10 @@ kn_overlay:
   adc kput_i
   asl
   adc #1
-  sta tcol
   ldy kput_i
+  clc
+  adc kn_fk_dc,y           ; 긴 이름은 한 열 왼쪽에서
+  sta tcol
   ldx kn_fk_hi,y
   lda kn_fk_lo,y
   jsr put_phrase
@@ -306,15 +415,11 @@ bd_input:
   lda bd_sel
   cmp bd_n
   jcs @back
-  asl
-  sta tmp
-  asl
-  asl
-  adc tmp
+  MUL_PL tmp
   tax                      ; 문구 위치
-: cpx #70
+: cpx #7*BD_PL
   bcs :+
-  lda bd_txt+10,x
+  lda bd_txt+BD_PL,x
   sta bd_txt,x
   inx
   bne :-
@@ -342,7 +447,14 @@ bd_input:
   beq @wb
   lda sel
   bne :+
-  lda #0                   ; 703: かな 부터
+.if LANG_KO
+  lda #$FF                 ; 조합 중 글자 없음
+  sta hc_c
+  sta hc_v
+  lda #0
+  sta hc_t
+.endif
+  lda #0                   ; 703: かな(한국어판은 한글) 부터
   ldx #KN_IDX
   jmp kn_open
 : sec
@@ -360,7 +472,7 @@ bd_input:
   beq :+
   inx
 : stx kn_len
-  lda #2
+  lda #KN_NMODE-1          ; 704: 英数(일본어판 2, 한국어판 1)
   ldx #KN2_IDX
   jmp kn_open2
 @wb:
@@ -408,7 +520,7 @@ kn_open2:
   sta kn_mode
   stx pidx
   ldy #0                   ; 이름은 A 에서
-  cmp #2
+  cpx #KN2_IDX
   bne :+
   iny
 : sty kn_r
@@ -521,10 +633,22 @@ kn_input:
   lda padnew
   and #BTN_START
   beq :+
+.if LANG_KO
+  FAR hc_commit            ; 조합 중 글자를 끝내고
+.endif
   jmp kn_done
 : lda padnew
   and #BTN_B
   beq @aa
+.if LANG_KO
+  lda pidx
+  cmp #KN2_IDX
+  beq @bk
+  FAR hc_back              ; 조합 중이면 한 단계 되돌림
+  bcs @bk
+  jmp kn_redraw
+@bk:
+.endif
   lda kn_len
   bne @del
   ; 비어 있으면 701 로(704 는 고르던 문구에)
@@ -541,7 +665,15 @@ kn_input:
   sta act
   jmp load_page
 @del:
+.if LANG_KO
+  FAR kn_lastlen           ; 음절은 2바이트
+  eor #$FF
+  sec
+  adc kn_len
+  sta kn_len
+.else
   dec kn_len
+.endif
   jmp kn_redraw
 @aa:
   lda padnew
@@ -551,6 +683,15 @@ kn_input:
 : lda kn_r
   cmp #5
   bne @ch
+.if LANG_KO
+  lda kn_c                 ; 한국어판: 0 한글 1 영숫자 2 띄움
+  cmp #2
+  bne @kmode
+  lda #K_SP
+  jmp @ko1
+@kmode:
+  FAR hc_commit
+.endif
   lda kn_c                 ; 글자 종류 키(703 만)
   sta kn_mode
   jmp load_page
@@ -563,23 +704,66 @@ kn_input:
   adc tmp
   adc kn_c
   FAR kn_key
+.if !LANG_KO
   cmp #K_DAK
   beq @mk
   cmp #K_HAN
   beq @mk
   cmp #K_SMALL
   beq @mk
+.endif
   sta tmp
   ldx pidx
   cpx #KN2_IDX
   bne @ph
   cmp #27                  ; 이름: A~Z 2자까지
-  bcs @x
+  jcs @x
   ldx kn_len
   cpx #2
-  bcs @x
-  bcc @put
+  jcs @x
+  jmp @put
 @ph:
+.if LANG_KO
+  ; 한국어판: 한글 자모면 조합, 아니면 그대로 붙임. 넘치면 되돌림(20바이트·20열)
+  ldx kn_mode
+  bne @ko1
+  FAR hc_kind
+  beq @ko1a
+  jsr kn_save
+  lda tmp
+  FAR hc_key
+  jmp @kochk
+@ko1a:
+  lda tmp
+@ko1:
+  pha                      ; hc_commit 이 tmp 를 쓰므로 스택에
+  jsr kn_save
+  FAR hc_commit
+  ldx kn_len
+  pla
+  sta kn_buf,x
+  inc kn_len
+@kochk:
+  FAR hc_code              ; 바이트: kn_len + 조합 중 ≤ BD_PL
+  clc
+  adc kn_len
+  cmp #BD_PL+1
+  bcs @korv
+  FAR kwidth_ko
+  cmp #KN_MAXCOL+1
+  bcs @korv
+  jmp kn_redraw
+@korv:
+  lda kn_sv
+  sta kn_len
+  lda kn_sv+1
+  sta hc_c
+  lda kn_sv+2
+  sta hc_v
+  lda kn_sv+3
+  sta hc_t
+  rts
+.endif
   ldx kn_len               ; 문구: 10자, 20열까지
   cpx #10
   bcs @x
@@ -593,11 +777,25 @@ kn_input:
   inc kn_len
   jmp kn_redraw
 @mk:
+.if !LANG_KO
   FAR kn_mark
+.endif
   jmp kn_redraw
 @x:
   rts
 
+.if LANG_KO
+kn_save:
+  ldx kn_len
+  stx kn_sv
+  ldx hc_c
+  stx kn_sv+1
+  ldx hc_v
+  stx kn_sv+2
+  ldx hc_t
+  stx kn_sv+3
+  rts
+.endif
 ; 움직일 수 있는 줄: tmp = 첫 줄, tmp+1 = 끝 줄 (703: 0~5, 704: A~Z 의 1~3)
 kn_rows:
   ldx #0
@@ -645,9 +843,9 @@ kn_done:
   cmp #KN2_IDX
   beq @name
   ; 703: 문구를 맨 위에(맨 아래는 밀려 사라짐) → 701, 새 문구에 커서
-  ldx #49
+  ldx #5*BD_PL-1
 : lda bd_pre,x
-  sta bd_pre+10,x
+  sta bd_pre+BD_PL,x
   dex
   bpl :-
   ldx #0
@@ -657,7 +855,7 @@ kn_done:
   lda kn_buf,x
 : sta bd_pre,x
   inx
-  cpx #10
+  cpx #BD_PL
   bne :--
   FAR bd_save
   lda #BW_IDX
@@ -676,29 +874,25 @@ kn_done:
   bcc :+
   lda kn_buf+1
 : sta bd_name+1
-  ldx #69                  ; 글 7개를 한 칸 아래로
-: lda bd_txt,x
-  sta bd_txt+10,x
+  ldx #7*BD_PL             ; 글 7개를 한 칸 아래로(한국어판은 140바이트라 bpl 대신 0 까지)
+: lda bd_txt-1,x
+  sta bd_txt+BD_PL-1,x
   dex
-  bpl :-
+  bne :-
   ldx #13
 : lda bd_nm,x
   sta bd_nm+2,x
   dex
   bpl :-
   lda kn_pick
-  asl
-  sta tmp
-  asl
-  asl
-  adc tmp
+  MUL_PL tmp
   tax
   ldy #0
 : lda bd_pre,x
   sta bd_txt,y
   inx
   iny
-  cpy #10
+  cpy #BD_PL
   bne :-
   lda bd_name
   sta bd_nm

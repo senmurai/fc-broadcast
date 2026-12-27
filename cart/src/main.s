@@ -185,6 +185,10 @@ cur_c:    .res 1           ; 지금 $C000 에 있는 모듈(8K 뱅크 번호)
 .include "ent.s"
 .segment "CODE"
 .include "kana.s"
+.if LANG_KO
+.segment "CODE"
+.include "hangul.s"          ; 한국어판 伝言板 한글 조각 글꼴·자모 조합
+.endif
 .segment "CODE"
 .include "oyasumi.s"
 .segment "CODE"

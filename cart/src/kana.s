@@ -7,8 +7,12 @@
 ; =====================================================================
 
 .segment "WRAM"
-kstr:     .res 11
+kstr:     .res BD_PL+1     ; 문구 바이트(일본어판 10, 한국어판 20 — 한글 음절은 2바이트)
+.if LANG_KO
+kin1 = vcbuf               ; 한국어판: 입력 줄 1비트는 값 칸 버퍼를 빌려 씀(703 에서는 값 칸을 안 씀, WRAM 자리)
+.else
 kin1:     .res 21*16       ; 입력 줄 1비트(열마다 위 8 + 아래 8)
+.endif
 kchr:     .res 21*32       ; 입력 줄 2비트 타일(열마다 위 16 + 아래 16)
 kgs:      .res 32          ; 반각 글자를 4px 옮긴 2열(키 칸 가운데)
 
@@ -17,7 +21,7 @@ kn_r:     .res 1
 kn_c:     .res 1
 kn_mode:  .res 1           ; 0 かな 1 カナ 2 英数
 kn_len:   .res 1
-kn_buf:   .res 10
+kn_buf:   .res BD_PL+2
 kn_pick:  .res 1           ; 704: 고른 문구
 kcols:    .res 1
 kput_i:   .res 1
@@ -58,6 +62,7 @@ k_col:                     ; gp 위 8 + 아래 8 → put_col
 ; 글자 하나 (A = 번호), 보통 폭
 kglyph:
   jsr k_ptr
+kg_go:
   jsr k_col
   dec kcols
   bne :+
@@ -112,14 +117,77 @@ kput:
   stx kput_i
   lda kstr,x
   beq @x
+.if LANG_KO
+  bpl @one                 ; $80 이상 = 한글 음절(2바이트)
+  jsr k_hgx
+  jsr kg_go
+  ldx kput_i
+  inx
+  inx
+  cpx #BD_PL
+  bcc @l
+  rts
+@one:
+.endif
   jsr kglyph
   ldx kput_i
   inx
-  cpx #10
+  cpx #BD_PL
   bne @l
 @x:
   rts
+.if LANG_KO
+; kstr[x], kstr[x+1] = 음절 → hgbuf, gp = hgbuf, kcols = 2
+k_hgx:
+  and #$7F
+  sta hg_s+1
+  lda kstr+1,x
+  sta hg_s
+k_hg:
+  jsr hg_make
+  lda #<hgbuf
+  sta gp
+  lda #>hgbuf
+  sta gp+1
+  lda #2
+  sta kcols
+  rts
+.endif
 
+.if LANG_KO
+; 한국어판: kn_buf + 조합 중 글자의 열 수 → A
+kwidth_ko:
+  ldx #0
+  stx ksum
+@l:
+  cpx kn_len
+  bcs @hc
+  stx kput_i
+  lda kn_buf,x
+  bpl :+
+  inc kput_i               ; 음절 = 2열
+  lda #2
+  bne @add
+: jsr k_ptr
+  lda kcols
+@add:
+  clc
+  adc ksum
+  sta ksum
+  ldx kput_i
+  inx
+  bne @l
+@hc:
+  lda hc_c
+  and hc_v                 ; 둘 다 $FF 이면 없음
+  bmi :+
+  lda ksum                 ; 조합 중(낱자도 음절도 2열)
+  clc
+  adc #2
+  rts
+: lda ksum
+  rts
+.endif
 ; kn_buf 의 열 수 → A. A 에 글자 번호를 주면 그 글자까지 더한 폭(0 = 더하지 않음)
 kwidth:
   ldx #0
@@ -155,8 +223,9 @@ kn_key:
   tax
   lda kn_tab,x
   rts
-kn_mtab: .byte 0, 50, 100
+kn_mtab: .byte 0, 50, 100   ; 한국어판은 0 한글, 1 영숫자
 
+.if !LANG_KO
 ; A = 「゛」「゜」「小」 번호: kn_buf 마지막 글자를 바꿈(목업 KMARK)
 kn_mark:
   ldx kn_len
@@ -247,9 +316,10 @@ kn_mark:
   sta kn_buf,x
   rts
 
+.endif
 ; 처음 문구 6개 → bd_pre
 kn_defaults:
-  ldx #KN_NPRE*10-1
+  ldx #KN_NPRE*BD_PL-1
 : lda kn_pre,x
   sta bd_pre,x
   dex
@@ -270,21 +340,17 @@ kn_draw:
   lda #6
   sta trow
   lda kn_pick
-  asl
-  sta kput_i
-  asl
-  asl
-  adc kput_i               ; ×10
+  MUL_PL kput_i            ; × BD_PL
   tax
   ldy #0
 : lda bd_pre,x
   sta kstr,y
   inx
   iny
-  cpy #10
+  cpy #BD_PL
   bne :-
   lda #0
-  sta kstr+10
+  sta kstr+BD_PL
   jsr kput
   inc tcol
   ldx #0
@@ -400,11 +466,39 @@ kin_build:
   beq @us
   stx kput_i
   lda kn_buf,x
+.if LANG_KO
+  bpl @c1
+  and #$7F
+  sta hg_s+1
+  lda kn_buf+1,x
+  sta hg_s
+  inc kput_i
+  jsr k_hg
+  jsr kin_chg
+  jmp @c2
+@c1:
+.endif
   jsr kin_ch
+@c2:
   ldx kput_i
   inx
   bne @c
 @us:
+.if LANG_KO
+  jsr hc_code              ; 조합 중 글자
+  beq @us2
+  cmp #1
+  beq :+
+  lda hg_s+1
+  and #$7F
+  sta hg_s+1
+  jsr k_hg
+  jsr kin_chg
+  jmp @us2
+: lda hg_s
+  jsr kin_ch
+@us2:
+.endif
   lda #K_US
   jsr kin_ch
   ; 1비트 → 2비트(kin_tk: bit0 = 판 0, bit1 = 판 1)
@@ -495,6 +589,7 @@ kin_build:
 ; 글자 하나를 kin1 의 지금 열(kgs)에. 넘치면 버림
 kin_ch:
   jsr k_ptr
+kin_chg:
 @col:
   lda kgs
   cmp kin_n

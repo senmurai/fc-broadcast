@@ -692,21 +692,48 @@ const KANA=[['あいうえおかきくけこ','さしすせそたちつてと','
   ['アイウエオカキクケコ','サシスセソタチツテト','ナニヌネノハヒフヘホ','マミムメモヤユヨワヲ','ラリルレロン゛゜ー小'],
   ['1234567890','ABCDEFGHIJ','KLMNOPQRST','UVWXYZ.,!?','-/:()&+=%#']];
 const KANAF=[J('かな','かな'),J('カナ','カナ'),J('英数','영숫자')];   /* 지우기·결정은 B·START (아래 안내) */
+/* 한국어판 703(12/27): 자모를 눌러 글자를 조합(두벌식과 같은 규칙). 모음은 21개 모두 키로, 겹받침은 이어 눌러 만듦 */
+const HG_KEYS=[['ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊ','ㅋㅌㅍㅎㄲㄸㅃㅆㅉ!','ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ','ㅐㅒㅔㅖㅘㅙㅚㅝㅞㅟ','ㅢ.,?~♪♥-/^'],KANA[2]];
+const HG_F=[J('ハングル','한글'),J('英数','영숫자'),J('空白','띄움')];
+const HG_CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',HG_JUNG='ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const HG_JONG=['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const HG_DBL={'ㄱㅅ':'ㄳ','ㄴㅈ':'ㄵ','ㄴㅎ':'ㄶ','ㄹㄱ':'ㄺ','ㄹㅁ':'ㄻ','ㄹㅂ':'ㄼ','ㄹㅅ':'ㄽ','ㄹㅌ':'ㄾ','ㄹㅍ':'ㄿ','ㄹㅎ':'ㅀ','ㅂㅅ':'ㅄ'};
+const hgSyl=(c,v,t)=>String.fromCharCode(0xAC00+(HG_CHO.indexOf(c)*21+HG_JUNG.indexOf(v))*28+(t?HG_JONG.indexOf(t):0));
+const hgCur=K=>{const q=K.hc;if(!q)return'';if(q.c&&q.v)return hgSyl(q.c,q.v,q.t);return q.c||q.v};   /* 조합 중인 글자 */
+function hgKey(K,ch){   /* 자모 하나 → K.text(끝난 글자) + K.hc(조합 중) */
+  const q=K.hc,isC=HG_CHO.includes(ch)||HG_JONG.includes(ch),isV=HG_JUNG.includes(ch),commit=()=>{K.text+=hgCur(K);K.hc=null};
+  if(isC){
+    if(q&&q.c&&q.v&&!q.t&&HG_JONG.includes(ch)){q.t=ch;return}
+    if(q&&q.t&&HG_DBL[q.t+ch]){q.t=HG_DBL[q.t+ch];return}
+    commit();K.hc={c:ch};return}
+  if(isV){
+    if(q&&q.c&&!q.v){q.v=ch;return}
+    if(q&&q.t){const d=Object.entries(HG_DBL).find(([,v])=>v===q.t);let nc;if(d){q.t=d[0][0];nc=d[0][1]}else{nc=q.t;q.t=''}
+      if(HG_CHO.includes(nc)){commit();K.hc={c:nc,v:ch};return}q.t=q.t||nc}
+    commit();K.hc={v:ch};return}
+  commit();K.text+=ch}
+function hgBack(K){const q=K.hc;if(!q){K.text=[...K.text].slice(0,-1).join('');return}
+  if(q.t){const d=Object.entries(HG_DBL).find(([,v])=>v===q.t);q.t=d?d[0][0]:''}else if(q.v&&q.c)q.v=null;else K.hc=null}
 const KMARK={'゛':['かきくけこさしすせそたちつてとはひふへほうカキクケコサシスセソタチツテトハヒフヘホウ','がぎぐげござじずぜぞだぢづでどばびぶべぼゔガギグゲゴザジズゼゾダヂヅデドバビブベボヴ'],
   '゜':['はひふへほハヒフヘホばびぶべぼバビブベボ','ぱぴぷぺぽパピプペポぱぴぷぺぽパピプペポ'],
   '小':['あいうえおつやゆよわアイウエオツヤユヨワ','ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ']};
 const KANA_MAX=20;   /* 문구 폭(열). 전각 10자 */
-const kanaKey=(r,c)=>r<5?{x:1+c*3,y:9+r*3,w:2,ch:KANA[st.kana.mode][r][c]}:{x:1+c*6,y:24,w:5,s:c};
+const kanaKey=(r,c)=>r<5?{x:1+c*3,y:9+r*3,w:2,ch:(st.lang==='ko'&&!st.kana.name?[...HG_KEYS[st.kana.mode][r]]:[...KANA[st.kana.mode][r]])[c]}:{x:1+c*6,y:24,w:5,s:c};
 function bdPre(){const a=st.pre[st.lang];if(!a.length)a.push(...PRESETS[st.lang]);return a}
-function kanaOpen(mode,text){st.kana={r:mode===2?1:0,c:0,mode,text}}   /* 이름은 A 에서 시작 */
+function kanaOpen(mode,text){st.kana={r:mode===2?1:0,c:0,mode:st.lang==='ko'&&mode===0?0:mode,text,hc:null,name:mode===2}}   /* 이름은 A 에서 시작 */
 function kanaOk(p,ch){return p.kana!=='name'||/^[A-Z]$/.test(ch)}
 function kanaPress(p,k){const K=st.kana,name=p.kana==='name',max=name?2:KANA_MAX;
   /* 703: 키 5줄 + 글자 종류 키 3개. 704(이름): A~Z 3줄만(U~Z 줄은 6칸) */
   const r0=name?1:0,nr=name?3:6,ncol=r=>r===5?3:name&&r===3?6:10;
   if(k==='up')K.r=r0+(K.r-r0+nr-1)%nr;else if(k==='down')K.r=r0+(K.r-r0+1)%nr;
   else if(k==='left')K.c=(K.c+ncol(K.r)-1)%ncol(K.r);else if(k==='right')K.c=(K.c+1)%ncol(K.r);
+  else if(k==='b'&&st.lang==='ko'&&!name){if(!K.text&&!K.hc)return go(701,false);hgBack(K)}
   else if(k==='b'){if(!K.text)return go(701,false);K.text=[...K.text].slice(0,-1).join('')}
-  else if(k==='start')return kanaDone(p);
+  else if(k==='start'){if(K.hc){K.text+=hgCur(K);K.hc=null}return kanaDone(p)}
+  else if(k==='a'&&st.lang==='ko'&&!name){   /* 한국어 703: 자모 조합, 기능 키 = 한글 / 영숫자 / 띄움 */
+    if(K.r===5){if(K.c<2){if(K.hc){K.text+=hgCur(K);K.hc=null}K.mode=K.c}else if(strCols(K.text+hgCur(K)+' ')<=max){K.text+=hgCur(K);K.hc=null;K.text+=' '}}
+    else{const ch=kanaKey(K.r,K.c).ch,save=JSON.stringify([K.text,K.hc]);if(K.mode===1){if(K.hc){K.text+=hgCur(K);K.hc=null}K.text+=ch}else hgKey(K,ch);
+      if(strCols(K.text+hgCur(K))>max){const [a,b]=JSON.parse(save);K.text=a;K.hc=b}}}
   else if(k==='a'){if(K.r===5){if(!name)K.mode=K.c}
     else{const ch=kanaKey(K.r,K.c).ch,m=KMARK[ch];
       if(m){const t=[...K.text],last=t.pop();if(last){let i=m[0].indexOf(last);let v=i>=0?m[1][i]:null;if(v==null){i=m[1].indexOf(last);v=i>=0?m[0][i]:last}
@@ -834,9 +861,9 @@ function systemElements(p){
     const K=st.kana,name=p.kana==='name';
     els.push(T(1,4,L(name?J('なまえ（英字2文字）','이름 (영문 2자)'):J('文句を作る','문구 만들기')),'Y'));
     if(name)els.push(T(1,6,bdPre()[st.bdPick]+' -','W'));
-    const tx=K.text,cx=name?2+strCols(bdPre()[st.bdPick])+2:1;els.push(T(cx,name?6:6,(tx+(st.blink?'_':' ')),name?'Y':'W'));
+    const tx=K.text+(name?'':hgCur(K)),cx=name?2+strCols(bdPre()[st.bdPick])+2:1;els.push(T(cx,name?6:6,(tx+(st.blink?'_':' ')),name?'Y':'W'));
     for(let r=0;r<5;r++)for(let c=0;c<10;c++){const k=kanaKey(r,c);if(kanaOk(p,k.ch))els.push({type:'text',x:k.x,dx:strCols(k.ch)>1?0:4,y:k.y,text:k.ch,color:'W'})}   /* 이름: A~Z 만 보임 */
-    if(!name)KANAF.forEach((f,i)=>{const k=kanaKey(5,i),t=L(f);els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:K.mode===i?'C':'Y'})});
+    if(!name)(st.lang==='ko'?HG_F:KANAF).forEach((f,i)=>{const k=kanaKey(5,i),t=L(f);els.push({type:'text',x:k.x,dx:(k.w*8-strCols(t)*8)/2|0,y:k.y,text:t,color:K.mode===i?'C':'Y'})});
     els.push(T(1,26,L(J('A 入力　B 消す　START 決定','A 입력  B 지움  START 결정')),'G'));
   }else if(p.clock){
     els.length=0;const R=reg(0),loc=R.name,[yc,yw,yi,xc]=clockLay();
@@ -1053,7 +1080,7 @@ window.FC_EXPORT={
   song(i,withOut){const s=SONGS[i];if(!s)return null;if(!withOut)return{n:SONGS.length,title:s.title,len:songLen(s)};const r=renderSong(s);let mx=0,sq=0;for(const v of r.out){mx=Math.max(mx,Math.abs(v));sq+=v*v}return{n:SONGS.length,title:s.title,sec:r.sec,len:songLen(s),peak:mx,rms:Math.sqrt(sq/r.out.length),frames:r.frames,met:Array.from(r.met.subarray(600*7,600*7+7)),out:Array.from(r.out.subarray(0,44100*30))}},
   chara(m){return{rows:m?charaFace(m).slice(0,40).map(r=>r.join?r.join(''):r):CHARA,pal:CHARA_PAL,nes:CHARA_NES}},
   board(l){l=l||'ja';return{presets:PRESETS[l]||PRESETS.ja,senders:CART_SENDERS_OLD,def:st.board.ja.map(m=>({from:m.from,text:m.text}))}},
-  kana(){return{tab:KANA,marks:KMARK,fkeys:KANAF.map(f=>f.ja),max:KANA_MAX,presets:PRESETS.ja}},
+  kana(l){return l==='ko'?{tab:HG_KEYS,marks:{},fkeys:HG_F.map(f=>f.ko),max:KANA_MAX,presets:PRESETS.ko,name:KANA[2]}:{tab:KANA,marks:KMARK,fkeys:KANAF.map(f=>f.ja),max:KANA_MAX,presets:PRESETS.ja}},
   gb(l){l=l||'ja';return{short:GBS[l],long:GBT[l],col:GBCL[l],def:st.gb.ja}},
   rasterJiho(lang){st.lang=lang;st.alarm={mode:'jiho'};const r=raster(alarmPage());st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
   rasterOya(lang){st.lang=lang;st.alarm={mode:'oyasumi'};const sv=st.alarmSet.on;st.alarmSet.on=true;const r=raster(alarmPage());st.alarmSet.on=sv;st.alarm=null;return{W,H,bg:r.bg,L:Array.from(r.L),links:[],topic:0,parent:0,grid:false,gated:false}},
