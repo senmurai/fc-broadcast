@@ -1,7 +1,7 @@
 {
  "format": 1,
  "note": "manifest.bin 의 사람이 읽는 사본(카트는 쓰지 않음)",
- "generated": 1798669901,
+ "generated": 1798674353,
  "issue": 1,
  "latest": "0.1.0",
  "flags": 0,
@@ -20,9 +20,9 @@
    "lang": 0,
    "id": 681,
    "name": "p681ja.pg",
-   "size": 8348,
-   "crc": 3335902350,
-   "rev": 9
+   "size": 8204,
+   "crc": 3592859257,
+   "rev": 10
   },
   {
    "type": 1,
@@ -110,9 +110,9 @@
    "lang": 1,
    "id": 681,
    "name": "p681ko.pg",
-   "size": 7500,
-   "crc": 3775796667,
-   "rev": 4
+   "size": 7404,
+   "crc": 3858742685,
+   "rev": 5
   },
   {
    "type": 1,
