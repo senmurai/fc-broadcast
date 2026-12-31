@@ -2,25 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2026-12-31",
-   "ja": {
-    "event": "omisoka",
-    "name": "大晦日",
-    "pic": "omisoka",
-    "file": "content/special/pics/omisoka.png",
-    "title": "除夜の鐘",
-    "say": "今年もありがとうございました"
-   },
-   "ko": {
-    "event": "omisoka",
-    "name": "한 해 마지막 날",
-    "pic": "omisoka",
-    "file": "content/special/pics/omisoka.png",
-    "title": "제야의 종",
-    "say": "올해도 고마웠어요"
-   }
-  },
-  {
    "date": "2027-01-01",
    "ja": {
     "event": "ganjitsu",
@@ -61,6 +42,11 @@
   },
   {
    "date": "2027-01-06",
+   "ja": null,
+   "ko": null
+  },
+  {
+   "date": "2027-01-07",
    "ja": null,
    "ko": null
   }
