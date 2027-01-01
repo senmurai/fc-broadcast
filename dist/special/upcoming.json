@@ -2,25 +2,6 @@
  "format": 1,
  "days": [
   {
-   "date": "2027-01-01",
-   "ja": {
-    "event": "ganjitsu",
-    "name": "元日",
-    "pic": "ganjitsu",
-    "file": "content/special/pics/ganjitsu.png",
-    "title": "初日の出",
-    "say": "あけましておめでとうございます"
-   },
-   "ko": {
-    "event": "ganjitsu",
-    "name": "새해 첫날",
-    "pic": "ganjitsu",
-    "file": "content/special/pics/ganjitsu.png",
-    "title": "새해 첫 일출",
-    "say": "새해 복 많이 받으세요"
-   }
-  },
-  {
    "date": "2027-01-02",
    "ja": null,
    "ko": null
@@ -47,6 +28,11 @@
   },
   {
    "date": "2027-01-07",
+   "ja": null,
+   "ko": null
+  },
+  {
+   "date": "2027-01-08",
    "ja": null,
    "ko": null
   }
